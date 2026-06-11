@@ -23,6 +23,7 @@ load_dotenv(os.path.join(_BACKEND_DIR, ".env"))
 
 from app.dependencies import get_current_user, get_gitlab_identity
 from app.routers import auth, batches, compliance, leaderboard, me, mentor_access, selector, standup, teams, users, weekly_performance
+from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
@@ -45,6 +46,12 @@ app.add_middleware(
 def startup_event():
     db.init_db()
     logger.info("SQLite database initialised at %s", db._DB_URL)
+
+
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError):
+    logger.warning("Application error on %s %s: %s", request.method, request.url.path, exc)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
 @app.exception_handler(Exception)

@@ -168,6 +168,91 @@ class CorpusClient:
 
         return all_records
 
+    def fetch_audio_contributions(self, user_identifier: str) -> list[dict[str, Any]]:
+        """Fetch audio contributions for a user via the same endpoint used by the old frontend.
+
+        Args:
+            user_identifier: Corpus username or UUID
+
+        Returns:
+            List of contribution dicts from `/api/v1/users/{user_identifier}/contributions/audio`
+        """
+        if not self.token:
+            raise Exception("Authentication required. Please login first.")
+
+        url = f"{self.base_url}/api/v1/users/{user_identifier}/contributions/audio"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        logger.info(f"[Corpus] GET {url}")
+        response = requests.get(url, headers=headers)
+        if response.status_code == 404:
+            logger.info(
+                "[Corpus] Audio contributions user=%s count=0 status=404",
+                user_identifier,
+            )
+            return []
+        response.raise_for_status()
+
+        data = response.json()
+        contributions: list[dict[str, Any]] = []
+        if isinstance(data, list):
+            contributions = [item for item in data if isinstance(item, dict)]
+            logger.info(
+                "[Corpus] Audio contributions user=%s count=%d",
+                user_identifier,
+                len(contributions),
+            )
+            return contributions
+        if not isinstance(data, dict):
+            logger.info(
+                "[Corpus] Audio contributions user=%s count=0 payload=invalid",
+                user_identifier,
+            )
+            return []
+
+        direct_candidates = [
+            data.get("data"),
+            data.get("items"),
+            data.get("results"),
+            data.get("records"),
+            data.get("contributions"),
+        ]
+        for candidate in direct_candidates:
+            if isinstance(candidate, list):
+                contributions = [item for item in candidate if isinstance(item, dict)]
+                logger.info(
+                    "[Corpus] Audio contributions user=%s count=%d",
+                    user_identifier,
+                    len(contributions),
+                )
+                return contributions
+
+        for candidate in direct_candidates:
+            if not isinstance(candidate, dict):
+                continue
+            nested_candidates = [
+                candidate.get("items"),
+                candidate.get("results"),
+                candidate.get("records"),
+                candidate.get("contributions"),
+                candidate.get("data"),
+                candidate.get("audio"),
+            ]
+            for nested in nested_candidates:
+                if isinstance(nested, list):
+                    contributions = [item for item in nested if isinstance(item, dict)]
+                    logger.info(
+                        "[Corpus] Audio contributions user=%s count=%d",
+                        user_identifier,
+                        len(contributions),
+                    )
+                    return contributions
+
+        logger.info(
+            "[Corpus] Audio contributions user=%s count=0 payload=no-list",
+            user_identifier,
+        )
+        return []
+
     def get_me(self, token: str | None = None) -> dict[str, Any]:
         """Fetch the currently authenticated user's Corpus profile.
 
@@ -201,6 +286,35 @@ class CorpusClient:
         data: dict[str, Any] = response.json()
         logger.debug(f"[Corpus] /me response keys: {list(data.keys())}")
         return data
+
+    def fetch_record_url(self, record_id: str) -> str | None:
+        """Resolve a playable URL for a Corpus record."""
+        if not self.token:
+            raise Exception("Authentication required. Please login first.")
+
+        url = f"{self.base_url}/api/v1/records/{record_id}/record-url"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        logger.debug(f"[Corpus] GET {url}")
+        response = requests.get(url, headers=headers)
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+
+        data = response.json()
+        if not isinstance(data, dict):
+            return None
+
+        nested = data.get('data') if isinstance(data.get('data'), dict) else {}
+        return (
+            data.get('url')
+            or data.get('record_url')
+            or data.get('file_url')
+            or data.get('audio_url')
+            or nested.get('url')
+            or nested.get('record_url')
+            or nested.get('file_url')
+            or nested.get('audio_url')
+        )
 
     def extract_audio_urls(self, records: list[dict[str, Any]]) -> list[str]:
         """Extract audio file URLs from Corpus records.

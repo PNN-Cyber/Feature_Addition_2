@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import secrets
 from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any
 
 from fastapi import Request, Response
@@ -24,6 +25,8 @@ class SessionData:
     gitlab_auth_type: str = ""
     gitlab_oauth_state: str = ""
     gitlab_error: str = ""
+    standup_snapshot: dict[str, Any] = field(default_factory=dict)
+    standup_snapshot_lock: Lock = field(default_factory=Lock)
 
 
 _SESSIONS: dict[str, SessionData] = {}
