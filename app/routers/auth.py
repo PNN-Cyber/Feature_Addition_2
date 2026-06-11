@@ -91,7 +91,7 @@ def gitlab_login(request: Request, response: Response, current_user: User = Depe
     return RedirectResponse(url)
 
 
-@router.get("/gitlab/callback")
+@router.get("/auth/gitlab/callback")
 def gitlab_callback(
     code: str,
     state: str,
@@ -113,7 +113,7 @@ def gitlab_callback(
     browser_session.gitlab_user = gitlab_user
     browser_session.gitlab_error = ""
     update_gitlab_username_from_session(db, current_user, gitlab_user)
-    frontend_url = os.getenv("FRONTEND_APP_URL", "http://localhost:5173").rstrip("/")
+    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     return RedirectResponse(f"{frontend_url}/compliance/profile")
 
 
@@ -139,6 +139,5 @@ def gitlab_status(request: Request, db: Session = Depends(get_db), current_user:
             True,
         )
     )
-
 
 

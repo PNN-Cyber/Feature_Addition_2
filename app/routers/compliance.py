@@ -8,9 +8,9 @@ from internship_activity_tracker.application import compliance_service
 router = APIRouter(tags=["Compliance"])
 
 
-@router.get("/users/{username}/profile", response_model=UserProfileEnvelope)
+@router.get("/users/{username}/profile")
 def get_user_compliance_profile(username: str, client=Depends(get_gitlab_client)):
-    return UserProfileEnvelope(**compliance_service.get_gitlab_profile(client, username))
+    return compliance_service.get_gitlab_profile(client, username)
 
 
 @router.get("/users/{username}", response_model=UserComplianceDetailResponse)

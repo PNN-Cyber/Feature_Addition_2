@@ -2,7 +2,6 @@ import asyncio
 import logging
 import os
 import re
-import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -107,40 +106,33 @@ class GitLabClient:
 
         # All operations are now bridged to a single, persistent global loop.
         self._loop = get_global_loop()
-        self._ready_event = threading.Event()
-        self._init_worker()
+        self._initialize()
 
-    def _init_worker(self):
-        """Initialize the background client and semaphore."""
+    async def _setup(self) -> None:
+        ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
+        self._gl = glabflow.Client(
+            base_url=self.api_base,
+            token=self.token,
+            auth_type="bearer" if self.is_oauth else "token",
+            concurrency=25,
+            timeout=30.0,
+            ssl=ssl_verify,
+        )
+        await self._gl.__aenter__()
+        self._gql = GitLabGraphQLClient(self.base_url, self.token, self.is_oauth)
+        await self._gql.__aenter__()
+        self._sem = asyncio.Semaphore(25)
 
-        async def _setup():
-            nonlocal self
-            try:
-                ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
-                self._gl = glabflow.Client(
-                    base_url=self.api_base,
-                    token=self.token,
-                    auth_type="bearer" if self.is_oauth else "token",
-                    concurrency=25,
-                    timeout=30.0,
-                    ssl=ssl_verify,
-                )
-                await self._gl.__aenter__()
-                self._gql = GitLabGraphQLClient(self.base_url, self.token, self.is_oauth)
-                await self._gql.__aenter__()
-                self._sem = asyncio.Semaphore(25)
-                self._ready_event.set()
-            except Exception as e:
-                self.error_msg = str(e)
-                logger.error(f"Client initialization failure: {e}")
-                self._ready_event.set()
-
-        # Execute setup in the dedicated background loop via a Task
-        self._loop.call_soon_threadsafe(lambda: self._loop.create_task(_setup()))
-
-        # Wait for the background thread to be ready (warmup fires ~25 connections)
-        if not self._ready_event.wait(timeout=15):
-            logger.error("GitLabClient failed to initialize in 15s")
+    def _initialize(self) -> None:
+        """Initialize the REST and GraphQL clients before request handling begins."""
+        logger.info("GitLabClient init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
+        try:
+            run_on_loop(self._setup(), timeout=15)
+            logger.info("GitLabClient init complete base_url=%s", self.base_url)
+        except Exception as e:
+            self.error_msg = str(e)
+            logger.error("GitLabClient init failed base_url=%s error=%s", self.base_url, e)
+            raise RuntimeError(f"GitLab client initialization failed: {e}") from e
 
     def _run_sync(self, coro, timeout=60):
         """Bridge sync call to the background global event loop."""
@@ -885,19 +877,25 @@ class GitLabClient:
     def _get_paginated(self, endpoint, params=None, per_page=100, max_pages=10):
         return self._run_sync(self._async_get_paginated(endpoint, params, per_page, max_pages))
 
+    async def _shutdown(self) -> None:
+        gql = self._gql
+        gl = self._gl
+        if gql is not None:
+            await gql.__aexit__(None, None, None)
+        if gl is not None:
+            await gl.__aexit__(None, None, None)
+
     def close(self):
         """Exit the GitLab client context gracefully."""
+        if self._gql is None and self._gl is None:
+            return
         try:
-            # Exit glabflow client context
-            if self._gl is not None:
-                # We need to run this on the loop
-                run_on_loop(self._gl.__aexit__(None, None, None))
-                self._gl = None
+            logger.info("GitLabClient cleanup start base_url=%s", self.base_url)
+            run_on_loop(self._shutdown(), timeout=15)
+            logger.info("GitLabClient cleanup complete base_url=%s", self.base_url)
         except Exception as e:
-            logger.error(f"Error during GitLabClient closure: {e}")
+            logger.error("GitLabClient cleanup failed base_url=%s error=%s", self.base_url, e)
         finally:
+            self._gql = None
             self._gl = None
-            self._loop = None
-
-    def __del__(self):
-        self.close()
+            self._sem = None

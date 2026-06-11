@@ -76,12 +76,12 @@ def authenticate_corpus(session: Session, phone: str, password: str) -> tuple[di
 
 
 def oauth_config() -> dict[str, str]:
-    client_id = os.getenv("GITLAB_OAUTH_CLIENT_ID", "").strip()
-    client_secret = os.getenv("GITLAB_OAUTH_CLIENT_SECRET", "").strip()
-    redirect_uri = os.getenv("GITLAB_OAUTH_REDIRECT_URI", "").strip()
+    client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
+    redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
     if not client_id or not client_secret or not redirect_uri:
         raise AppError(
-            "GitLab OAuth app is not configured. Set GITLAB_OAUTH_CLIENT_ID, GITLAB_OAUTH_CLIENT_SECRET, and GITLAB_OAUTH_REDIRECT_URI.",
+            "GitLab OAuth app is not configured. Set GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET, and GITLAB_REDIRECT_URI.",
             status_code=500,
         )
     return {
@@ -99,7 +99,7 @@ def build_gitlab_authorize_url(state: str | None = None) -> tuple[str, str]:
             "client_id": config["client_id"],
             "redirect_uri": config["redirect_uri"],
             "response_type": "code",
-            "scope": "api",
+            "scope": "read_api read_user openid profile email",
             "state": final_state,
         }
     )

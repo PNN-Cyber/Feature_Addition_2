@@ -72,20 +72,30 @@ def get_corpus_token(request: Request, authorization: str | None = Header(defaul
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corpus token not found.")
 
 
-def get_gitlab_client(request: Request) -> GitLabClient:
+def get_gitlab_client(request: Request) -> Generator[GitLabClient, None, None]:
     browser_session = get_session(request)
-    if browser_session and browser_session.gitlab_token:
-        return GitLabClient(
-            browser_session.gitlab_url or DEFAULT_GITLAB_URL,
-            browser_session.gitlab_token,
-            is_oauth=browser_session.gitlab_auth_type == "oauth",
-        )
+    client: GitLabClient | None = None
+    try:
+        if browser_session and browser_session.gitlab_token:
+            client = GitLabClient(
+                browser_session.gitlab_url or DEFAULT_GITLAB_URL,
+                browser_session.gitlab_token,
+                is_oauth=browser_session.gitlab_auth_type == "oauth",
+            )
+        else:
+            fallback_token = os.getenv("GITLAB_TOKEN", "").strip()
+            if fallback_token:
+                client = GitLabClient(DEFAULT_GITLAB_URL, fallback_token)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
 
-    fallback_token = os.getenv("GITLAB_TOKEN", "").strip()
-    if fallback_token:
-        return GitLabClient(DEFAULT_GITLAB_URL, fallback_token)
+    if client is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="GitLab login required.")
 
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="GitLab login required.")
+    try:
+        yield client
+    finally:
+        client.close()
 
 
 def get_gitlab_identity(request: Request) -> dict:

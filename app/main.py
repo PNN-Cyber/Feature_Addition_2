@@ -19,7 +19,9 @@ for _path in (_BACKEND_DIR, _SRC_DIR):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-load_dotenv(os.path.join(_BACKEND_DIR, ".env"))
+load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
+
+_EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 
 from app.dependencies import get_current_user, get_gitlab_identity
 from app.routers import auth, batches, compliance, leaderboard, me, mentor_access, selector, standup, teams, users, weekly_performance
@@ -46,6 +48,21 @@ app.add_middleware(
 def startup_event():
     db.init_db()
     logger.info("SQLite database initialised at %s", db._DB_URL)
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
+    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
+    logger.info(
+        "GitLab OAuth config loaded client_id=%s client_secret=%s redirect_uri=%s",
+        bool(gitlab_client_id),
+        bool(gitlab_client_secret),
+        gitlab_redirect_uri or "<missing>",
+    )
+    if gitlab_redirect_uri and not gitlab_redirect_uri.endswith(_EXPECTED_GITLAB_CALLBACK_PATH):
+        logger.warning(
+            "GitLab OAuth redirect URI should end with %s but is %s",
+            _EXPECTED_GITLAB_CALLBACK_PATH,
+            gitlab_redirect_uri,
+        )
 
 
 @app.exception_handler(AppError)
