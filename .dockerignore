@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# SQLite database (never bake into the image)
+*.db
+*.sqlite3
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Tests
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Linting / type checking
+.mypy_cache/
+.ruff_cache/
+.vulture/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation (not needed at runtime)
+README.md
+CONTEXT.md
+*.md
+
+# Pre-commit
+.pre-commit-config.yaml
