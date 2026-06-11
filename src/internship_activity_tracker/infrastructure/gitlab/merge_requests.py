@@ -64,9 +64,7 @@ async def get_user_mrs_graphql(
     Fetch authored + assigned MRs via GraphQL (~2 paginated queries instead of 2+ REST pages each).
     Returns (mrs_list, stats) with the exact same shape as get_user_mrs_async().
     """
-    gql = client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await client._ensure_graphql_client()
 
     mrs_dict: dict[int, dict] = {}
     pid_set = set(project_ids) if project_ids else None
@@ -138,7 +136,7 @@ async def get_user_mrs_async(client, user_id, username=None, since=None, until=N
     """
     Async fetch Merge Requests. Tries GraphQL first, falls back to REST.
     """
-    if client._gql and username:
+    if username:
         try:
             return await get_user_mrs_graphql(client, username, since, until, project_ids)
         except Exception as exc:

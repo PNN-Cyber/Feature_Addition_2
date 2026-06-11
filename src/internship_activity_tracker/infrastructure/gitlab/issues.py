@@ -21,9 +21,7 @@ async def get_user_issues_graphql(
     Fetch authored + assigned issues via GraphQL (~2 parallel queries).
     Returns (issues_list, stats) matching get_user_issues_async() shape exactly.
     """
-    gql = client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await client._ensure_graphql_client()
 
     issues_dict: dict[int, dict] = {}
     pid_set = set(project_ids) if project_ids else None
@@ -112,7 +110,7 @@ async def get_user_issues_async(client, user_id, username=None, since=None, unti
     """
     Async fetch Issues. Tries GraphQL first, falls back to REST.
     """
-    if client._gql and username:
+    if username:
         try:
             return await get_user_issues_graphql(client, username, since, until, project_ids)
         except Exception as exc:

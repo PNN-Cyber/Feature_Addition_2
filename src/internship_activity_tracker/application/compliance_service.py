@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
@@ -14,7 +15,43 @@ from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.services.profile import service as profile_service
 
 
-async def _get_gitlab_profile_async(client, username: str) -> dict:
+def _build_snapshot_key(username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
+    return {
+        "username": username.strip().lower(),
+        "since": since,
+        "until": until,
+        "project_ids": tuple(project_ids or ()),
+    }
+
+
+def _snapshot_matches(snapshot: dict[str, Any], username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> bool:
+    expected = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
+    return all(snapshot.get(key) == value for key, value in expected.items())
+
+
+def _store_compliance_snapshot(browser_session, username: str, user_obj: dict[str, Any], projs: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+    if browser_session is None:
+        return
+    snapshot = {
+        **_build_snapshot_key(username, since=since, until=until, project_ids=project_ids),
+        "user_obj": user_obj,
+        "projects": projs,
+    }
+    with browser_session.compliance_snapshot_lock:
+        browser_session.compliance_snapshot = snapshot
+
+
+def _get_compliance_snapshot(browser_session, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any] | None:
+    if browser_session is None:
+        return None
+    with browser_session.compliance_snapshot_lock:
+        snapshot = dict(browser_session.compliance_snapshot)
+    if not snapshot or not _snapshot_matches(snapshot, username, since=since, until=until, project_ids=project_ids):
+        return None
+    return snapshot
+
+
+async def _get_gitlab_profile_async(client, username: str, browser_session=None) -> dict:
     username = username.strip()
     result = {"username": username, "status": "Success", "error": None, "data": {}}
     if not username:
@@ -50,6 +87,7 @@ async def _get_gitlab_profile_async(client, username: str) -> dict:
             "issues": user_issues,
             "issue_stats": issue_stats,
         }
+        _store_compliance_snapshot(browser_session, username, user_obj, projs)
     except Exception as exc:
         result["status"] = "Error"
         result["error"] = str(exc)
@@ -57,24 +95,26 @@ async def _get_gitlab_profile_async(client, username: str) -> dict:
     return result
 
 
-def get_gitlab_profile(client, username: str) -> dict:
-    profile = run_on_loop(_get_gitlab_profile_async(client, username), timeout=120)
-    profile_data = profile.setdefault("data", {})
-    if profile.get("status") == "Success":
-        readme_username = str((profile_data.get("user") or {}).get("username") or username).strip()
-        profile_data["profile_readme"] = profile_service.check_profile_readme(client, readme_username)
-    else:
-        profile_data.setdefault("profile_readme", {})
+def get_gitlab_profile(client, username: str, browser_session=None) -> dict:
+    profile = run_on_loop(_get_gitlab_profile_async(client, username, browser_session=browser_session), timeout=120)
+    profile.setdefault("data", {})
     return profile
 
 
-def get_user_commits(client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict:
+def get_profile_readme(client, username: str) -> dict:
+    return profile_service.check_profile_readme(client, username.strip())
+
+
+def get_user_commits(client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None, browser_session=None) -> dict:
+    snapshot = _get_compliance_snapshot(browser_session, username, since=since, until=until, project_ids=project_ids)
     return batch_engine.fetch_user_commits_only(
         client,
         username,
         since=since,
         until=until,
         project_ids=project_ids,
+        cached_user_obj=snapshot.get("user_obj") if snapshot else None,
+        cached_projects=snapshot.get("projects") if snapshot else None,
     )
 
 

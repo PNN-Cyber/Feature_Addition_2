@@ -463,6 +463,8 @@ async def fetch_user_commits_only_async(
     project_ids: list[int] | None = None,
     override_email: str | None = None,
     override_username: str | None = None,
+    cached_user_obj: dict | None = None,
+    cached_projects: dict | None = None,
 ):
     """
     Fetch only commits for a user — independently callable from a separate HTTP request.
@@ -472,7 +474,7 @@ async def fetch_user_commits_only_async(
     if not username:
         return None
 
-    user_obj = await users.get_user_by_username_async(client, username)
+    user_obj = cached_user_obj or await users.get_user_by_username_async(client, username)
     if not user_obj:
         return {"username": username, "status": "Not Found", "error": "User not found", "commits": [], "commit_stats": {}}
 
@@ -491,7 +493,7 @@ async def fetch_user_commits_only_async(
     if override_username:
         user_obj["override_username"] = override_username
 
-    projs = await projects.get_user_projects_async(client, user_id, username)
+    projs = cached_projects or await projects.get_user_projects_async(client, user_id, username)
     all_projs_dict = {p.get("id"): p for p in projs["all"]}
 
     if project_ids is not None:
@@ -531,6 +533,8 @@ def fetch_user_commits_only(
     project_ids: list[int] | None = None,
     override_email: str | None = None,
     override_username: str | None = None,
+    cached_user_obj: dict | None = None,
+    cached_projects: dict | None = None,
 ):
     """Sync entry point for fetch_user_commits_only_async."""
     return run_on_loop(
@@ -542,6 +546,8 @@ def fetch_user_commits_only(
             project_ids=project_ids,
             override_email=override_email,
             override_username=override_username,
+            cached_user_obj=cached_user_obj,
+            cached_projects=cached_projects,
         ),
         timeout=180,
     )

@@ -8,9 +8,7 @@ logger = logging.getLogger(__name__)
 
 async def get_user_groups_graphql(client, username: str) -> list[dict]:
     """Fetch user groups via GraphQL — one query instead of paginated REST."""
-    gql = client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await client._ensure_graphql_client()
 
     groups_list: list[dict] = []
     data = await gql.query(GQL_USER_GROUPS, {"username": username})
@@ -36,7 +34,7 @@ async def get_user_groups_async(client, user_id, username: str | None = None):
     """
     Async fetch all groups the user belongs to. Tries GraphQL first.
     """
-    if client._gql and username:
+    if username:
         try:
             return await get_user_groups_graphql(client, username)
         except Exception as exc:

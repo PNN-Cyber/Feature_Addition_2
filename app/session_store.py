@@ -25,6 +25,8 @@ class SessionData:
     gitlab_auth_type: str = ""
     gitlab_oauth_state: str = ""
     gitlab_error: str = ""
+    compliance_snapshot: dict[str, Any] = field(default_factory=dict)
+    compliance_snapshot_lock: Lock = field(default_factory=Lock)
     standup_snapshot: dict[str, Any] = field(default_factory=dict)
     standup_snapshot_lock: Lock = field(default_factory=Lock)
 

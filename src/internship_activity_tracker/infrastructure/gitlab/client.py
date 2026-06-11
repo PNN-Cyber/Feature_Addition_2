@@ -103,40 +103,80 @@ class GitLabClient:
         self._gl: glabflow.Client | None = None
         self._gql: GitLabGraphQLClient | None = None
         self._sem: asyncio.Semaphore | None = None
+        self._rest_init_lock = asyncio.Lock()
+        self._graphql_init_lock = asyncio.Lock()
+        self._rest_init_error: str | None = None
+        self._graphql_init_error: str | None = None
 
         # All operations are now bridged to a single, persistent global loop.
         self._loop = get_global_loop()
-        self._initialize()
-
-    async def _setup(self) -> None:
-        ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
-        self._gl = glabflow.Client(
-            base_url=self.api_base,
-            token=self.token,
-            auth_type="bearer" if self.is_oauth else "token",
-            concurrency=25,
-            timeout=30.0,
-            ssl=ssl_verify,
-        )
-        await self._gl.__aenter__()
-        self._gql = GitLabGraphQLClient(self.base_url, self.token, self.is_oauth)
-        await self._gql.__aenter__()
-        self._sem = asyncio.Semaphore(25)
-
-    def _initialize(self) -> None:
-        """Initialize the REST and GraphQL clients before request handling begins."""
-        logger.info("GitLabClient init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
-        try:
-            run_on_loop(self._setup(), timeout=15)
-            logger.info("GitLabClient init complete base_url=%s", self.base_url)
-        except Exception as e:
-            self.error_msg = str(e)
-            logger.error("GitLabClient init failed base_url=%s error=%s", self.base_url, e)
-            raise RuntimeError(f"GitLab client initialization failed: {e}") from e
 
     def _run_sync(self, coro, timeout=60):
         """Bridge sync call to the background global event loop."""
         return run_on_loop(coro, timeout=timeout)
+
+    async def _ensure_rest_client(self) -> glabflow.Client:
+        gl = self._gl
+        if gl is not None and self._sem is not None:
+            return gl
+
+        async with self._rest_init_lock:
+            gl = self._gl
+            if gl is not None and self._sem is not None:
+                return gl
+            if self._rest_init_error:
+                raise RuntimeError(self._rest_init_error)
+
+            logger.info("GitLabClient REST init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
+            try:
+                ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
+                gl = glabflow.Client(
+                    base_url=self.api_base,
+                    token=self.token,
+                    auth_type="bearer" if self.is_oauth else "token",
+                    concurrency=25,
+                    timeout=30.0,
+                    ssl=ssl_verify,
+                )
+                await gl.__aenter__()
+                self._gl = gl
+                self._sem = asyncio.Semaphore(25)
+                logger.info("GitLabClient REST init complete base_url=%s", self.base_url)
+                return gl
+            except Exception as e:
+                self._rest_init_error = str(e) or type(e).__name__
+                self.error_msg = self._rest_init_error
+                logger.error("GitLabClient REST init failed base_url=%s error=%s", self.base_url, self._rest_init_error)
+                raise RuntimeError(f"GitLab REST client initialization failed: {self._rest_init_error}") from e
+
+    async def _ensure_graphql_client(self) -> GitLabGraphQLClient:
+        gql = self._gql
+        if gql is not None:
+            return gql
+
+        async with self._graphql_init_lock:
+            gql = self._gql
+            if gql is not None:
+                return gql
+            if self._graphql_init_error:
+                raise RuntimeError(self._graphql_init_error)
+
+            logger.info("GitLabClient GraphQL init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
+            try:
+                gql = GitLabGraphQLClient(self.base_url, self.token, self.is_oauth)
+                await gql.__aenter__()
+                self._gql = gql
+                logger.info("GitLabClient GraphQL init complete base_url=%s", self.base_url)
+                return gql
+            except Exception as e:
+                self._graphql_init_error = str(e) or type(e).__name__
+                self.error_msg = self._graphql_init_error
+                logger.error(
+                    "GitLabClient GraphQL init failed base_url=%s error=%s",
+                    self.base_url,
+                    self._graphql_init_error,
+                )
+                raise RuntimeError(f"GitLab GraphQL client initialization failed: {self._graphql_init_error}") from e
 
     @property
     def client(self):
@@ -150,10 +190,7 @@ class GitLabClient:
 
     async def _async_get(self, endpoint: str, params: dict | None = None) -> Any:
         """Single GET request via glabflow. Returns decoded JSON."""
-        gl = self._gl
-        if not gl:
-            logger.error("GitLab client not initialized.")
-            return []
+        gl = await self._ensure_rest_client()
 
         path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
         if path.startswith("/api/v4"):
@@ -168,7 +205,7 @@ class GitLabClient:
             path = f"{path}{connector}{query}"
 
         sem = self._sem
-        if not gl or sem is None:
+        if sem is None:
             return []
 
         try:
@@ -203,9 +240,9 @@ class GitLabClient:
 
     async def _async_request(self, method, endpoint, params=None):
         """Full HTTP request dispatcher (GET/POST/PUT/DELETE)."""
-        gl = self._gl
+        gl = await self._ensure_rest_client()
         sem = self._sem
-        if not gl or sem is None:
+        if sem is None:
             return []
 
         path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
@@ -235,9 +272,7 @@ class GitLabClient:
 
     async def _async_get_paginated(self, endpoint, params=None, per_page=100, max_pages=10):
         """Paginated GET using glabflow's paginate() async generator."""
-        gl = self._gl
-        if not gl:
-            return []
+        gl = await self._ensure_rest_client()
 
         path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
         if path.startswith("/api/v4"):
@@ -899,3 +934,5 @@ class GitLabClient:
             self._gql = None
             self._gl = None
             self._sem = None
+            self._rest_init_error = None
+            self._graphql_init_error = None

@@ -13,9 +13,7 @@ async def get_user_projects_graphql(client, username: str) -> dict:
     Fetch user projects via GraphQL — one query (contributedProjects + projectMemberships).
     Returns same {personal, contributed, all} shape as get_user_projects_async().
     """
-    gql = client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await client._ensure_graphql_client()
 
     data = await gql.query(GQL_USER_PROJECTS, {"username": username})
     user_data = data.get("user") or {}
@@ -97,7 +95,7 @@ async def get_user_projects_async(client, user_id, username):
     """
     Fetches all projects for a user asynchronously. Tries GraphQL first.
     """
-    if client._gql and username:
+    if username:
         try:
             return await get_user_projects_graphql(client, username)
         except Exception as exc:

@@ -26,15 +26,15 @@ async def get_user_by_username_async(client, username):
     """
     Async fetch a user by username. Tries GraphQL first, falls back to REST.
     """
-    if client._gql:
-        try:
-            data = await client._gql.query(GQL_USER_LOOKUP, {"username": username})
-            node = data.get("user") or {}
-            if node and node.get("username", "").lower() == username.lower():
-                logger.info(f"[GraphQL/User] Resolved {username}")
-                return _gql_user_to_dict(node)
-        except Exception as exc:
-            logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
+    try:
+        gql = await client._ensure_graphql_client()
+        data = await gql.query(GQL_USER_LOOKUP, {"username": username})
+        node = data.get("user") or {}
+        if node and node.get("username", "").lower() == username.lower():
+            logger.info(f"[GraphQL/User] Resolved {username}")
+            return _gql_user_to_dict(node)
+    except Exception as exc:
+        logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
 
     # REST fallback
     users = await client._async_get("/users", params={"username": username})
