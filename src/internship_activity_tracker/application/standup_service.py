@@ -28,12 +28,8 @@ DATE_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 STANDUP_ALIAS_ENV_KEY = "STANDUP_LABEL_ALIASES"
 INTERNSHIP_ALIAS_ENV_KEY = "INTERNSHIP_LABEL_ALIASES"
 REQUIRED_STANDUP_COUNT = 4
-REQUIRED_CATEGORY_UUID_ALIASES = [
-    "c81f5d73-9090-453e-bb08-c2f46453e0bd",
-    "4dd053f4-6323-43d4-87a3-ce1816bd9459",
-]
-STANDUP_DEFAULT_ALIASES = ["standup", "stand-up", *REQUIRED_CATEGORY_UUID_ALIASES]
-INTERNSHIP_DEFAULT_ALIASES = ["internship", *REQUIRED_CATEGORY_UUID_ALIASES]
+STANDUP_DEFAULT_ALIASES = ["standup", "stand-up"]
+INTERNSHIP_DEFAULT_ALIASES = ["internship"]
 CORPUS_TRANSIENT_STATUS_CODES = {502, 503, 504}
 CORPUS_FETCH_MAX_RETRIES = 2
 CORPUS_FETCH_WORKERS = 4
@@ -264,7 +260,51 @@ def _pick_string(source: dict[str, Any], keys: tuple[str, ...]) -> str | None:
     return None
 
 
-def _normalize_audio_record(record: dict[str, Any], index: int) -> dict[str, Any] | None:
+def _normalize_username(value: str | None) -> str:
+    return (value or "").strip().lower()
+
+
+def _category_matches_name(values: list[str], aliases: set[str]) -> bool:
+    comparable = _collect_comparable_values(values)
+    return bool(comparable & aliases)
+
+
+def _resolve_runtime_category_aliases(
+    corpus_token: str,
+) -> tuple[list[str], list[str]]:
+    client = _build_corpus_client(corpus_token)
+    categories = client.fetch_categories()
+    standup_aliases: list[str] = []
+    internship_aliases: list[str] = []
+    standup_name_aliases = _collect_comparable_values(STANDUP_DEFAULT_ALIASES)
+    internship_name_aliases = _collect_comparable_values(INTERNSHIP_DEFAULT_ALIASES)
+
+    for category in categories:
+        category_id = _pick_string(category, ("id",))
+        category_values = _extract_field_text_values(category, ("name", "title"))
+
+        if _category_matches_name(category_values, standup_name_aliases):
+            if category_id:
+                standup_aliases.append(category_id)
+            standup_aliases.extend(category_values)
+
+        if _category_matches_name(category_values, internship_name_aliases):
+            if category_id:
+                internship_aliases.append(category_id)
+            internship_aliases.extend(category_values)
+
+    return (
+        _unique_non_empty_strings(standup_aliases),
+        _unique_non_empty_strings(internship_aliases),
+    )
+
+
+def _normalize_audio_record(
+    record: dict[str, Any],
+    index: int,
+    *,
+    uploader_username: str | None = None,
+) -> dict[str, Any] | None:
     record_id = _pick_string(record, ("id", "_id", "record_id", "recordId", "uuid")) or f"audio-{index + 1}"
     category_values = _extract_field_text_values(record, ("category", "categories"))
     tag_values = _extract_field_text_values(record, ("tag", "tags", "domain", "domains", "label", "labels"))
@@ -275,6 +315,15 @@ def _normalize_audio_record(record: dict[str, Any], index: int) -> dict[str, Any
     labels = _unique_non_empty_strings(category_values + tag_values + contextual_values)
     uploaded_at = _parse_uploaded_at(record)
     audio_url = _pick_string(record, ("audio_url", "file_url", "record_url", "url", "audioUrl", "fileUrl", "recordUrl"))
+    tagged_usernames = [
+        _normalize_username(value)
+        for value in _parse_text_values(record.get("tagged_usernames"))
+        if _normalize_username(value)
+    ]
+    normalized_uploader = _normalize_username(
+        uploader_username
+        or _pick_string(record, ("username", "corpus_username", "user_username"))
+    )
 
     return {
         "id": record_id,
@@ -283,6 +332,8 @@ def _normalize_audio_record(record: dict[str, Any], index: int) -> dict[str, Any
         "labels": labels,
         "uploaded_at": uploaded_at,
         "audio_url": audio_url,
+        "tagged_usernames": _unique_non_empty_strings(tagged_usernames),
+        "uploader_username": normalized_uploader,
     }
 
 
@@ -501,9 +552,20 @@ def _get_env_aliases(key: str) -> list[str]:
     return [token for token in re.split(r"[\s|,;/]+", raw) if token.strip()]
 
 
-def _resolve_submission_criteria() -> tuple[set[str], set[str]]:
-    standup_aliases = _collect_comparable_values(STANDUP_DEFAULT_ALIASES + _get_env_aliases(STANDUP_ALIAS_ENV_KEY))
-    internship_aliases = _collect_comparable_values(INTERNSHIP_DEFAULT_ALIASES + _get_env_aliases(INTERNSHIP_ALIAS_ENV_KEY))
+def _resolve_submission_criteria(corpus_token: str) -> tuple[set[str], set[str]]:
+    runtime_standup_aliases, runtime_internship_aliases = _resolve_runtime_category_aliases(
+        corpus_token
+    )
+    standup_aliases = _collect_comparable_values(
+        STANDUP_DEFAULT_ALIASES
+        + runtime_standup_aliases
+        + _get_env_aliases(STANDUP_ALIAS_ENV_KEY)
+    )
+    internship_aliases = _collect_comparable_values(
+        INTERNSHIP_DEFAULT_ALIASES
+        + runtime_internship_aliases
+        + _get_env_aliases(INTERNSHIP_ALIAS_ENV_KEY)
+    )
     return standup_aliases, internship_aliases
 
 
@@ -640,23 +702,29 @@ def _is_transient_corpus_error(exc: Exception) -> bool:
     return isinstance(exc, (requests.ConnectionError, requests.Timeout))
 
 
-def _fetch_normalized_user_audios(corpus_token: str, corpus_username: str) -> list[dict[str, Any]]:
+def _fetch_normalized_user_audios(
+    corpus_token: str,
+    corpus_username: str,
+) -> list[dict[str, Any]]:
     client = _build_corpus_client(corpus_token)
     last_exc: Exception | None = None
     records: list[dict[str, Any]] = []
 
     for attempt in range(CORPUS_FETCH_MAX_RETRIES + 1):
         try:
-            records = client.fetch_audio_contributions(corpus_username)
+            records = client.fetch_records(corpus_username)
             break
         except Exception as exc:
             last_exc = exc
             if attempt >= CORPUS_FETCH_MAX_RETRIES or not _is_transient_corpus_error(exc):
-                raise AppError(f"Unable to load Corpus audio for {corpus_username}: {exc}", status_code=502) from exc
+                raise AppError(
+                    f"Unable to load Corpus records for {corpus_username}: {exc}",
+                    status_code=502,
+                ) from exc
             time.sleep(0.25 * (attempt + 1))
     else:  # pragma: no cover - loop exits via break or raise
         raise AppError(
-            f"Unable to load Corpus audio for {corpus_username}: {last_exc or 'Unknown error'}",
+            f"Unable to load Corpus records for {corpus_username}: {last_exc or 'Unknown error'}",
             status_code=502,
         )
 
@@ -664,7 +732,13 @@ def _fetch_normalized_user_audios(corpus_token: str, corpus_username: str) -> li
     for index, record in enumerate(records):
         if not isinstance(record, dict):
             continue
-        normalized = _normalize_audio_record(record, index)
+        if not _is_audio_record(record):
+            continue
+        normalized = _normalize_audio_record(
+            record,
+            index,
+            uploader_username=corpus_username,
+        )
         if normalized is not None:
             audios.append(normalized)
     return audios
@@ -745,17 +819,20 @@ def _build_full_submission_index(
     dict[str, dict[str, int]],
     dict[str, dict[str, list[dict[str, Any]]]],
 ]:
-    counts_by_intern_by_date: dict[str, dict[str, int]] = {}
-    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    roster_usernames = {
+        _normalize_username(user.corpus_username): user
+        for user in accessible_users
+        if user.corpus_username
+    }
+    counts_by_intern_by_date: dict[str, dict[str, int]] = {
+        username: {} for username in roster_usernames
+    }
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {
+        username: {} for username in roster_usernames
+    }
 
-    for user in accessible_users:
-        if not user.corpus_username:
-            continue
-
-        date_counts: dict[str, int] = {}
-        date_audios: dict[str, list[dict[str, Any]]] = {}
-        audios = cached_audios_by_user.get(user.corpus_username, [])
-
+    for uploader_username, audios in cached_audios_by_user.items():
+        normalized_uploader = _normalize_username(uploader_username)
         for audio in audios:
             if not _is_valid_standup_submission_audio(
                 audio, standup_aliases, internship_aliases
@@ -764,11 +841,28 @@ def _build_full_submission_index(
             uploaded_date_key = _resolve_uploaded_date_key(audio.get("uploaded_at"))
             if not uploaded_date_key:
                 continue
-            date_counts[uploaded_date_key] = date_counts.get(uploaded_date_key, 0) + 1
-            date_audios.setdefault(uploaded_date_key, []).append(audio)
 
-        counts_by_intern_by_date[user.corpus_username] = date_counts
-        audios_by_intern_by_date[user.corpus_username] = date_audios
+            covered_usernames = {
+                normalized_uploader,
+                *[
+                    _normalize_username(value)
+                    for value in audio.get("tagged_usernames", [])
+                    if _normalize_username(value)
+                ],
+            }
+            for covered_username in covered_usernames:
+                if covered_username not in roster_usernames:
+                    continue
+                date_counts = counts_by_intern_by_date.setdefault(
+                    covered_username, {}
+                )
+                date_audios = audios_by_intern_by_date.setdefault(
+                    covered_username, {}
+                )
+                date_counts[uploaded_date_key] = (
+                    date_counts.get(uploaded_date_key, 0) + 1
+                )
+                date_audios.setdefault(uploaded_date_key, []).append(audio)
 
     return counts_by_intern_by_date, audios_by_intern_by_date
 
@@ -892,28 +986,25 @@ def verify_user_standup(
 ) -> dict[str, Any]:
     target = _get_accessible_user(session, actor, corpus_username)
     checked_date = _date_key(_parse_date_key(date_key))
-    standup_aliases, internship_aliases = _resolve_submission_criteria()
-    audios_by_user, fetch_meta_by_user, _ = _load_cached_user_audios(
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, _ = _build_submission_snapshot(
         session,
         actor,
         corpus_token,
-        [target],
+        [checked_date],
         snapshot=snapshot,
         snapshot_lock=snapshot_lock,
     )
-    fetch_error = fetch_meta_by_user[target.corpus_username].get("fetch_error")
+    normalized_username = _normalize_username(target.corpus_username)
+    fetch_error = fetch_meta_by_intern.get(normalized_username, {}).get("fetch_error")
     if fetch_error:
         raise AppError(str(fetch_error), status_code=502)
-    audios = [
-        audio
-        for audio in audios_by_user.get(target.corpus_username, [])
-        if _is_valid_standup_submission_audio(audio, standup_aliases, internship_aliases)
-        and _resolve_uploaded_date_key(audio.get("uploaded_at")) == checked_date
-    ]
+    audios = audios_by_intern_by_date.get(normalized_username, {}).get(checked_date, [])
     slot_statuses = _build_slot_results(audios, checked_date)
-    valid_count = _count_completed_slots(slot_statuses)
+    valid_count = counts_by_intern_by_date.get(normalized_username, {}).get(
+        checked_date, 0
+    )
     return {
-        "intern_id": target.corpus_username,
+        "intern_id": normalized_username,
         "intern_name": target.name,
         "checked_date": checked_date,
         "valid_count": valid_count,
@@ -950,7 +1041,7 @@ def _build_submission_snapshot(
     dict[str, Any],
 ]:
     target_date_keys = set(date_keys)
-    standup_aliases, internship_aliases = _resolve_submission_criteria()
+    standup_aliases, internship_aliases = _resolve_submission_criteria(corpus_token)
     criteria_signature = _criteria_signature(standup_aliases, internship_aliases)
     counts_by_intern_by_date: dict[str, dict[str, int]] = {}
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -1127,6 +1218,125 @@ def _collect_team_audios_for_date(team: Team, date_key: str, audios_by_intern_by
     return audios
 
 
+def _serialize_intern_daily_status(
+    user: User,
+    date_key: str,
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
+    fetch_meta_by_intern: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    corpus_username = _normalize_username(user.corpus_username)
+    member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
+        date_key, []
+    )
+    slot_statuses = _build_slot_results(member_audios, date_key)
+    valid_count = _count_completed_slots(slot_statuses)
+    fetch_meta = fetch_meta_by_intern.get(corpus_username, {})
+    return {
+        "intern_id": corpus_username,
+        "intern_name": user.name,
+        "batch_id": user.batch_id,
+        "batch_name": user.batch.name if user.batch else "",
+        "date": date_key,
+        "valid_count": valid_count,
+        "status": "COMPLETED" if valid_count > 0 else "PENDING",
+        "checked_date": date_key,
+        "slot_statuses": slot_statuses,
+        "audios": member_audios,
+        "fetch_status": fetch_meta.get("fetch_status", "ok"),
+        "fetch_error": fetch_meta.get("fetch_error"),
+    }
+
+
+def _serialize_intern_weekly_status(
+    user: User,
+    week_date_keys: list[str],
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
+) -> dict[str, Any]:
+    corpus_username = _normalize_username(user.corpus_username)
+    day_statuses: list[dict[str, Any]] = []
+    for date_key in week_date_keys:
+        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
+            date_key, []
+        )
+        slot_statuses = _build_slot_results(member_audios, date_key)
+        valid_count = _count_completed_slots(slot_statuses)
+        remaining = max(REQUIRED_STANDUP_COUNT - valid_count, 0)
+        day_statuses.append(
+            {
+                "date_key": date_key,
+                "day_label": datetime.fromisoformat(date_key).strftime("%a"),
+                "full_date_label": datetime.fromisoformat(date_key).strftime(
+                    "%b %d"
+                ),
+                "valid_count": valid_count,
+                "required_standup_count": REQUIRED_STANDUP_COUNT,
+                "remaining_standup_count": remaining,
+                "is_completed": valid_count > 0,
+                "slot_statuses": slot_statuses,
+            }
+        )
+
+    pending_day_details = [
+        f"{day['day_label']} ({day['remaining_standup_count']} Pending)"
+        for day in day_statuses
+        if not day["is_completed"]
+    ]
+    return {
+        "intern_id": corpus_username,
+        "intern_name": user.name,
+        "batch_id": user.batch_id,
+        "batch_name": user.batch.name if user.batch else "",
+        "day_statuses": day_statuses,
+        "completed_days_count": sum(1 for day in day_statuses if day["is_completed"]),
+        "pending_day_details": pending_day_details,
+        "total_remaining_standups": sum(
+            day["remaining_standup_count"] for day in day_statuses
+        ),
+    }
+
+
+def _serialize_intern_analytics_row(
+    user: User,
+    date_keys: list[str],
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
+) -> tuple[dict[str, Any], dict[str, int]]:
+    corpus_username = _normalize_username(user.corpus_username)
+    good_count = 0
+    delayed_count = 0
+    missing_count = 0
+    daily_totals: dict[str, int] = {}
+    for date_key in date_keys:
+        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
+            date_key, []
+        )
+        slot_statuses = _build_slot_results(member_audios, date_key)
+        total = _count_completed_slots(slot_statuses)
+        daily_totals[date_key] = min(total, REQUIRED_STANDUP_COUNT)
+        for slot in slot_statuses:
+            status = slot.get("status")
+            if status == "GOOD":
+                good_count += 1
+            elif status == "DELAYED":
+                delayed_count += 1
+            else:
+                missing_count += 1
+
+    return (
+        {
+            "intern_id": corpus_username,
+            "intern_name": user.name,
+            "batch_id": user.batch_id,
+            "batch_name": user.batch.name if user.batch else "",
+            "good_count": good_count,
+            "delayed_count": delayed_count,
+            "missing_count": missing_count,
+            "score": good_count * 2 + delayed_count,
+            "daily_totals": daily_totals,
+        },
+        daily_totals,
+    )
+
+
 def _serialize_team_daily_status(
     team: Team,
     date_key: str,
@@ -1180,13 +1390,13 @@ def get_daily_team_status(
     snapshot_lock: Any | None = None,
 ) -> dict[str, Any]:
     checked_date = _date_key(_parse_date_key(date_key))
-    teams = _scoped_teams(session, actor)
+    interns = _accessible_users(session, actor, interns_only=True)
     logger.info(
-        "[Standup] Daily status start actor=%s role=%s date=%s team_count=%d",
+        "[Standup] Daily status start actor=%s role=%s date=%s intern_count=%d",
         actor.corpus_username or actor.id,
         actor.role,
         checked_date,
-        len(teams),
+        len(interns),
     )
     counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
         session,
@@ -1197,15 +1407,15 @@ def get_daily_team_status(
         snapshot_lock=snapshot_lock,
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
-    team_rows = [
-        _serialize_team_daily_status(
-            team,
+    intern_rows = [
+        _serialize_intern_daily_status(
+            user,
             checked_date,
-            counts_by_intern_by_date,
             audios_by_intern_by_date,
             fetch_meta_by_intern,
         )
-        for team in teams
+        for user in interns
+        if user.corpus_username
     ]
     logger.info(
         "[Standup] Daily status ready actor=%s date=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
@@ -1221,7 +1431,7 @@ def get_daily_team_status(
     )
     return {
         "date": checked_date,
-        "teams": team_rows,
+        "interns": intern_rows,
         "partial": partial,
         "warnings": warnings,
         "snapshot_source": snapshot_meta["snapshot_source"],
@@ -1244,13 +1454,13 @@ def get_weekly_team_status(
 ) -> dict[str, Any]:
     checked_date = _date_key(_parse_date_key(anchor_date_key))
     week_date_keys = _week_date_keys(checked_date)
-    teams = _scoped_teams(session, actor)
+    interns = _accessible_users(session, actor, interns_only=True)
     logger.info(
-        "[Standup] Weekly status start actor=%s role=%s anchor_date=%s team_count=%d",
+        "[Standup] Weekly status start actor=%s role=%s anchor_date=%s intern_count=%d",
         actor.corpus_username or actor.id,
         actor.role,
         checked_date,
-        len(teams),
+        len(interns),
     )
     counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
         session,
@@ -1261,42 +1471,15 @@ def get_weekly_team_status(
         snapshot_lock=snapshot_lock,
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
-    rows = []
-    for team in teams:
-        day_statuses = []
-        for date_key in week_date_keys:
-            slot_statuses = _build_slot_results(_collect_team_audios_for_date(team, date_key, audios_by_intern_by_date), date_key)
-            total = _count_completed_slots(slot_statuses)
-            remaining = max(REQUIRED_STANDUP_COUNT - total, 0)
-            contributor_details = _build_contributor_details(team, date_key, counts_by_intern_by_date)
-            day_statuses.append(
-                {
-                    "date_key": date_key,
-                    "day_label": datetime.fromisoformat(date_key).strftime("%a"),
-                    "full_date_label": datetime.fromisoformat(date_key).strftime("%b %d"),
-                    "standup_count": min(total, REQUIRED_STANDUP_COUNT),
-                    "required_standup_count": REQUIRED_STANDUP_COUNT,
-                    "remaining_standup_count": remaining,
-                    "is_completed": total >= REQUIRED_STANDUP_COUNT,
-                    "slot_statuses": slot_statuses,
-                    "contributor_details": contributor_details,
-                }
-            )
-        pending_day_details = [
-            f"{day['day_label']} ({day['remaining_standup_count']} Pending)"
-            for day in day_statuses
-            if not day["is_completed"]
-        ]
-        rows.append(
-            {
-                "team_id": str(team.id),
-                "team_name": team.name,
-                "day_statuses": day_statuses,
-                "completed_days_count": sum(1 for day in day_statuses if day["is_completed"]),
-                "pending_day_details": pending_day_details,
-                "total_remaining_standups": sum(day["remaining_standup_count"] for day in day_statuses),
-            }
+    rows = [
+        _serialize_intern_weekly_status(
+            user,
+            week_date_keys,
+            audios_by_intern_by_date,
         )
+        for user in interns
+        if user.corpus_username
+    ]
     logger.info(
         "[Standup] Weekly status ready actor=%s anchor_date=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
         actor.corpus_username or actor.id,
@@ -1312,7 +1495,7 @@ def get_weekly_team_status(
     return {
         "anchor_date": checked_date,
         "week_dates": week_date_keys,
-        "teams": rows,
+        "interns": rows,
         "partial": partial,
         "warnings": warnings,
         "snapshot_source": snapshot_meta["snapshot_source"],
@@ -1344,14 +1527,14 @@ def get_standup_analytics(
         date_keys.append(_date_key(cursor))
         cursor += timedelta(days=1)
 
-    teams = _scoped_teams(session, actor)
+    interns = _accessible_users(session, actor, interns_only=True)
     logger.info(
-        "[Standup] Analytics start actor=%s role=%s start=%s end=%s team_count=%d",
+        "[Standup] Analytics start actor=%s role=%s start=%s end=%s intern_count=%d",
         actor.corpus_username or actor.id,
         actor.role,
         start_date_key,
         end_date_key,
-        len(teams),
+        len(interns),
     )
     counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
         session,
@@ -1362,39 +1545,20 @@ def get_standup_analytics(
         snapshot_lock=snapshot_lock,
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
-    team_daily_totals: dict[str, dict[str, int]] = {}
+    intern_daily_totals: dict[str, dict[str, int]] = {}
     intern_daily_totals = counts_by_intern_by_date
     rows: list[dict[str, Any]] = []
 
-    for team in teams:
-        good_count = 0
-        delayed_count = 0
-        missing_count = 0
-        daily_totals: dict[str, int] = {}
-        for date_key in date_keys:
-            slot_statuses = _build_slot_results(_collect_team_audios_for_date(team, date_key, audios_by_intern_by_date), date_key)
-            total = _count_completed_slots(slot_statuses)
-            daily_totals[date_key] = min(total, REQUIRED_STANDUP_COUNT)
-            for slot in slot_statuses:
-                status = slot.get("status")
-                if status == "GOOD":
-                    good_count += 1
-                elif status == "DELAYED":
-                    delayed_count += 1
-                else:
-                    missing_count += 1
-        team_daily_totals[str(team.id)] = daily_totals
-        rows.append(
-            {
-                "team_id": str(team.id),
-                "team_name": team.name,
-                "good_count": good_count,
-                "delayed_count": delayed_count,
-                "missing_count": missing_count,
-                "score": good_count * 2 + delayed_count,
-                "daily_totals": daily_totals,
-            }
+    for user in interns:
+        if not user.corpus_username:
+            continue
+        row, daily_totals = _serialize_intern_analytics_row(
+            user,
+            date_keys,
+            audios_by_intern_by_date,
         )
+        rows.append(row)
+        intern_daily_totals[_normalize_username(user.corpus_username)] = daily_totals
 
     logger.info(
         "[Standup] Analytics ready actor=%s start=%s end=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
@@ -1413,8 +1577,7 @@ def get_standup_analytics(
         "start": _date_key(start_date),
         "end": _date_key(end_date),
         "date_keys": date_keys,
-        "teams": rows,
-        "team_daily_totals": team_daily_totals,
+        "interns": rows,
         "intern_daily_totals": intern_daily_totals,
         "partial": partial,
         "warnings": warnings,

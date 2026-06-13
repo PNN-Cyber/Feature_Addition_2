@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import requests
 from fastapi import HTTPException, status
 
-CORPUS_BASE_URL = "https://api.corpus.swecha.org"
+def _corpus_base_url() -> str:
+    return os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org").rstrip("/")
 
 
 def authenticate(phone: str, password: str) -> dict[str, Any]:
     """Authenticate against Corpus and return the raw response payload."""
     try:
         response = requests.post(
-            f"{CORPUS_BASE_URL}/api/v1/auth/login",
+            f"{_corpus_base_url()}/api/v1/auth/login",
             json={"phone": phone, "password": password},
             timeout=15,
         )
@@ -47,7 +49,7 @@ def fetch_profile(token: str) -> dict[str, Any]:
     """Fetch `/auth/me` and enrich institution name when possible."""
     try:
         response = requests.get(
-            f"{CORPUS_BASE_URL}/api/v1/auth/me",
+            f"{_corpus_base_url()}/api/v1/auth/me",
             headers={"Authorization": f"Bearer {token}"},
             timeout=15,
         )
@@ -68,7 +70,7 @@ def fetch_profile(token: str) -> dict[str, Any]:
     if institution_id:
         try:
             inst_response = requests.get(
-                f"{CORPUS_BASE_URL}/api/v1/institutions/{institution_id}",
+                f"{_corpus_base_url()}/api/v1/institutions/{institution_id}",
                 headers={"Authorization": f"Bearer {token}"},
                 timeout=10,
             )

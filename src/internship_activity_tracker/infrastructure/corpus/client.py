@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 from typing import Any
 
@@ -10,8 +11,11 @@ UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 
 class CorpusClient:
-    def __init__(self, base_url: str = "https://api.corpus.swecha.org"):
-        self.base_url = base_url.rstrip("/")
+    def __init__(self, base_url: str | None = None):
+        resolved_base_url = base_url or os.getenv(
+            "CORPUS_BASE_URL", "https://api.corpus.swecha.org"
+        )
+        self.base_url = resolved_base_url.rstrip("/")
         self.token: str | None = None
 
     def login(self, phone: str, password: str) -> str:
@@ -252,6 +256,23 @@ class CorpusClient:
             user_identifier,
         )
         return []
+
+    def fetch_categories(self) -> list[dict[str, Any]]:
+        """Fetch available Corpus categories."""
+        if not self.token:
+            raise Exception("Authentication required. Please login first.")
+
+        url = f"{self.base_url}/api/v1/categories/"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        logger.info("[Corpus] GET %s", url)
+        response = requests.get(url, headers=headers)
+        response.raise_for_status()
+
+        data = response.json()
+        if not isinstance(data, list):
+            return []
+
+        return [item for item in data if isinstance(item, dict)]
 
     def get_me(self, token: str | None = None) -> dict[str, Any]:
         """Fetch the currently authenticated user's Corpus profile.
