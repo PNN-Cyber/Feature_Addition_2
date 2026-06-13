@@ -24,7 +24,7 @@ load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 
 from app.dependencies import get_current_user, get_gitlab_identity
-from app.routers import auth, batches, compliance, leaderboard, me, mentor_access, selector, standup, teams, users, weekly_performance
+from app.routers import auth, batches, compliance, corpus, leaderboard, me, mentor_access, selector, standup, teams, users, weekly_performance
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
 
@@ -81,6 +81,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
