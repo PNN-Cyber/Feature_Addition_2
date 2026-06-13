@@ -1,0 +1,292 @@
+# Internship Activity Tracker — Backend
+
+A FastAPI backend that tracks intern activity and performance by integrating with [Swecha's Corpus](https://corpus.swecha.org) identity platform and a self-hosted GitLab instance. It aggregates GitLab data (commits, merge requests, issues, time logs) and standup records to give mentors and admins a unified view of their interns.
+
+---
+
+## Table of Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Data Model](#data-model)
+- [API Reference](#api-reference)
+- [Environment Variables](#environment-variables)
+- [Running Locally](#running-locally)
+- [Running with Docker](#running-with-docker)
+- [Development](#development)
+- [Project Structure](#project-structure)
+
+---
+
+## Features
+
+- **Corpus + GitLab dual authentication** — interns log in with their Corpus (phone/password) credentials; GitLab is connected separately via OAuth to pull activity data.
+- **Role-based access control** — three roles: `intern`, `mentor`, `admin`. Mentors see only their assigned batches; admins see everything.
+- **Batch & team management** — organise interns into named cohorts (batches) and teams. Full membership history is preserved (joins/leaves are never deleted).
+- **GitLab compliance checking** — per-user profile, commit, MR, issue, and pipeline data fetched directly from GitLab and scored for compliance.
+- **Real-time batch analytics stream** — SSE stream that pushes per-intern GitLab metrics as they are fetched (profile, commits, or combined).
+- **Standup tracking** — daily/weekly standup status and analytics pulled from the Corpus API, with per-session caching and manual refresh.
+- **Weekly performance reports** — aggregate a single intern's or a full batch's GitLab activity for any date range.
+- **Leaderboard** — rank teams by GitLab activity for mentor/admin dashboards.
+- **CSV import** — bulk-import interns from a CSV file into any batch.
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  FastAPI app  (app/)                                        │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌───────────┐  │
+│  │  routers │→ │ schemas  │  │ session  │  │   deps    │  │
+│  └────┬─────┘  └──────────┘  └──────────┘  └───────────┘  │
+│       │                                                     │
+│  ┌────▼──────────────────────────────────────────────────┐  │
+│  │  Application layer  (src/.../application/)            │  │
+│  │  auth, batch, compliance, leaderboard, standup,       │  │
+│  │  team, user, weekly_performance services              │  │
+│  └────┬──────────────────────────────────────────────────┘  │
+│       │                                                     │
+│  ┌────▼──────────────────────────────────────────────────┐  │
+│  │  Infrastructure layer  (src/.../infrastructure/)      │  │
+│  │  ┌───────────────┐  ┌─────────────────────────────┐   │  │
+│  │  │  SQLite / ORM │  │  GitLab REST + GraphQL APIs │   │  │
+│  │  └───────────────┘  └─────────────────────────────┘   │  │
+│  └───────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+         ↕                               ↕
+   Corpus API                      GitLab instance
+ (auth, standups)          (code.swecha.org by default)
+```
+
+The codebase follows a layered architecture:
+
+| Layer | Path | Responsibility |
+|---|---|---|
+| Web (routers) | `app/routers/` | HTTP routing, request/response serialisation |
+| Application | `src/.../application/` | Business logic, orchestration between services |
+| Domain | `src/.../domain/` | Core auth abstractions (Corpus, GitLab) |
+| Infrastructure | `src/.../infrastructure/` | GitLab API client, SQLAlchemy ORM models, database |
+| Services | `src/.../services/` | Specialised utilities (batch compliance, issue metrics, weekly aggregator) |
+
+---
+
+## Data Model
+
+```
+batches         — internship cohorts (e.g. "Summer 2025")
+teams           — teams within a batch; globally unique names
+users           — intern / mentor / admin accounts
+team_memberships — full join/leave history (rows are never deleted)
+mentor_batches  — many-to-many: which batches a mentor can access
+```
+
+**User roles**
+
+| Role | Can see |
+|---|---|
+| `intern` | Own data only |
+| `mentor` | Their assigned batches |
+| `admin` | Everything |
+
+---
+
+## API Reference
+
+Interactive docs are available at `/docs` (Swagger UI) when the server is running.
+
+| Prefix | Tag | Description |
+|---|---|---|
+| `POST /api/corpus/login` | Auth | Log in with Corpus phone + password |
+| `POST /api/corpus/logout` | Auth | Clear the session |
+| `GET /api/session` | Auth | Current session state |
+| `GET /api/gitlab/login` | Auth | Initiate GitLab OAuth flow |
+| `GET /api/auth/gitlab/callback` | Auth | GitLab OAuth callback |
+| `GET /api/gitlab/status` | Auth | GitLab connection status |
+| `GET /api/me` | Me | Current user profile |
+| `PATCH /api/me` | Me | Update own profile |
+| `PATCH /api/me/batch` | Me | Self-assign to a batch |
+| `GET /api/me/team` | Me | Own team and teammates |
+| `GET/POST /api/batches/` | Batches | List / create batches |
+| `PATCH/DELETE /api/batches/{id}` | Batches | Update / delete batch |
+| `POST /api/batches/resolve-projects` | Batches | Resolve GitLab project paths to IDs |
+| `GET /api/batches/stream` | Batches | SSE stream of per-intern GitLab analytics |
+| `GET/POST /api/teams/` | Teams | List / create teams |
+| `GET/PATCH/DELETE /api/teams/{id}` | Teams | Get / update / delete team |
+| `POST /api/teams/{id}/users` | Teams | Add member to team |
+| `DELETE /api/teams/{id}/users/{uid}` | Teams | Remove member from team |
+| `GET/POST /api/users/` | Users | List / create users |
+| `POST /api/users/import/{batch_id}` | Users | Bulk import from CSV |
+| `GET/PATCH/DELETE /api/users/{id}` | Users | Get / update / delete user |
+| `GET /api/compliance/users/{username}` | Compliance | Full compliance detail for a GitLab user |
+| `GET /api/compliance/users/{username}/profile` | Compliance | Profile README + metadata |
+| `GET /api/compliance/users/{username}/commits` | Compliance | Commit list with date filters |
+| `GET /api/leaderboard/teams` | Leaderboard | Teams list for leaderboard (mentor/admin) |
+| `POST /api/leaderboard/analyze` | Leaderboard | Analyse teams' GitLab activity |
+| `GET /api/standup` | Standup | Standup overview for the current user's scope |
+| `GET /api/standup/status/daily` | Standup | Daily team standup status |
+| `GET /api/standup/status/weekly` | Standup | Weekly team standup status |
+| `GET /api/standup/analytics` | Standup | Standup analytics for a date range |
+| `POST /api/standup/refresh` | Standup | Invalidate standup session cache |
+| `GET /api/standup/users/search` | Standup | Search users for standup lookup |
+| `GET /api/standup/verify/interns/{username}` | Standup | Verify a specific intern's standup for a date |
+| `GET /api/standup/users/{username}/audios` | Standup | Standup audio recordings for a user |
+| `POST /api/weekly-performance/single` | Weekly Performance | Weekly activity for the logged-in intern |
+| `POST /api/weekly-performance/batch` | Weekly Performance | Weekly activity for a list of interns (mentor/admin) |
+| `GET /api/selector` | Selector | Scoped tree of batches/teams/users for UI dropdowns |
+| `GET /api/health` | — | Health check (requires auth) |
+
+---
+
+## Environment Variables
+
+Create a `.env` file in the project root. All variables are optional unless marked required.
+
+| Variable | Default | Description |
+|---|---|---|
+| `CORPUS_BASE_URL` | `https://api.corpus.swecha.org` | Corpus API base URL |
+| `GITLAB_URL` | `https://code.swecha.org` | GitLab instance URL |
+| `GITLAB_TOKEN` | — | Fallback GitLab personal access token (used when no user session token is present) |
+| `GITLAB_CLIENT_ID` | — | **(Required for OAuth)** GitLab OAuth application client ID |
+| `GITLAB_CLIENT_SECRET` | — | **(Required for OAuth)** GitLab OAuth application client secret |
+| `GITLAB_REDIRECT_URI` | — | Must end with `/api/auth/gitlab/callback` |
+| `FRONTEND_URL` | `http://localhost:5173` | Redirected to after successful GitLab OAuth |
+| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins |
+| `SQLITE_DB_PATH` | `/data/intern_tracker.db` | Path to the SQLite database file (Docker) |
+| `PORT` | `8000` | Port the server listens on |
+| `HOST` | `0.0.0.0` | Bind address |
+
+---
+
+## Running Locally
+
+**Prerequisites:** Python 3.13+, [uv](https://docs.astral.sh/uv/)
+
+```bash
+# Install dependencies
+uv sync
+
+# Copy and fill in the environment file
+cp .env.example .env   # edit .env with your values
+
+# Start the development server
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+The API will be available at `http://localhost:8000` and the Swagger docs at `http://localhost:8000/docs`.
+
+---
+
+## Running with Docker
+
+```bash
+# Build and start
+docker compose up --build
+
+# Run in background
+docker compose up -d
+```
+
+The SQLite database is persisted in a Docker volume (`tracker_data`) mounted at `/data`.
+
+The `PORT` environment variable controls the host port (default `8000`).
+
+---
+
+## Development
+
+```bash
+# Install dev dependencies
+uv sync --group dev
+
+# Run tests
+uv run pytest
+
+# Run tests with coverage
+uv run pytest --cov
+
+# Lint
+uv run ruff check .
+
+# Type check
+uv run mypy .
+```
+
+### Seeding data
+
+```bash
+# Seed users from frontend CSV exports
+uv run python scripts/seed_from_frontend_csvs.py
+```
+
+---
+
+## Project Structure
+
+```
+intern-activity-tracker/
+├── app/                         # FastAPI entry point and web layer
+│   ├── main.py                  # App factory, middleware, router registration
+│   ├── dependencies.py          # FastAPI dependency injectors (auth, DB, GitLab client)
+│   ├── session_store.py         # In-memory per-request session management
+│   ├── routers/                 # One file per API tag
+│   │   ├── auth.py              # Corpus login/logout, GitLab OAuth
+│   │   ├── batches.py           # Batch CRUD + SSE analytics stream
+│   │   ├── compliance.py        # Per-user GitLab compliance detail
+│   │   ├── leaderboard.py       # Team leaderboard analysis
+│   │   ├── me.py                # Authenticated user's own profile/team
+│   │   ├── mentor_access.py     # (Deprecated) mentor batch assignments
+│   │   ├── selector.py          # Scoped batch/team/user tree for UI
+│   │   ├── standup.py           # Standup status, analytics, and audio
+│   │   ├── teams.py             # Team CRUD + membership management
+│   │   ├── users.py             # User CRUD + CSV import
+│   │   └── weekly_performance.py # Weekly GitLab activity reports
+│   └── schemas/                 # Pydantic request/response models
+│
+├── src/internship_activity_tracker/
+│   ├── application/             # Business logic services
+│   │   ├── auth_service.py      # Corpus auth, GitLab OAuth token exchange
+│   │   ├── batch_service.py     # Batch CRUD rules
+│   │   ├── batch_analytics_service.py  # SSE streaming analytics
+│   │   ├── compliance_service.py       # GitLab compliance orchestration
+│   │   ├── leaderboard_service.py      # Team ranking logic
+│   │   ├── standup_service.py          # Standup aggregation + Corpus calls
+│   │   ├── team_service.py             # Team + membership operations
+│   │   ├── user_service.py             # User CRUD + role rules
+│   │   └── weekly_performance_service.py
+│   ├── domain/auth/             # Core auth port definitions
+│   │   ├── corpus_service.py    # Corpus API calls (login, /me)
+│   │   └── gitlab_service.py    # GitLab token validation
+│   ├── infrastructure/
+│   │   ├── models.py            # SQLAlchemy ORM: Batch, Team, User, TeamMembership, MentorBatch
+│   │   ├── database.py          # SQLite engine + session factory
+│   │   └── gitlab/              # GitLab API client (REST + GraphQL)
+│   │       ├── client.py        # GitLabClient — base HTTP wrapper
+│   │       ├── commits.py       # Commit fetching
+│   │       ├── merge_requests.py
+│   │       ├── issues.py
+│   │       ├── timelogs.py
+│   │       ├── pipeline_checker.py
+│   │       ├── graphql_client.py + graphql_queries.py
+│   │       └── ...
+│   └── services/
+│       ├── batch/               # Batch compliance checks + export
+│       ├── issues/              # Issue metrics
+│       ├── profile/             # User profile utilities
+│       ├── roster_service.py    # Corpus → local user sync
+│       └── weekly_performance/  # Weekly aggregation models
+│
+├── scripts/
+│   └── seed_from_frontend_csvs.py  # Seed DB from CSV exports
+├── tests/                       # pytest test suite
+├── Dockerfile
+├── docker-compose.yml
+├── entrypoint.sh
+└── pyproject.toml
+```
+
+---
+
+## License
+
+GNU Affero General Public License v3.0 — see [LICENSE](LICENSE) for details.
