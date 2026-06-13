@@ -118,11 +118,9 @@ Interactive docs are available at `/docs` (Swagger UI) when the server is runnin
 | `GET/POST /api/users/` | Users | List / create users |
 | `POST /api/users/import/{batch_id}` | Users | Bulk import from CSV |
 | `GET/PATCH/DELETE /api/users/{id}` | Users | Get / update / delete user |
-| `GET /api/compliance/users/{username}` | Compliance | Preferred all-in-one compliance payload for a GitLab user |
-| `GET /api/compliance/users/{username}/profile` | Compliance | Profile metadata only; kept for targeted refreshes |
-| `GET /api/compliance/users/{username}/commits` | Compliance | Commit list with date filters; kept for targeted refreshes |
-| `GET /api/compliance/users/{username}/profile-readme` | Compliance | Profile README existence and URL |
-| `GET /api/compliance/users/{username}/corpus-files` | Compliance | Corpus media buckets for the mapped user |
+| `GET /api/compliance/users/{username}` | Compliance | Full compliance detail for a GitLab user |
+| `GET /api/compliance/users/{username}/profile` | Compliance | Profile README + metadata |
+| `GET /api/compliance/users/{username}/commits` | Compliance | Commit list with date filters |
 | `GET /api/leaderboard/teams` | Leaderboard | Teams list for leaderboard (mentor/admin) |
 | `POST /api/leaderboard/analyze` | Leaderboard | Analyse teams' GitLab activity |
 | `GET /api/standup` | Standup | Standup overview for the current user's scope |
@@ -155,7 +153,6 @@ Create a `.env` file in the project root. All variables are optional unless mark
 | `FRONTEND_URL` | `http://localhost:5173` | Redirected to after successful GitLab OAuth |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins |
 | `SQLITE_DB_PATH` | `/data/intern_tracker.db` | Path to the SQLite database file (Docker) |
-| `DEBUG` | `false` | Set to `true` to enable header-based auth in Swagger UI — **never enable in production** |
 | `PORT` | `8000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Bind address |
 
