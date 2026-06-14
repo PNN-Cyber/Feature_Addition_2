@@ -10,19 +10,13 @@ router = APIRouter(tags=["Compliance"])
 
 _401 = {401: {"description": "Corpus or GitLab login required."}}
 _date_since = Query(
-    default=None,
-    description="Filter activity from this date (YYYY-MM-DD or ISO 8601).",
-    examples={"default": {"summary": "Example", "value": "2025-06-01"}},
+    default=None, description="Filter activity from this date (YYYY-MM-DD or ISO 8601).", example="2025-06-01"
 )
 _date_until = Query(
-    default=None,
-    description="Filter activity up to this date (YYYY-MM-DD or ISO 8601).",
-    examples={"default": {"summary": "Example", "value": "2025-06-30"}},
+    default=None, description="Filter activity up to this date (YYYY-MM-DD or ISO 8601).", example="2025-06-30"
 )
 _project_ids_q = Query(
-    default=None,
-    description="Comma-separated GitLab project IDs to restrict results to.",
-    examples={"default": {"summary": "Example", "value": "101,202"}},
+    default=None, description="Comma-separated GitLab project IDs to restrict results to.", example="101,202"
 )
 
 

@@ -27,12 +27,6 @@ def register_rest_cache(cache) -> None:
     except TypeError:
         return
 
-# Batch-scoped cache: raw commits keyed by (project_id, since, until).
-# Cleared at the start of each batch run so interns that share the same project
-# pay the API cost only once per batch instead of once per intern.
-_raw_commits_cache: dict[tuple, list] = {}
-_project_locks: dict[int, asyncio.Lock] = {}
-
 
 def clear_commit_cache() -> None:
     """Clear all registered per-client REST caches used by commit fetching."""
@@ -218,17 +212,14 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     return all_commits, project_commit_counts, stats
 
 
-@on_http_error(ProjectAccessError, status_code=(403, 404))
-async def _fetch_project_commits_typed(
+async def _fetch_project_commits_rest(
     client,
     pid: int,
-    author_terms: list[str],
     since: str | None = None,
     until: str | None = None,
-) -> list:
-    """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs."""
-    gl = await client._ensure_rest_client()
-    base_params: dict = {"all": "true", "with_stats": "false"}
+) -> list[dict]:
+    """Fetch commits via REST API (all branches)."""
+    api_params: dict = {"all": "true", "with_stats": "false"}
     if since:
         base_params["since"] = since
     if until:

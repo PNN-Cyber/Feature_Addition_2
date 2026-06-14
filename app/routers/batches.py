@@ -128,29 +128,17 @@ def resolve_projects(body: ResolveProjectsRequest, client=Depends(get_gitlab_cli
 )
 def stream_batch_analytics(
     usernames: str = Query(
-        ...,
-        description="Comma-separated GitLab usernames to fetch data for.",
-        examples={"default": {"summary": "Example", "value": "alice_gl,bob_gl,carol_gl"}},
+        ..., description="Comma-separated GitLab usernames to fetch data for.", example="alice_gl,bob_gl,carol_gl"
     ),
     project_ids: Optional[str] = Query(
         default=None,
         description="Optional comma-separated numeric GitLab project IDs to filter results.",
-        examples={"default": {"summary": "Example", "value": "101,202"}},
+        example="101,202",
     ),
-    since: Optional[str] = Query(
-        default=None,
-        description="ISO 8601 start date filter.",
-        examples={"default": {"summary": "Example", "value": "2025-06-01"}},
-    ),
-    until: Optional[str] = Query(
-        default=None,
-        description="ISO 8601 end date filter.",
-        examples={"default": {"summary": "Example", "value": "2025-06-30"}},
-    ),
+    since: Optional[str] = Query(default=None, description="ISO 8601 start date filter.", example="2025-06-01"),
+    until: Optional[str] = Query(default=None, description="ISO 8601 end date filter.", example="2025-06-30"),
     mode: str = Query(
-        default="combined",
-        description="Stream mode: `combined`, `profile`, or `commits`.",
-        examples={"default": {"summary": "Example", "value": "combined"}},
+        default="combined", description="Stream mode: `combined`, `profile`, or `commits`.", example="combined"
     ),
     db: Session = Depends(get_db),
     client=Depends(get_gitlab_client),

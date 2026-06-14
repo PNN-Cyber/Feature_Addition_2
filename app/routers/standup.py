@@ -1,4 +1,3 @@
-
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -169,10 +168,7 @@ def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_
 )
 def search_standup_users(
     query: str = Query(
-        default="",
-        min_length=0,
-        description="Search term (name or username). Can be empty.",
-        examples={"default": {"summary": "Example", "value": "alice"}},
+        default="", min_length=0, description="Search term (name or username). Can be empty.", example="alice"
     ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

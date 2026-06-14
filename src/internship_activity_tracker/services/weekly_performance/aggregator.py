@@ -232,14 +232,8 @@ async def aggregate_intern_data_async(
             all_projs.append({"id": pid})
             existing_pids.add(pid)
 
-    # 3. Timelogs — GraphQL first (one query), REST per-project fallback
-    try:
-        timelogs = await fetch_user_timelogs_graphql(gl_client, gitlab_username, start_date, end_date)
-    except Exception as exc:
-        logger.warning("[Aggregator] GraphQL timelogs failed, falling back to REST: %s", exc)
-        timelogs = await fetch_user_timelogs_from_projects_async(
-            gl_client, user_id, all_projs, start_date, end_date
-        )
+    # 3. Timelogs — REST (GraphQL timelogs need admin scope for non-self users)
+    timelogs = await fetch_user_timelogs_from_projects_async(gl_client, user_id, all_projs, start_date, end_date)
     daily_times, daily_categorized, seen_iss, seen_mrs, activity_timestamps = aggregate_daily_time_categorized(
         timelogs, raw_issues, raw_mrs
     )

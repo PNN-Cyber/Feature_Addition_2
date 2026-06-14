@@ -51,7 +51,7 @@ def seed_demo_data(session: Session, batch_name: str = "Demo Batch 2024") -> See
     today_dt = date.today()
     today = today_dt.isoformat()
     last_month = (today_dt - timedelta(days=30)).isoformat()
-    
+
     # Identifier for batch-specific users/teams
     suffix = batch_name.lower().replace(" ", "_")
 
@@ -140,13 +140,13 @@ def seed_demo_data(session: Session, batch_name: str = "Demo Batch 2024") -> See
     u1 = users[f"intern1_{suffix}"]
     t_front = teams["Frontend Team"]
     t_back = teams["Backend Team"]
-    
+
     if not session.scalar(select(TeamMembership).where(TeamMembership.user_id == u1.id)):
         session.add(TeamMembership(user_id=u1.id, team_id=t_front.id, joined_at=last_month, left_at=today))
         u1.team_id = t_back.id
         session.add(TeamMembership(user_id=u1.id, team_id=t_back.id, joined_at=today))
         stats.memberships_created += 2
-    
+
     # intern2: Backend
     u2 = users[f"intern2_{suffix}"]
     if u2.team_id != t_back.id:
