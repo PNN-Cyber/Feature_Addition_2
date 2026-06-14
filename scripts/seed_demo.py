@@ -43,18 +43,18 @@ def main() -> int:
 
     print("Initializing database...")
     init_db()
-
+    
     print(f"Seeding demo data for '{args.batch_name}'...")
     with get_session() as session:
         stats = seed_demo_data(session, batch_name=args.batch_name)
-
+        
     print("\nSeeding results:")
     print(f"  Batch created:       {stats.batch_created}")
     print(f"  Users created:       {stats.users_created}")
     print(f"  Teams created:       {stats.teams_created}")
     print(f"  Memberships created: {stats.memberships_created}")
     print(f"  Mentor assignments:  {stats.mentor_assignments}")
-
+    
     print("\nDone!")
     return 0
 
