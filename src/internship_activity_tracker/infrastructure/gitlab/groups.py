@@ -1,7 +1,10 @@
 import asyncio
 import logging
 
+import msgspec
+
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS
+from internship_activity_tracker.infrastructure.gitlab.users import _gl_get_user, _gl_list_users
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +118,8 @@ async def get_group_members_async(client, group_path: str, limit: int | None = N
             max_pages=100 if limit is None else (limit // 100) + 1,
         )
 
+        gl = await client._ensure_rest_client()
+
         async def _fetch_member_email(m):
             uname = m.get("username")
             uid = m.get("id")
@@ -123,26 +128,19 @@ async def get_group_members_async(client, group_path: str, limit: int | None = N
 
             email = ""
             try:
-                # Attempt 1: Search by username (sometimes returns email in list if permissions allow)
+                # Attempt 1: Search by username via typed API
                 if uname:
-                    users_data = await client._async_get("/users", params={"username": uname})
-                    if users_data and isinstance(users_data, list):
-                        for u in users_data:
-                            if str(u.get("username", "")).lower() == str(uname).lower():
-                                email = u.get("email") or u.get("public_email") or u.get("notification_email") or ""
-                                if email:
-                                    break
+                    users_data = await _gl_list_users(gl, username=uname)
+                    for u in users_data:
+                        if u.username.lower() == str(uname).lower():
+                            email = u.email or u.public_email or ""
+                            if email:
+                                break
 
-                # Attempt 2: Fetch full profile by ID (standard logic from users.py)
+                # Attempt 2: Fetch full profile by ID via typed API
                 if not email and uid:
-                    full_user = await client._async_get(f"/users/{uid}")
-                    if full_user and isinstance(full_user, dict):
-                        email = (
-                            full_user.get("email")
-                            or full_user.get("public_email")
-                            or full_user.get("notification_email")
-                            or ""
-                        )
+                    full_user = await _gl_get_user(gl, uid)
+                    email = full_user.email or full_user.public_email or ""
             except Exception:
                 pass
             return email
