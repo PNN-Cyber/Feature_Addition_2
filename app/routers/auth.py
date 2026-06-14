@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
 from app.schemas.auth import CorpusLoginRequest, CorpusLoginResponse, SessionResponse
-from app.schemas.roster import UserRecord
 from app.schemas.compliance import GitlabStatusResponse
+from app.schemas.roster import UserRecord
 from app.session_store import clear_session, ensure_session, get_session
+from internship_activity_tracker.application import session_service, user_service
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
     authenticate_corpus,
@@ -20,7 +21,6 @@ from internship_activity_tracker.application.auth_service import (
     update_gitlab_username_from_session,
     validate_gitlab_access_token,
 )
-from internship_activity_tracker.application import session_service, user_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Auth"])

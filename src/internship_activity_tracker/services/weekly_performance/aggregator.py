@@ -34,7 +34,6 @@ from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     fetch_user_timelogs_from_projects_async,
 )
 from internship_activity_tracker.services.weekly_performance.models import (
-    CorpusDailyData,
     DailyData,
     EventDetail,
     GitLabDailyData,

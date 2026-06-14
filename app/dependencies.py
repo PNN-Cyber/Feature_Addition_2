@@ -14,7 +14,7 @@ from internship_activity_tracker.application.auth_service import (
     sync_user_from_corpus,
     validate_gitlab_access_token,
 )
-from internship_activity_tracker.application.exceptions import AppError, UnauthorizedError
+from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.application.user_service import get_user_by_corpus_username
 from internship_activity_tracker.domain.auth.corpus_service import fetch_profile
 from internship_activity_tracker.infrastructure.database import get_session as get_db_session
@@ -149,6 +149,7 @@ def get_allowed_gitlab_usernames(
     if user.role == "admin":
         return None
     from sqlalchemy import select
+
     from internship_activity_tracker.infrastructure.models import User as DbUser
 
     if user.role == "mentor":

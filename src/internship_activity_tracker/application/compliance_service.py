@@ -5,6 +5,8 @@ from typing import Any
 
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
+)
+from internship_activity_tracker.infrastructure.gitlab import (
     groups,
     issues,
     merge_requests,

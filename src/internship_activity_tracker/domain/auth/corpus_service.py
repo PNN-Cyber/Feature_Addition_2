@@ -8,6 +8,7 @@ from typing import Any
 import requests
 from fastapi import HTTPException, status
 
+
 def _corpus_base_url() -> str:
     return os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org").rstrip("/")
 

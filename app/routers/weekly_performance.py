@@ -1,7 +1,14 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_allowed_gitlab_usernames, get_corpus_token, get_db, get_gitlab_client, get_current_user, require_mentor_or_admin
+from app.dependencies import (
+    get_allowed_gitlab_usernames,
+    get_corpus_token,
+    get_current_user,
+    get_db,
+    get_gitlab_client,
+    require_mentor_or_admin,
+)
 from app.schemas.weekly_performance import BatchWeeklyRequest, WeeklyActivityResponse, WeeklyPerformanceRequest
 from internship_activity_tracker.application import weekly_performance_service
 from internship_activity_tracker.infrastructure.models import User

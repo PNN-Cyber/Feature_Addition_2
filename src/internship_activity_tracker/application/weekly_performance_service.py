@@ -7,7 +7,10 @@ from fastapi import HTTPException, status
 from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
 from internship_activity_tracker.application import compliance_service, user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
-from internship_activity_tracker.services.weekly_performance.aggregator import aggregate_batch_interns, aggregate_intern_data
+from internship_activity_tracker.services.weekly_performance.aggregator import (
+    aggregate_batch_interns,
+    aggregate_intern_data,
+)
 
 
 def parse_date(date_str: str, field_name: str) -> date:

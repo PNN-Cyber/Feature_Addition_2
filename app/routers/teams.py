@@ -2,7 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user, get_db
-from app.schemas.roster import AddTeamMemberPayload, TeamDetailRecord, TeamListResponse, TeamPayload, TeamRecord, TeamUpdatePayload, UserRecord
+from app.schemas.roster import (
+    AddTeamMemberPayload,
+    TeamDetailRecord,
+    TeamListResponse,
+    TeamPayload,
+    TeamRecord,
+    TeamUpdatePayload,
+    UserRecord,
+)
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.infrastructure.models import User
 

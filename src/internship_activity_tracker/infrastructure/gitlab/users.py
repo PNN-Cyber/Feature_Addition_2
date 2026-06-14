@@ -1,8 +1,8 @@
 import logging
 
 import msgspec
-
 from glabflow._retry import default_retry
+
 from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_LOOKUP
 

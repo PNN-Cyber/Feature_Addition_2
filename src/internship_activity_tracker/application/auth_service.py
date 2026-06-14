@@ -9,7 +9,7 @@ import requests
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.exceptions import AppError, ConflictError, NotFoundError, UnauthorizedError
+from internship_activity_tracker.application.exceptions import AppError, ConflictError, UnauthorizedError
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.domain.auth import corpus_service
 from internship_activity_tracker.infrastructure.gitlab.network import get_user_from_token

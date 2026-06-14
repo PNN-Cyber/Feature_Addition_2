@@ -1,8 +1,6 @@
 import asyncio
 import logging
 
-import msgspec
-
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS
 from internship_activity_tracker.infrastructure.gitlab.users import _gl_get_user, _gl_list_users
 
