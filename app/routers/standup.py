@@ -11,106 +11,115 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Standup"])
 
+_401 = {401: {"description": "Corpus login required."}}
 
-@router.get("", response_model=StandupResponse)
+
+@router.get(
+    "",
+    response_model=StandupResponse,
+    summary="Standup Overview",
+    description=(
+        "Returns a high-level standup dashboard for the current user's scope. "
+        "Interns see only their own team. Mentors see their assigned batches. Admins see all. "
+        "Includes team list, member details, and summary counts."
+    ),
+    response_description="Standup dashboard with teams and summary.",
+    responses=_401,
+)
 def get_standup_overview(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return StandupResponse(data=standup_service.standup_overview(db, current_user))
 
 
-@router.get("/users/search", response_model=dict[str, Any])
-def search_standup_users(
-    query: str = Query("", min_length=0),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return standup_service.search_standup_users(db, current_user, query)
-
-
-@router.get("/verify/interns/{corpus_username}", response_model=dict[str, Any])
-def verify_standup_intern(
-    corpus_username: str,
-    request: Request,
-    date: str = Query(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    corpus_token: str = Depends(get_corpus_token),
-):
-    browser_session = get_session(request)
-    return standup_service.verify_user_standup(
-        db,
-        current_user,
-        corpus_token,
-        corpus_username,
-        date,
-        snapshot=browser_session.standup_snapshot if browser_session else None,
-        snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
-    )
-
-
-@router.get("/status/daily", response_model=dict[str, Any])
+@router.get(
+    "/status/daily",
+    summary="Daily Standup Status",
+    description=(
+        "Returns who submitted and who missed their standup for a specific date. "
+        "Provide `date` in YYYY-MM-DD format. "
+        "Results are cached in the session — call `/standup/refresh` to force a fresh fetch."
+    ),
+    response_description="Per-member standup submission status for the given date.",
+    responses=_401,
+)
 def get_standup_daily_status(
     request: Request,
-    date: str = Query(...),
+    date: str = Query(..., description="Date to check standup status for (YYYY-MM-DD).", example="2025-06-14"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
 ):
     browser_session = get_session(request)
     return standup_service.get_daily_team_status(
-        db,
-        current_user,
-        corpus_token,
-        date,
+        db, current_user, corpus_token, date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
 
 
-@router.get("/status/weekly", response_model=dict[str, Any])
+@router.get(
+    "/status/weekly",
+    summary="Weekly Standup Status",
+    description=(
+        "Returns standup submission status for every day of the week that contains the given date. "
+        "Provide any date within the target week in YYYY-MM-DD format. "
+        "Results are cached in the session — call `/standup/refresh` to force a fresh fetch."
+    ),
+    response_description="Per-day, per-member standup status for the target week.",
+    responses=_401,
+)
 def get_standup_weekly_status(
     request: Request,
-    date: str = Query(...),
+    date: str = Query(..., description="Any date within the target week (YYYY-MM-DD).", example="2025-06-14"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
 ):
     browser_session = get_session(request)
     return standup_service.get_weekly_team_status(
-        db,
-        current_user,
-        corpus_token,
-        date,
+        db, current_user, corpus_token, date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
 
 
-@router.get("/analytics", response_model=dict[str, Any])
+@router.get(
+    "/analytics",
+    summary="Standup Analytics",
+    description=(
+        "Returns standup analytics — attendance rates, submission patterns, and per-team breakdowns — "
+        "for a date range. Both `start` and `end` are required in YYYY-MM-DD format."
+    ),
+    response_description="Standup analytics over the requested date range.",
+    responses=_401,
+)
 def get_standup_analytics(
     request: Request,
-    start: str = Query(...),
-    end: str = Query(...),
+    start: str = Query(..., description="Start of the date range (YYYY-MM-DD).", example="2025-06-01"),
+    end: str = Query(..., description="End of the date range (YYYY-MM-DD).", example="2025-06-14"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
 ):
     browser_session = get_session(request)
     return standup_service.get_standup_analytics(
-        db,
-        current_user,
-        corpus_token,
-        start,
-        end,
+        db, current_user, corpus_token, start, end,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
 
 
-@router.post("/refresh", response_model=dict[str, Any])
-def refresh_standup_snapshot(
-    request: Request,
-    current_user: User = Depends(get_current_user),
-):
+@router.post(
+    "/refresh",
+    summary="Refresh Standup Cache",
+    description=(
+        "Clears the standup data cached in the current session. "
+        "The next call to any standup endpoint will fetch fresh data from Corpus. "
+        "Use this if standup statuses seem stale."
+    ),
+    response_description="Status ok and whether the cache was actually cleared.",
+    responses=_401,
+)
+def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_current_user)):
     _ = current_user
     browser_session = get_session(request)
     if browser_session is None:
@@ -120,7 +129,61 @@ def refresh_standup_snapshot(
     return {"status": "ok", "invalidated": True}
 
 
-@router.get('/users/{corpus_username}/audios', response_model=list[dict[str, Any]])
+@router.get(
+    "/users/search",
+    summary="Search Standup Users",
+    description=(
+        "Search for users by name or username within the current user's scope. "
+        "Used by the frontend to populate standup lookup dropdowns. "
+        "`query` can be empty to return all visible users."
+    ),
+    response_description="Matching users with standup-relevant fields.",
+    responses=_401,
+)
+def search_standup_users(
+    query: str = Query(default="", min_length=0, description="Search term (name or username). Can be empty.", example="alice"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return standup_service.search_standup_users(db, current_user, query)
+
+
+@router.get(
+    "/verify/interns/{corpus_username}",
+    summary="Verify Intern Standup",
+    description=(
+        "Check whether a specific intern submitted their standup on a given date. "
+        "Provide the intern's Corpus username in the path and the date as a query parameter."
+    ),
+    response_description="Submission status and audio details for the intern on that date.",
+    responses={**_401, 404: {"description": "Intern not found."}},
+)
+def verify_standup_intern(
+    corpus_username: str,
+    request: Request,
+    date: str = Query(..., description="Date to verify (YYYY-MM-DD).", example="2025-06-14"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    corpus_token: str = Depends(get_corpus_token),
+):
+    browser_session = get_session(request)
+    return standup_service.verify_user_standup(
+        db, current_user, corpus_token, corpus_username, date,
+        snapshot=browser_session.standup_snapshot if browser_session else None,
+        snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
+    )
+
+
+@router.get(
+    "/users/{corpus_username}/audios",
+    summary="Get Standup Audio Recordings",
+    description=(
+        "Returns the standup audio recordings submitted by a user. "
+        "Each item includes the audio URL, submission date, and time slot (morning/afternoon)."
+    ),
+    response_description="List of standup audio records.",
+    responses={**_401, 404: {"description": "User not found."}},
+)
 def get_standup_user_audios(
     corpus_username: str,
     request: Request,
@@ -130,16 +193,19 @@ def get_standup_user_audios(
 ):
     browser_session = get_session(request)
     return standup_service.get_user_audios(
-        db,
-        current_user,
-        corpus_token,
-        corpus_username,
+        db, current_user, corpus_token, corpus_username,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
 
 
-@router.get('/records/{record_id}/url', response_model=dict[str, Any])
+@router.get(
+    "/records/{record_id}/url",
+    summary="Get Standup Record URL",
+    description="Returns a playable URL for a specific standup audio record by its ID.",
+    response_description="Playable audio URL.",
+    responses=_401,
+)
 def get_standup_record_url(
     record_id: str,
     corpus_token: str = Depends(get_corpus_token),

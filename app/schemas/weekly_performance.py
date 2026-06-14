@@ -6,32 +6,30 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-# ── Sub-models ────────────────────────────────────────────────────────────────
-
 
 class EventDetail(BaseModel):
-    type: str = Field(..., description="'commit' | 'mr' | 'issue'")
-    title: str
-    url: str
-    timestamp: Optional[str] = None
+    type: str = Field(..., description="Event type: 'commit', 'mr', or 'issue'.", example="commit")
+    title: str = Field(..., example="feat: add login page")
+    url: str = Field(..., example="https://code.swecha.org/group/project/-/commit/abc123")
+    timestamp: Optional[str] = Field(default=None, example="2025-06-10T10:30:00Z")
 
 
 class GitLabDailyData(BaseModel):
-    mrs: int = 0
-    issues: int = 0
-    commits: int = 0
-    time_spent_seconds: int = 0
-    mrs_open_time: int = 0
-    mrs_merged_time: int = 0
-    issues_open_time: int = 0
-    issues_closed_time: int = 0
-    active_hours: List[int] = []
-    activity_timestamps: List[str] = []
-    events_by_hour: Dict[str, List[Dict[str, Any]]] = {}
+    mrs: int = Field(default=0, description="Number of MRs created or updated on this day.", example=1)
+    issues: int = Field(default=0, description="Number of issues created or updated on this day.", example=2)
+    commits: int = Field(default=0, description="Number of commits on this day.", example=5)
+    time_spent_seconds: int = Field(default=0, description="Total time logged on GitLab (seconds).", example=7200)
+    mrs_open_time: int = Field(default=0, example=0)
+    mrs_merged_time: int = Field(default=0, example=0)
+    issues_open_time: int = Field(default=0, example=0)
+    issues_closed_time: int = Field(default=0, example=0)
+    active_hours: List[int] = Field(default=[], description="Hours of the day (0-23) when activity was recorded.", example=[9, 10, 14])
+    activity_timestamps: List[str] = Field(default=[], example=["2025-06-10T09:15:00Z"])
+    events_by_hour: Dict[str, List[Dict[str, Any]]] = Field(default={}, description="Activity events grouped by hour string.")
 
 
 class CorpusDailyData(BaseModel):
-    audio_urls: List[Dict[str, Any]] = []
+    audio_urls: List[Dict[str, Any]] = Field(default=[], description="Standup audio recordings submitted on this day.")
 
 
 class DailyData(BaseModel):
@@ -39,49 +37,43 @@ class DailyData(BaseModel):
     corpus: CorpusDailyData
 
 
-# ── Main response ─────────────────────────────────────────────────────────────
-
-
 class WeeklyActivityResponse(BaseModel):
-    intern_name: str
-    gitlab_username: str
-    corpus_uid: str
-    daily_data: Dict[str, DailyData] = {}
-    total_weekly_time: int = 0
-    audio_fetched: bool = False
-    commits: List[Dict[str, Any]] = []
-
-
-# ── Request ───────────────────────────────────────────────────────────────────
+    intern_name: str = Field(..., example="Alice")
+    gitlab_username: str = Field(..., example="alice_gl")
+    corpus_uid: str = Field(..., example="alice123")
+    daily_data: Dict[str, DailyData] = Field(default={}, description="Activity data keyed by date string (YYYY-MM-DD).")
+    total_weekly_time: int = Field(default=0, description="Total time logged across the week (seconds).", example=36000)
+    audio_fetched: bool = Field(default=False, description="True if standup audio data was fetched from Corpus.")
+    commits: List[Dict[str, Any]] = Field(default=[], description="Full commit list for the week (only when include_commits=true).")
 
 
 class WeeklyPerformanceRequest(BaseModel):
-    """
-    Date range is optional — defaults to the last 7 days if not provided.
-    All user details are fetched from the DB using the authenticated Corpus JWT.
-    """
-
     start_date: Optional[str] = Field(
         default=None,
-        description="ISO date string e.g. '2025-05-01'. Defaults to 7 days ago.",
+        description="Start of the date range (YYYY-MM-DD). Defaults to 7 days ago if not provided.",
+        example="2025-06-01",
     )
     end_date: Optional[str] = Field(
         default=None,
-        description="ISO date string e.g. '2025-05-31'. Defaults to today.",
+        description="End of the date range (YYYY-MM-DD). Defaults to today if not provided.",
+        example="2025-06-07",
     )
-    include_commits: bool = False
+    include_commits: bool = Field(
+        default=False,
+        description="Set to true to include the full commit list in the response. Adds latency.",
+    )
 
 
 class InternWeeklyRequest(BaseModel):
-    gitlab_username: str
-    corpus_username: Optional[str] = ""
-    name: Optional[str] = ""
-    global_username: Optional[str] = None
-    global_email: Optional[str] = None
+    gitlab_username: str = Field(..., description="GitLab username used to fetch activity.", example="alice_gl")
+    corpus_username: Optional[str] = Field(default="", description="Corpus username for standup audio lookup.", example="alice123")
+    name: Optional[str] = Field(default="", description="Display name for the response.", example="Alice")
+    global_username: Optional[str] = Field(default=None, description="GitHub/global username for commit matching.", example="alice_gh")
+    global_email: Optional[str] = Field(default=None, description="Email used in git commits for matching.", example="alice@gmail.com")
 
 
 class BatchWeeklyRequest(BaseModel):
-    interns: List[InternWeeklyRequest]
-    start_date: str
-    end_date: str
-    include_commits: bool = False
+    interns: List[InternWeeklyRequest] = Field(..., description="List of interns to generate reports for.")
+    start_date: str = Field(..., description="Start of the date range (YYYY-MM-DD).", example="2025-06-01")
+    end_date: str = Field(..., description="End of the date range (YYYY-MM-DD).", example="2025-06-07")
+    include_commits: bool = Field(default=False, description="Set to true to include full commit lists. Adds latency.")

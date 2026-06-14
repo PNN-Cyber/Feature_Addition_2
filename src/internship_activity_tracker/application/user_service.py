@@ -157,5 +157,17 @@ def get_user_by_username(session: Session, username: str) -> dict | None:
     return user_to_dict(user) if user else None
 
 
+def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, dict]:
+    """Fetch multiple users in a single query, keyed by gitlab_username."""
+    if not usernames:
+        return {}
+    rows = session.scalars(
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team))
+        .where(User.gitlab_username.in_(usernames))
+    ).all()
+    return {u.gitlab_username: user_to_dict(u) for u in rows if u.gitlab_username}
+
+
 def get_member_by_username(session: Session, username: str) -> dict | None:
     return get_user_by_username(session, username)

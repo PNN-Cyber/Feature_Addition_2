@@ -6,88 +6,64 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-# ── Team data models ──────────────────────────────────────────────────────────
-
 
 class TeamMember(BaseModel):
-    username: str = Field(..., description="GitLab username of the team member.")
+    username: str = Field(..., description="GitLab username of the team member.", example="alice_gl")
 
 
 class Team(BaseModel):
-    """Mirrors the team dict shape stored in data/teams.json."""
-
-    team_name: str = Field(..., description="Unique team display name.")
-    project_name: str = Field(default="", description="Associated project name or path (informational).")
-    members: List[TeamMember] = Field(default=[], description="List of team members.")
-    scope: str = Field(
-        default="all",
-        description="'all' = visible on the global leaderboard. 'specific' = scoped team.",
-    )
+    team_name: str = Field(..., description="Unique team display name.", example="Team Alpha")
+    project_name: str = Field(default="", description="Associated GitLab project name (informational).", example="tools/my-project")
+    members: List[TeamMember] = Field(default=[], description="List of team members by GitLab username.")
+    scope: str = Field(default="all", description="'all' = global leaderboard. 'specific' = scoped team.", example="all")
 
 
 class LeaderboardAnalyzeRequest(BaseModel):
-    """Trigger analysis for one or more teams."""
-
-    teams: List[Team] = Field(..., description="Teams to analyse.", min_length=1)
-    since: Optional[str] = Field(
-        default=None,
-        description="ISO 8601 start date e.g. '2025-01-01T00:00:00Z'.",
-    )
-    until: Optional[str] = Field(
-        default=None,
-        description="ISO 8601 end date e.g. '2025-12-31T23:59:59Z'.",
-    )
-
-
-# ── Responses ─────────────────────────────────────────────────────────────────
+    teams: List[Team] = Field(..., description="One or more teams to analyse.", min_length=1)
+    since: Optional[str] = Field(default=None, description="ISO 8601 start datetime. Filters GitLab activity from this date.", example="2025-06-01T00:00:00Z")
+    until: Optional[str] = Field(default=None, description="ISO 8601 end datetime. Filters GitLab activity up to this date.", example="2025-06-30T23:59:59Z")
 
 
 class MemberRow(BaseModel):
-    """Per-member stats row — mirrors _extract_member_row() output."""
-
-    username: str
-    status: str
-    total_commits: int = 0
-    morning_commits: int = 0
-    afternoon_commits: int = 0
-    mr_created: int = 0
-    mr_merged: int = 0
-    mr_open: int = 0
-    mr_closed: int = 0
-    mr_assigned: int = 0
-    issues_raised: int = 0
-    issues_closed: int = 0
-    issues_assigned: int = 0
-    groups: int = 0
-    score: int = 0
-    error: Optional[str] = None
+    username: str = Field(..., example="alice_gl")
+    status: str = Field(..., description="'Success' if data was fetched, 'Error' otherwise.", example="Success")
+    total_commits: int = Field(default=0, example=14)
+    morning_commits: int = Field(default=0, description="Commits made between 09:00–12:30 IST.", example=8)
+    afternoon_commits: int = Field(default=0, description="Commits made between 14:00–17:00 IST.", example=6)
+    mr_created: int = Field(default=0, example=3)
+    mr_merged: int = Field(default=0, example=2)
+    mr_open: int = Field(default=0, example=1)
+    mr_closed: int = Field(default=0, example=0)
+    mr_assigned: int = Field(default=0, example=1)
+    issues_raised: int = Field(default=0, example=5)
+    issues_closed: int = Field(default=0, example=4)
+    issues_assigned: int = Field(default=0, example=2)
+    groups: int = Field(default=0, description="Number of GitLab groups the user belongs to.", example=2)
+    score: int = Field(default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47)
+    error: Optional[str] = Field(default=None, example=None)
 
     class Config:
         extra = "allow"
 
 
 class TeamTotals(BaseModel):
-    """Aggregated totals across all members — mirrors _aggregate_team_totals()."""
-
-    total_commits: int = 0
-    morning_commits: int = 0
-    afternoon_commits: int = 0
-    mr_created: int = 0
-    mr_merged: int = 0
-    mr_open: int = 0
-    mr_closed: int = 0
-    mr_assigned: int = 0
-    issues_raised: int = 0
-    issues_closed: int = 0
-    issues_assigned: int = 0
-    team_score: int = 0
+    total_commits: int = Field(default=0, example=42)
+    morning_commits: int = Field(default=0, example=25)
+    afternoon_commits: int = Field(default=0, example=17)
+    mr_created: int = Field(default=0, example=8)
+    mr_merged: int = Field(default=0, example=6)
+    mr_open: int = Field(default=0, example=2)
+    mr_closed: int = Field(default=0, example=0)
+    mr_assigned: int = Field(default=0, example=3)
+    issues_raised: int = Field(default=0, example=12)
+    issues_closed: int = Field(default=0, example=10)
+    issues_assigned: int = Field(default=0, example=5)
+    team_score: int = Field(default=0, description="Sum of all member scores.", example=152)
 
 
 class TeamResult(BaseModel):
-    """Analysis result for a single team."""
-
-    team_name: str
-    project_name: str
+    team_name: str = Field(..., example="Team Alpha")
+    project_name: str = Field(..., example="tools/my-project")
     members: List[MemberRow]
     totals: TeamTotals
 

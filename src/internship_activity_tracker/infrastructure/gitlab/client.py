@@ -7,6 +7,7 @@ from typing import Any
 
 import glabflow
 import msgspec
+from glabflow._retry import default_retry
 
 from .bridge import get_global_loop, run_on_loop
 from .graphql_client import GitLabGraphQLClient
@@ -14,40 +15,6 @@ from .graphql_client import GitLabGraphQLClient
 # Set up logging
 logger = logging.getLogger(__name__)
 
-
-async def safe_api_call_async(coro_factory, *args, **kwargs):
-    """
-    Async safe wrapper for GitLab API calls with retry logic and 429 handling.
-    Accepts a coroutine factory (callable that returns a coroutine).
-    """
-    max_retries = 5
-    for attempt in range(max_retries):
-        try:
-            return await coro_factory(*args, **kwargs)
-        except glabflow.RateLimitError as e:
-            wait_time = getattr(e, "retry_after", None) or 5 * (attempt + 1)
-            logger.warning(f"Rate limited (429). Waiting {wait_time}s...")
-            if wait_time > 10:
-                raise Exception(f"GitLab API Rate Limit: Please wait {int(wait_time)}s.") from e
-            if attempt < max_retries - 1:
-                await asyncio.sleep(wait_time)
-                continue
-            else:
-                raise Exception("GitLab API Rate Limit Exceeded (429 Too Many Requests). Max retries reached.") from e
-        except (glabflow.ServerError, glabflow.TransientError) as e:
-            wait_time = 5 * (attempt + 1)
-            logger.warning(f"Transient/Server Error: {e}. Waiting {wait_time}s...")
-            if attempt < max_retries - 1:
-                await asyncio.sleep(wait_time)
-                continue
-            return []
-        except Exception as e:
-            if attempt < max_retries - 1:
-                await asyncio.sleep(1)
-                continue
-            logger.error(f"FAILED API CALL: {type(e).__name__} - {e}")
-            return []
-    return []  # pragma: no cover
 
 
 _ZERO_ROW: dict[str, Any] = {
@@ -99,7 +66,6 @@ class GitLabClient:
         self.token = token
         self.is_oauth = is_oauth
         self.error_msg = None
-        self.last_rate_limit: dict | None = None  # {endpoint, retry_after, timestamp}
         self._gl: glabflow.Client | None = None
         self._gql: GitLabGraphQLClient | None = None
         self._sem: asyncio.Semaphore | None = None
@@ -208,32 +174,15 @@ class GitLabClient:
         if sem is None:
             return []
 
-        try:
+        @default_retry
+        async def _call() -> Any:
             async with sem:
-                raw = await asyncio.create_task(gl.get(path))
-            return _decode_json(raw)
+                return await asyncio.create_task(gl.get(path))
+
+        try:
+            return _decode_json(await _call())
         except glabflow.NotFoundError:
             return []
-        except glabflow.RateLimitError as e:
-            wait = getattr(e, "retry_after", None) or 5
-            self.last_rate_limit = {
-                "endpoint": path,
-                "retry_after": wait,
-                "timestamp": datetime.now(timezone.utc),
-            }
-            logger.warning(f"Rate limited on GET {path}. Waiting {wait}s...")
-            if wait > 10:
-                raise Exception(f"GitLab API Rate Limit reached. Please wait {int(wait)}s.")
-
-            rl_wait = gl.rate_limit_budget.wait_time_if_needed()
-            await asyncio.sleep(rl_wait if rl_wait > 0 else wait)
-            try:
-                async with sem:
-                    raw = await asyncio.create_task(gl.get(path))
-                return _decode_json(raw)
-            except Exception as retry_e:
-                logger.error(f"Retry GET {path} failed: {retry_e}")
-                return []
         except Exception as e:
             logger.error(f"GET {path} failed: {type(e).__name__} - {e}")
             raise e
@@ -441,88 +390,6 @@ class GitLabClient:
             pass
         return uname, flags
 
-    async def _fetch_user_mrs(
-        self,
-        uname: str,
-        project_id=None,
-        group_id=None,
-        mr_scope: str = "author",
-    ) -> list[dict]:
-        u_data = await self._async_get("/users", params={"username": uname})
-        target_user = next(
-            (u for u in (u_data or []) if str(u.get("username", "")).lower() == str(uname).lower()), None
-        )
-        if not target_user:
-            return []
-        scope = str(mr_scope or "author").strip().lower()
-        if scope not in {"author", "assignee"}:
-            scope = "author"
-
-        user_filter_key = "assignee_id" if scope == "assignee" else "author_id"
-        params = {user_filter_key: str(target_user["id"]), "scope": "all", "per_page": "100"}
-        if project_id:
-            params["project_id"] = project_id
-        if group_id:
-            params["group_id"] = group_id
-
-        mrs = await self._async_get("/merge_requests", params=params)
-        for mr in mrs or []:
-            if isinstance(mr, dict):
-                mr["_username"] = uname
-        return mrs or []
-
-    async def _batch_evaluate_mrs_async(
-        self,
-        usernames: list[str],
-        project_id=None,
-        group_id=None,
-        mr_scope: str = "author",
-    ) -> list[dict]:
-        result_map = {u: {**_ZERO_ROW, "Username": u} for u in usernames}
-        user_tasks = [self._fetch_user_mrs(u, project_id, group_id, mr_scope) for u in usernames]
-        all_users_mrs = await asyncio.gather(*user_tasks)
-        all_mrs = [mr for sublist in all_users_mrs for mr in sublist]
-
-        async def _mr_source():
-            for mr in all_mrs:
-                yield mr
-
-        eval_results: list[tuple[str, dict]] = []
-        async for result in glabflow.fanout(
-            _mr_source(),
-            self._evaluate_single_mr,
-            concurrency=50,
-            on_error=lambda e: logger.warning(f"MR eval error skipped: {e}"),
-        ):
-            eval_results.append(result)
-
-        for uname, f in eval_results:
-            if uname in result_map and f.get("is_terminal"):
-                row = result_map[uname]
-                row["Closed MRs"] += 1
-                if f.get("failed_pipe"):
-                    row["Failed Pipeline"] += 1
-                if f.get("no_desc"):
-                    row["No Desc"] += 1
-                if f.get("no_issues"):
-                    row["No Issues"] += 1
-                if f.get("no_time"):
-                    row["No Time Spent"] += 1
-                if f.get("no_unit_tests"):
-                    row["No Unit Tests"] += 1
-                if f.get("no_semantic_commits"):
-                    row["No Semantic Commits"] += 1
-                if f.get("no_internal_review"):
-                    row["No Internal Review"] += 1
-                if f.get("merge_gt_1_week"):
-                    row["Merge > 1 Week"] += 1
-                if f.get("merge_gt_2_days"):
-                    row["Merge > 2 Days"] += 1
-        return sorted(result_map.values(), key=lambda r: r["Username"])
-
-    def batch_evaluate_mrs(self, usernames, project_id=None, group_id=None, mr_scope: str = "author"):
-        return self._run_sync(self._batch_evaluate_mrs_async(usernames, project_id, group_id, mr_scope))
-
     async def _evaluate_single_issue(self, issue: dict) -> tuple[str, dict]:
         """Evaluate a single issue for quality metrics."""
         uname = issue.get("_username", "unknown")
@@ -591,90 +458,6 @@ class GitLabClient:
             pass
 
         return uname, flags
-
-    async def _fetch_user_issues(
-        self,
-        uname: str,
-        project_id=None,
-        group_id=None,
-        issue_scope: str = "author",
-    ) -> list[dict]:
-        """Fetch all issues for a specific user by author or assignee scope."""
-        u_data = await self._async_get("/users", params={"username": uname})
-        target_user = next(
-            (u for u in (u_data or []) if str(u.get("username", "")).lower() == str(uname).lower()), None
-        )
-        if not target_user:
-            return []
-        scope = str(issue_scope or "author").strip().lower()
-        if scope not in {"author", "assignee"}:
-            scope = "author"
-
-        user_filter_key = "assignee_id" if scope == "assignee" else "author_id"
-        params = {user_filter_key: str(target_user["id"]), "scope": "all", "per_page": "100"}
-        if project_id:
-            params["project_id"] = project_id
-        if group_id:
-            params["group_id"] = group_id
-        issues = await self._async_get("/issues", params=params)
-        for issue in issues or []:
-            issue["_username"] = uname
-        return issues or []
-
-    async def _batch_evaluate_issues_async(
-        self,
-        usernames: list[str],
-        project_id=None,
-        group_id=None,
-        issue_scope: str = "author",
-    ) -> list[dict]:
-        """Batch evaluate issues for multiple users."""
-        result_map = {u: {**_ZERO_ISSUE_ROW, "Username": u} for u in usernames}
-        user_tasks = [self._fetch_user_issues(u, project_id, group_id, issue_scope) for u in usernames]
-        all_users_issues = await asyncio.gather(*user_tasks)
-        all_issues = [issue for sublist in all_users_issues for issue in sublist]
-
-        async def _issue_source():
-            for issue in all_issues:
-                yield issue
-
-        eval_results: list[tuple[str, dict]] = []
-        async for result in glabflow.fanout(
-            _issue_source(),
-            self._evaluate_single_issue,
-            concurrency=50,
-            on_error=lambda e: logger.warning(f"Issue eval error skipped: {e}"),
-        ):
-            eval_results.append(result)
-
-        for uname, f in eval_results:
-            if uname in result_map:
-                row = result_map[uname]
-                row["Total Assigned"] += 1
-
-                if f.get("is_opened"):
-                    row["Opened Issues"] += 1
-
-                if f.get("is_closed"):
-                    row["Closed Issues"] += 1
-                    if f.get("no_desc"):
-                        row["No Desc"] += 1
-                    if f.get("no_labels"):
-                        row["No Labels"] += 1
-                    if f.get("no_milestone"):
-                        row["No Milestone"] += 1
-                    if f.get("no_time"):
-                        row["No Time Spent"] += 1
-                    if f.get("long_open_time"):
-                        row["Long Open Time (>2 days)"] += 1
-                    if f.get("no_semantic_title"):
-                        row["No Semantic Title"] += 1
-
-        return sorted(result_map.values(), key=lambda r: r["Username"])
-
-    def batch_evaluate_issues(self, usernames, project_id=None, group_id=None, issue_scope: str = "author"):
-        """Public method to batch evaluate issues for multiple users."""
-        return self._run_sync(self._batch_evaluate_issues_async(usernames, project_id, group_id, issue_scope))
 
     def _evaluate_single_mr_efficiently(self, mr: dict) -> tuple[str, dict]:
         """

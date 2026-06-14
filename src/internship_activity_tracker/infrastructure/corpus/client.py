@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -336,6 +337,80 @@ class CorpusClient:
             or nested.get('file_url')
             or nested.get('audio_url')
         )
+
+    def _headers(self, token: str | None = None, accept: str = "application/json") -> dict[str, str]:
+        resolved_token = token or self.token
+        if not resolved_token:
+            raise Exception("Authentication required. Please login first.")
+        return {
+            "Authorization": f"Bearer {resolved_token}",
+            "Accept": accept,
+        }
+
+    def suggest_tags(self, query: str, limit: int = 10) -> dict[str, Any]:
+        url = f"{self.base_url}/api/v1/records/tags/suggest"
+        headers = self._headers()
+        params = {"query": query, "limit": limit}
+        logger.info("[Corpus] GET %s", url)
+        response = requests.get(url, params=params, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {}
+
+    def verify_location(self, latitude: float, longitude: float) -> dict[str, Any]:
+        url = f"{self.base_url}/api/v1/location/verify-location"
+        headers = self._headers()
+        logger.info("[Corpus] POST %s", url)
+        response = requests.post(url, json={"latitude": latitude, "longitude": longitude}, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {}
+
+    def upload_chunk(
+        self,
+        *,
+        chunk_bytes: bytes,
+        chunk_filename: str,
+        filename: str,
+        chunk_index: int,
+        total_chunks: int,
+        upload_uuid: str,
+    ) -> dict[str, Any]:
+        url = f"{self.base_url}/api/v1/records/upload/chunk"
+        headers = self._headers(accept="application/json")
+        headers.pop("Accept", None)
+        logger.info("[Corpus] POST %s", url)
+        files = {
+            "chunk": (chunk_filename, chunk_bytes),
+        }
+        data = {
+            "filename": filename,
+            "chunk_index": str(chunk_index),
+            "total_chunks": str(total_chunks),
+            "upload_uuid": upload_uuid,
+        }
+        response = requests.post(url, headers=headers, data=data, files=files)
+        response.raise_for_status()
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {}
+
+    def finalize_upload(self, form_fields: dict[str, Any]) -> dict[str, Any]:
+        url = f"{self.base_url}/api/v1/records/upload"
+        headers = self._headers(accept="application/json")
+        headers.pop("Accept", None)
+        logger.info("[Corpus] POST %s", url)
+        serialized_fields: dict[str, str] = {}
+        for key, value in form_fields.items():
+            if value is None:
+                continue
+            if isinstance(value, (list, dict)):
+                serialized_fields[key] = json.dumps(value)
+            else:
+                serialized_fields[key] = str(value)
+        response = requests.post(url, headers=headers, data=serialized_fields)
+        response.raise_for_status()
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {}
 
     def extract_audio_urls(self, records: list[dict[str, Any]]) -> list[str]:
         """Extract audio file URLs from Corpus records.

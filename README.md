@@ -153,6 +153,7 @@ Create a `.env` file in the project root. All variables are optional unless mark
 | `FRONTEND_URL` | `http://localhost:5173` | Redirected to after successful GitLab OAuth |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins |
 | `SQLITE_DB_PATH` | `/data/intern_tracker.db` | Path to the SQLite database file (Docker) |
+| `DEBUG` | `false` | Set to `true` to enable header-based auth in Swagger UI — **never enable in production** |
 | `PORT` | `8000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Bind address |
 
@@ -212,6 +213,40 @@ uv run ruff check .
 uv run mypy .
 ```
 
+### Testing with Swagger UI
+
+The normal auth flow requires two separate steps — a Corpus login (cookie-based session) and a GitLab OAuth redirect — which makes testing in Swagger UI awkward. When `DEBUG=true`, the server activates header-based auth that skips both flows.
+
+**Step 1 — Enable dev mode**
+
+Make sure your `.env` has:
+
+```
+DEBUG=true
+```
+
+**Step 2 — Get your Corpus token**
+
+Call `POST /api/corpus/login` in Swagger with your phone and password. The response body contains `access_token`. When `DEBUG=true`, the server also echoes it in the `X-Corpus-Token` response header so it is easy to copy from the "Response headers" panel.
+
+**Step 3 — Get your GitLab Personal Access Token**
+
+Go to your GitLab profile → Access Tokens (or `https://code.swecha.org/-/profile/personal_access_tokens`) and create a token with `read_api` and `read_user` scopes.
+
+**Step 4 — Authorize in Swagger**
+
+Click the **Authorize** button at the top of `/docs`. You will see two fields:
+
+| Field | Value |
+|---|---|
+| `CorpusToken (X-Corpus-Token)` | The `access_token` from Step 2 |
+| `GitlabToken (X-Gitlab-Token)` | The Personal Access Token from Step 3 |
+
+Once saved, Swagger sends both headers automatically on every request. No OAuth redirect or cookie is needed.
+
+> **Note:** `X-Corpus-Token` and `X-Gitlab-Token` are only honoured by the server when `DEBUG=true`. In production (`DEBUG=false` or unset) these headers are ignored and only the normal session-based auth works.
+
+---
 ### Seeding data
 
 ```bash
