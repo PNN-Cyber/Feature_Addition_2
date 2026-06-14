@@ -831,7 +831,7 @@ requires-dist = [
     { name = "babel", marker = "extra == 'dev'" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "gitpython", specifier = ">=3.1.47" },
-    { name = "glabflow", specifier = ">=0.1.0a5" },
+    { name = "glabflow", specifier = ">=0.1.0a6" },
     { name = "idna", specifier = ">=3.15" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "nest-asyncio", marker = "extra == 'dev'" },

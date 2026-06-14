@@ -1,5 +1,8 @@
 import logging
 
+import msgspec
+
+from glabflow._retry import default_retry
 from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_LOOKUP
 
@@ -22,6 +25,18 @@ def _gql_user_to_dict(node: dict) -> dict:
     }
 
 
+@default_retry
+async def _gl_list_users(gl, **params):
+    """Typed users.list_page with glabflow retry."""
+    return await gl.users.list_page(**params)
+
+
+@default_retry
+async def _gl_get_user(gl, user_id: int):
+    """Typed users.get with glabflow retry."""
+    return await gl.users.get(user_id)
+
+
 async def get_user_by_username_async(client, username):
     """
     Async fetch a user by username. Tries GraphQL first, falls back to REST.
@@ -36,21 +51,23 @@ async def get_user_by_username_async(client, username):
     except Exception as exc:
         logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
 
-    # REST fallback
-    users = await client._async_get("/users", params={"username": username})
-    if not users or not isinstance(users, list) or len(users) == 0:
-        users = await client._async_get("/users", params={"search": username})
+    # REST fallback via typed API
+    gl = await client._ensure_rest_client()
+    users = await _gl_list_users(gl, username=username)
+    if not users:
+        users = await _gl_list_users(gl, search=username)
 
-    if users and isinstance(users, list):
-        target_user = next((u for u in users if str(u.get("username", "")).lower() == username.lower()), None)
-        if not target_user:
+    if users:
+        target = next((u for u in users if u.username.lower() == username.lower()), None)
+        if not target:
             return None
-        user_id = target_user.get("id")
-        if user_id:
-            full_user = await client._async_get(f"/users/{user_id}")
-            if full_user and isinstance(full_user, dict) and full_user.get("id"):
-                return full_user
-        return target_user
+        try:
+            full = await _gl_get_user(gl, target.id)
+            if full and full.id:
+                return msgspec.to_builtins(full)
+        except Exception:
+            pass
+        return msgspec.to_builtins(target)
 
     return None
 
@@ -71,7 +88,7 @@ def get_user_by_username(client, username):
         except Exception as exc:
             logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
 
-    # REST fallback
+    # REST fallback (sync path — glabflow typed API is async-only)
     users_data = client._get("/users", params={"username": username})
     if not users_data or not isinstance(users_data, list) or len(users_data) == 0:
         users_data = client._get("/users", params={"search": username})

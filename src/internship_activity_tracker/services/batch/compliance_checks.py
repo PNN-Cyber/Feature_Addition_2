@@ -152,7 +152,7 @@ def check_vscode_settings(gl_client, project_id, branch="main"):
     """
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch})
+        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60)
         return (
             any(item.get("name", "").lower() == "settings.json" for item in items) if isinstance(items, list) else False
         )
@@ -163,7 +163,7 @@ def check_vscode_settings(gl_client, project_id, branch="main"):
 def check_vscode_file_exists(gl_client, project_id, filename, branch="main"):
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch})
+        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60)
         return (
             any(item.get("name", "").lower() == filename.lower() for item in items)
             if isinstance(items, list)
@@ -204,7 +204,7 @@ def check_extensions_json_for_ruff(gl_client, project_id, branch="main", read_fi
 def list_markdown_files_in_folder(gl_client, project_id, folder_path, branch="main"):
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": folder_path, "ref": branch})
+        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": folder_path, "ref": branch}, request_timeout=60)
         return (
             [item.get("name") for item in items if str(item.get("name", "")).lower().endswith(".md")]
             if isinstance(items, list)
@@ -224,7 +224,7 @@ def check_templates_presence(gl_client, project_id, branch="main"):
     final_pid = str(project_id).replace("/", "%2F")
     for key, path in [("issue", ".gitlab/issue_templates"), ("merge_request", ".gitlab/merge_request_templates")]:
         try:
-            items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": path, "ref": branch})
+            items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": path, "ref": branch}, request_timeout=60)
             if isinstance(items, list):
                 md_files = [item.get("name") for item in items if str(item.get("name", "")).lower().endswith(".md")]
                 if md_files:
@@ -313,7 +313,7 @@ def check_project_compliance(gl_client, project_id, branch=None, read_file_fn=No
     report = {}
     try:
         f_pid = str(pid).replace("/", "%2F")
-        tree = gl_client._get(f"/projects/{f_pid}/repository/tree", params={"ref": branch})
+        tree = gl_client._get(f"/projects/{f_pid}/repository/tree", params={"ref": branch}, request_timeout=60)
         filenames = [item.get("name", "").lower() for item in (tree or [])]
         report.update(
             {
