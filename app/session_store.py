@@ -57,7 +57,7 @@ def ensure_session(request: Request, response: Response) -> SessionData:
         sid,
         httponly=True,
         secure=SESSION_COOKIE_SECURE,
-        samesite=SESSION_COOKIE_SAMESITE,  # type: ignore[arg-type]
+        samesite=SESSION_COOKIE_SAMESITE,
         path="/",
     )
     return session

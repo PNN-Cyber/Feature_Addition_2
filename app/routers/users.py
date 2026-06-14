@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
@@ -9,8 +11,8 @@ from internship_activity_tracker.services.weekly_performance.models import parse
 
 router = APIRouter(tags=["Users"])
 
-_401 = {401: {"description": "Corpus login required."}}
-_404 = {404: {"description": "User not found."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
+_404: dict[int | str, dict[str, Any]] = {404: {"description": "User not found."}}
 
 
 @router.get(

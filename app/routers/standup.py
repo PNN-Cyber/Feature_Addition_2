@@ -1,4 +1,6 @@
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
@@ -10,7 +12,7 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Standup"])
 
-_401 = {401: {"description": "Corpus login required."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
 
 
 @router.get(

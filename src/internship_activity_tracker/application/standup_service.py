@@ -352,7 +352,6 @@ def _scoped_teams(session: Session, actor: User) -> list[Team]:
 
 def _accessible_users(session: Session, actor: User, *, interns_only: bool = False) -> list[User]:
     teams = _scoped_teams(session, actor)
-    team_ids = {team.id for team in teams}
     batch_ids = {team.batch_id for team in teams}
     query = (
         select(User)

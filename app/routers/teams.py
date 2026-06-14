@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
@@ -16,8 +18,8 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Teams"])
 
-_401 = {401: {"description": "Corpus login required."}}
-_404_team = {404: {"description": "Team not found."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
+_404_team: dict[int | str, dict[str, Any]] = {404: {"description": "Team not found."}}
 
 
 @router.get(

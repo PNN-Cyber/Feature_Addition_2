@@ -53,7 +53,7 @@ def activity_to_response(activity) -> WeeklyActivityResponse:
         intern_name=activity.intern_name,
         gitlab_username=activity.gitlab_username,
         corpus_uid=activity.corpus_uid,
-        daily_data=daily,  # type: ignore[arg-type]
+        daily_data=daily,
         total_weekly_time=activity.total_weekly_time,
         audio_fetched=activity.audio_fetched,
         commits=[],
@@ -160,7 +160,7 @@ def get_batch_weekly_activity(session, actor, client, interns: list, *, start_da
 
     results = aggregate_batch_interns(
         gl_client=client,
-        intern_rows=intern_rows,  # type: ignore[arg-type]
+        intern_rows=intern_rows,
         start_date=start,
         end_date=end,
     )

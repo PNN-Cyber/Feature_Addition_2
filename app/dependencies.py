@@ -6,8 +6,6 @@ from typing import Generator
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
-
 from app.session_store import SessionData, get_session
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
@@ -20,6 +18,8 @@ from internship_activity_tracker.domain.auth.corpus_service import fetch_profile
 from internship_activity_tracker.infrastructure.database import get_session as get_db_session
 from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 from internship_activity_tracker.infrastructure.models import User
+
+_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 
 def get_db() -> Generator[Session, None, None]:

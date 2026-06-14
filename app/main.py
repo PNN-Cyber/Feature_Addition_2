@@ -23,8 +23,8 @@ load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
 
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 
-from app.dependencies import get_current_user, get_gitlab_identity
-from app.routers import (
+from app.dependencies import get_current_user, get_gitlab_identity  # noqa: E402
+from app.routers import (  # noqa: E402
     auth,
     batches,
     compliance,
@@ -38,8 +38,8 @@ from app.routers import (
     users,
     weekly_performance,
 )
-from internship_activity_tracker.application.exceptions import AppError
-from internship_activity_tracker.infrastructure import database as db
+from internship_activity_tracker.application.exceptions import AppError  # noqa: E402
+from internship_activity_tracker.infrastructure import database as db  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -111,7 +111,7 @@ if _IS_DEV:
         app.openapi_schema = schema
         return schema
 
-    app.openapi = _dev_openapi  # type: ignore[method-assign]
+    app.openapi = _dev_openapi
 
 
 @app.on_event("startup")
@@ -166,8 +166,8 @@ app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
 @app.get("/api/health")
 def health_check(
-    current_user=Depends(get_current_user),  # type: ignore[name-defined]
-    gitlab_user=Depends(get_gitlab_identity),  # type: ignore[name-defined]
+    current_user=Depends(get_current_user),
+    gitlab_user=Depends(get_gitlab_identity),
 ):
     return {
         "status": "ok",

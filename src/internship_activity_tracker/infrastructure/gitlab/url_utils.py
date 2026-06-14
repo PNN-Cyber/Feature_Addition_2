@@ -126,4 +126,4 @@ def get_user_groups_by_token(base_url: str, token: str) -> List[Dict[str, Any]]:
     try:
         return cast(List[Dict[str, Any]], _run_sync(_fetch()))
     except Exception as e:
-        return f"Error fetching groups: {e}"  # type: ignore
+        return f"Error fetching groups: {e}"

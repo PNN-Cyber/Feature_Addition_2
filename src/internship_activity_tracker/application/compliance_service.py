@@ -55,7 +55,7 @@ def _get_compliance_snapshot(browser_session, username: str, since: str | None =
 
 async def _get_gitlab_profile_async(client, username: str, browser_session=None) -> dict:
     username = username.strip()
-    result = {"username": username, "status": "Success", "error": None, "data": {}}
+    result: dict[str, Any] = {"username": username, "status": "Success", "error": None, "data": {}}
     if not username:
         return {"username": username, "status": "Error", "error": "Username is required.", "data": {}}
 

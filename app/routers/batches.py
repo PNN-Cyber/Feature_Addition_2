@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
@@ -20,9 +20,9 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Batches"])
 
-_401 = {401: {"description": "Corpus login required."}}
-_403 = {403: {"description": "Mentor or admin access required."}}
-_404 = {404: {"description": "Batch not found."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
+_403: dict[int | str, dict[str, Any]] = {403: {"description": "Mentor or admin access required."}}
+_404: dict[int | str, dict[str, Any]] = {404: {"description": "Batch not found."}}
 
 
 @router.get(
