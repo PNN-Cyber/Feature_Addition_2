@@ -89,9 +89,7 @@ def list_teams_for_leaderboard(session, actor) -> list[dict]:
                 "team_name": team["name"],
                 "project_name": "",
                 "members": [
-                    {"username": member["gitlab_username"]}
-                    for member in members
-                    if member.get("gitlab_username")
+                    {"username": member["gitlab_username"]} for member in members if member.get("gitlab_username")
                 ],
                 "scope": "all",
             }
@@ -99,7 +97,9 @@ def list_teams_for_leaderboard(session, actor) -> list[dict]:
     return result
 
 
-def analyze_teams(session, client, teams: list, *, since: str | None, until: str | None, allowed_usernames: list[str] | None) -> list[dict]:
+def analyze_teams(
+    session, client, teams: list, *, since: str | None, until: str | None, allowed_usernames: list[str] | None
+) -> list[dict]:
     allowed = set(allowed_usernames) if allowed_usernames is not None else None
     team_results: list[dict] = []
 

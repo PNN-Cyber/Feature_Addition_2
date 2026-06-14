@@ -7,8 +7,11 @@ import sys
 try:
     from dotenv import load_dotenv
 except Exception:  # pragma: no cover - optional at import time
+
     def load_dotenv(*_args, **_kwargs):
         return False
+
+
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -49,15 +52,30 @@ origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [
-    {"name": "Auth", "description": "Corpus login/logout and GitLab OAuth flow. Start here — every other endpoint requires Corpus auth."},
+    {
+        "name": "Auth",
+        "description": "Corpus login/logout and GitLab OAuth flow. Start here — every other endpoint requires Corpus auth.",
+    },
     {"name": "Me", "description": "The currently logged-in user's own profile, batch, and team."},
-    {"name": "Batches", "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data."},
+    {
+        "name": "Batches",
+        "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data.",
+    },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
-    {"name": "Compliance", "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks."},
+    {
+        "name": "Compliance",
+        "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
+    },
     {"name": "Leaderboard", "description": "Rank teams by their GitLab activity score (commits, MRs, issues)."},
-    {"name": "Standup", "description": "Standup submission tracking and audio recordings pulled from the Corpus platform."},
-    {"name": "Weekly Performance", "description": "Weekly GitLab activity reports for individual interns or an entire batch."},
+    {
+        "name": "Standup",
+        "description": "Standup submission tracking and audio recordings pulled from the Corpus platform.",
+    },
+    {
+        "name": "Weekly Performance",
+        "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
+    },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
@@ -88,26 +106,26 @@ if _IS_DEV:
         if app.openapi_schema:
             return app.openapi_schema
         schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
-        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update({
-            "CorpusToken": {
-                "type": "apiKey",
-                "in": "header",
-                "name": "X-Corpus-Token",
-                "description": "Dev only — paste the token returned by POST /api/corpus/login",
-            },
-            "GitlabToken": {
-                "type": "apiKey",
-                "in": "header",
-                "name": "X-Gitlab-Token",
-                "description": "Dev only — paste your GitLab Personal Access Token",
-            },
-        })
+        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(
+            {
+                "CorpusToken": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-Corpus-Token",
+                    "description": "Dev only — paste the token returned by POST /api/corpus/login",
+                },
+                "GitlabToken": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-Gitlab-Token",
+                    "description": "Dev only — paste your GitLab Personal Access Token",
+                },
+            }
+        )
         for path_item in schema.get("paths", {}).values():
             for operation in path_item.values():
                 if isinstance(operation, dict):
-                    operation.setdefault("security", [
-                        {"CorpusToken": [], "GitlabToken": []}
-                    ])
+                    operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": []}])
         app.openapi_schema = schema
         return schema
 

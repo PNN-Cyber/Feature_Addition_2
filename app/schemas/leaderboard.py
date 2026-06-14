@@ -13,15 +13,27 @@ class TeamMember(BaseModel):
 
 class Team(BaseModel):
     team_name: str = Field(..., description="Unique team display name.", example="Team Alpha")
-    project_name: str = Field(default="", description="Associated GitLab project name (informational).", example="tools/my-project")
+    project_name: str = Field(
+        default="", description="Associated GitLab project name (informational).", example="tools/my-project"
+    )
     members: List[TeamMember] = Field(default=[], description="List of team members by GitLab username.")
-    scope: str = Field(default="all", description="'all' = global leaderboard. 'specific' = scoped team.", example="all")
+    scope: str = Field(
+        default="all", description="'all' = global leaderboard. 'specific' = scoped team.", example="all"
+    )
 
 
 class LeaderboardAnalyzeRequest(BaseModel):
     teams: List[Team] = Field(..., description="One or more teams to analyse.", min_length=1)
-    since: Optional[str] = Field(default=None, description="ISO 8601 start datetime. Filters GitLab activity from this date.", example="2025-06-01T00:00:00Z")
-    until: Optional[str] = Field(default=None, description="ISO 8601 end datetime. Filters GitLab activity up to this date.", example="2025-06-30T23:59:59Z")
+    since: Optional[str] = Field(
+        default=None,
+        description="ISO 8601 start datetime. Filters GitLab activity from this date.",
+        example="2025-06-01T00:00:00Z",
+    )
+    until: Optional[str] = Field(
+        default=None,
+        description="ISO 8601 end datetime. Filters GitLab activity up to this date.",
+        example="2025-06-30T23:59:59Z",
+    )
 
 
 class MemberRow(BaseModel):
@@ -39,7 +51,9 @@ class MemberRow(BaseModel):
     issues_closed: int = Field(default=0, example=4)
     issues_assigned: int = Field(default=0, example=2)
     groups: int = Field(default=0, description="Number of GitLab groups the user belongs to.", example=2)
-    score: int = Field(default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47)
+    score: int = Field(
+        default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47
+    )
     error: Optional[str] = Field(default=None, example=None)
 
     class Config:

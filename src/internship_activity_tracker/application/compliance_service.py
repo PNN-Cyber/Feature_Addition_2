@@ -17,7 +17,9 @@ from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.services.profile import service as profile_service
 
 
-def _build_snapshot_key(username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
+def _build_snapshot_key(
+    username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None
+) -> dict[str, Any]:
     return {
         "username": username.strip().lower(),
         "since": since,
@@ -26,12 +28,26 @@ def _build_snapshot_key(username: str, since: str | None = None, until: str | No
     }
 
 
-def _snapshot_matches(snapshot: dict[str, Any], username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> bool:
+def _snapshot_matches(
+    snapshot: dict[str, Any],
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> bool:
     expected = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
     return all(snapshot.get(key) == value for key, value in expected.items())
 
 
-def _store_compliance_snapshot(browser_session, username: str, user_obj: dict[str, Any], projs: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+def _store_compliance_snapshot(
+    browser_session,
+    username: str,
+    user_obj: dict[str, Any],
+    projs: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
     if browser_session is None:
         return
     snapshot = {
@@ -43,7 +59,13 @@ def _store_compliance_snapshot(browser_session, username: str, user_obj: dict[st
         browser_session.compliance_snapshot = snapshot
 
 
-def _get_compliance_snapshot(browser_session, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any] | None:
+def _get_compliance_snapshot(
+    browser_session,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> dict[str, Any] | None:
     if browser_session is None:
         return None
     with browser_session.compliance_snapshot_lock:
@@ -107,7 +129,14 @@ def get_profile_readme(client, username: str) -> dict:
     return profile_service.check_profile_readme(client, username.strip())
 
 
-def get_user_commits(client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None, browser_session=None) -> dict:
+def get_user_commits(
+    client,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+    browser_session=None,
+) -> dict:
     snapshot = _get_compliance_snapshot(browser_session, username, since=since, until=until, project_ids=project_ids)
     return batch_engine.fetch_user_commits_only(
         client,
@@ -131,7 +160,9 @@ def _build_commits_payload_from_profile(profile_result: dict, username: str) -> 
     }
 
 
-def get_user_detail(client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict:
+def get_user_detail(
+    client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None
+) -> dict:
     profile = batch_engine.process_single_user(
         client,
         username,

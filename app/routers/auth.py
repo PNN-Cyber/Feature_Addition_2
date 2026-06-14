@@ -186,9 +186,7 @@ def gitlab_callback(
 def gitlab_status(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     browser_session = get_session(request)
     if not browser_session or not browser_session.gitlab_token:
-        return GitlabStatusResponse(
-            **gitlab_status_payload(current_user, DEFAULT_GITLAB_URL, {}, False)
-        )
+        return GitlabStatusResponse(**gitlab_status_payload(current_user, DEFAULT_GITLAB_URL, {}, False))
     gitlab_user = validate_gitlab_access_token(
         browser_session.gitlab_url or DEFAULT_GITLAB_URL,
         browser_session.gitlab_token,

@@ -13,9 +13,7 @@ UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 class CorpusClient:
     def __init__(self, base_url: str | None = None):
-        resolved_base_url = base_url or os.getenv(
-            "CORPUS_BASE_URL", "https://api.corpus.swecha.org"
-        )
+        resolved_base_url = base_url or os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org")
         self.base_url = resolved_base_url.rstrip("/")
         self.token: str | None = None
 
@@ -326,16 +324,16 @@ class CorpusClient:
         if not isinstance(data, dict):
             return None
 
-        nested = data.get('data') if isinstance(data.get('data'), dict) else {}
+        nested = data.get("data") if isinstance(data.get("data"), dict) else {}
         return (
-            data.get('url')
-            or data.get('record_url')
-            or data.get('file_url')
-            or data.get('audio_url')
-            or nested.get('url')
-            or nested.get('record_url')
-            or nested.get('file_url')
-            or nested.get('audio_url')
+            data.get("url")
+            or data.get("record_url")
+            or data.get("file_url")
+            or data.get("audio_url")
+            or nested.get("url")
+            or nested.get("record_url")
+            or nested.get("file_url")
+            or nested.get("audio_url")
         )
 
     def _headers(self, token: str | None = None, accept: str = "application/json") -> dict[str, str]:

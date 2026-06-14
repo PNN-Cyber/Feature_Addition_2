@@ -233,4 +233,3 @@ class MentorBatch(Base):
 
     def __repr__(self) -> str:
         return f"<MentorBatch(mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
-

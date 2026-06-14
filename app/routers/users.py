@@ -55,7 +55,9 @@ def list_users(
         409: {"description": "A user with that corpus_username already exists."},
     },
 )
-def create_user(payload: UserCreatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def create_user(
+    payload: UserCreatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     return UserRecord(**user_service.create_user(db, current_user, payload.model_dump()))
 
 
@@ -71,7 +73,12 @@ def create_user(payload: UserCreatePayload, db: Session = Depends(get_db), curre
     response_description="Count of successfully imported users and list of per-row errors.",
     responses={**_401, 404: {"description": "Batch not found."}},
 )
-async def import_users(batch_id: int, file: UploadFile = File(..., description="CSV file with intern data."), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def import_users(
+    batch_id: int,
+    file: UploadFile = File(..., description="CSV file with intern data."),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     content = await file.read()
     rows = parse_intern_csv(content)
     imported = 0
@@ -122,8 +129,15 @@ def get_user(user_id: int, db: Session = Depends(get_db), current_user: User = D
     response_description="The updated user profile.",
     responses={**_401, **_404},
 )
-def update_user(user_id: int, payload: UserUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return UserRecord(**user_service.update_user_profile(db, current_user, user_id, payload.model_dump(exclude_unset=True)))
+def update_user(
+    user_id: int,
+    payload: UserUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return UserRecord(
+        **user_service.update_user_profile(db, current_user, user_id, payload.model_dump(exclude_unset=True))
+    )
 
 
 @router.delete(

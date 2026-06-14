@@ -142,7 +142,9 @@ def commits_stream(
         yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
 
-def _stream_with_phase(stream: Generator[str, None, None], phase: str, *, include_done: bool) -> Generator[str, None, None]:
+def _stream_with_phase(
+    stream: Generator[str, None, None], phase: str, *, include_done: bool
+) -> Generator[str, None, None]:
     for chunk in stream:
         if not chunk.startswith("data:"):
             yield chunk

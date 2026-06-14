@@ -16,7 +16,6 @@ from .graphql_client import GitLabGraphQLClient
 logger = logging.getLogger(__name__)
 
 
-
 _ZERO_ROW: dict[str, Any] = {
     "Username": "",
     "Closed MRs": 0,

@@ -82,9 +82,15 @@ class UserCreatePayload(BaseModel):
     email: Optional[str] = Field(default=None, example="alice@example.com")
     institution_id: Optional[str] = Field(default=None, example="INST001")
     institution_name: Optional[str] = Field(default=None, example="ICFAI University")
-    gitlab_username: Optional[str] = Field(default=None, description="GitLab username for activity tracking.", example="alice_gl")
-    global_username: Optional[str] = Field(default=None, description="GitHub/global username for commit matching.", example="alice_gh")
-    global_email: Optional[str] = Field(default=None, description="Email used in git commits for matching.", example="alice@gmail.com")
+    gitlab_username: Optional[str] = Field(
+        default=None, description="GitLab username for activity tracking.", example="alice_gl"
+    )
+    global_username: Optional[str] = Field(
+        default=None, description="GitHub/global username for commit matching.", example="alice_gh"
+    )
+    global_email: Optional[str] = Field(
+        default=None, description="Email used in git commits for matching.", example="alice@gmail.com"
+    )
     date_of_joining: Optional[str] = Field(default=None, example="2025-06-01")
 
 
@@ -100,8 +106,12 @@ class UserUpdatePayload(BaseModel):
 
 class SelfProfileUpdatePayload(BaseModel):
     gitlab_username: Optional[str] = Field(default=None, description="Your GitLab username.", example="alice_gl")
-    global_username: Optional[str] = Field(default=None, description="Your GitHub or global username.", example="alice_gh")
-    global_email: Optional[str] = Field(default=None, description="Email used in your git commits.", example="alice@gmail.com")
+    global_username: Optional[str] = Field(
+        default=None, description="Your GitHub or global username.", example="alice_gh"
+    )
+    global_email: Optional[str] = Field(
+        default=None, description="Email used in your git commits.", example="alice@gmail.com"
+    )
     date_of_joining: Optional[str] = Field(default=None, example="2025-06-01")
 
 

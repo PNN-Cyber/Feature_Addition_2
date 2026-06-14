@@ -321,8 +321,7 @@ def _normalize_audio_record(
         if _normalize_username(value)
     ]
     normalized_uploader = _normalize_username(
-        uploader_username
-        or _pick_string(record, ("username", "corpus_username", "user_username"))
+        uploader_username or _pick_string(record, ("username", "corpus_username", "user_username"))
     )
 
     return {
@@ -415,19 +414,14 @@ def _standup_analytics(session: Session, actor: User) -> dict[str, Any]:
     return {
         "scope": actor.role,
         "team_count": len(teams),
-        "batch_breakdown": [
-            {"batch_name": name, "team_count": count}
-            for name, count in sorted(batch_counts.items())
-        ],
+        "batch_breakdown": [{"batch_name": name, "team_count": count} for name, count in sorted(batch_counts.items())],
     }
 
 
 def standup_overview(session: Session, actor: User) -> dict[str, Any]:
     teams = _scoped_teams(session, actor)
     users = [
-        user_to_dict(member)
-        for team in teams
-        for member in sorted(team.members, key=lambda item: item.name.lower())
+        user_to_dict(member) for team in teams for member in sorted(team.members, key=lambda item: item.name.lower())
     ]
     current_team = None
     if actor.team_id:
@@ -522,7 +516,9 @@ def _shares_opaque_alias(left_aliases: list[str], right_aliases: list[str]) -> b
     return any(alias in right and _is_opaque_alias(alias) for alias in left_aliases)
 
 
-def _has_distinct_criteria_match(available_labels: set[str], standup_aliases: set[str], internship_aliases: set[str]) -> bool:
+def _has_distinct_criteria_match(
+    available_labels: set[str], standup_aliases: set[str], internship_aliases: set[str]
+) -> bool:
     matched_standup_aliases = _matched_aliases(available_labels, standup_aliases)
     matched_internship_aliases = _matched_aliases(available_labels, internship_aliases)
     if not matched_standup_aliases or not matched_internship_aliases:
@@ -534,7 +530,13 @@ def _has_distinct_criteria_match(available_labels: set[str], standup_aliases: se
     return False
 
 
-def _has_field_separated_criteria_match(category_labels: set[str], tag_labels: set[str], available_labels: set[str], standup_aliases: set[str], internship_aliases: set[str]) -> bool:
+def _has_field_separated_criteria_match(
+    category_labels: set[str],
+    tag_labels: set[str],
+    available_labels: set[str],
+    standup_aliases: set[str],
+    internship_aliases: set[str],
+) -> bool:
     has_loose_standup = len(_matched_aliases(available_labels, standup_aliases)) > 0
     has_loose_internship = len(_matched_aliases(available_labels, internship_aliases)) > 0
     category_shared = _matched_aliases(category_labels, _intersect_aliases(standup_aliases, internship_aliases))
@@ -552,31 +554,31 @@ def _get_env_aliases(key: str) -> list[str]:
 
 
 def _resolve_submission_criteria(corpus_token: str) -> tuple[set[str], set[str]]:
-    runtime_standup_aliases, runtime_internship_aliases = _resolve_runtime_category_aliases(
-        corpus_token
-    )
+    runtime_standup_aliases, runtime_internship_aliases = _resolve_runtime_category_aliases(corpus_token)
     standup_aliases = _collect_comparable_values(
-        STANDUP_DEFAULT_ALIASES
-        + runtime_standup_aliases
-        + _get_env_aliases(STANDUP_ALIAS_ENV_KEY)
+        STANDUP_DEFAULT_ALIASES + runtime_standup_aliases + _get_env_aliases(STANDUP_ALIAS_ENV_KEY)
     )
     internship_aliases = _collect_comparable_values(
-        INTERNSHIP_DEFAULT_ALIASES
-        + runtime_internship_aliases
-        + _get_env_aliases(INTERNSHIP_ALIAS_ENV_KEY)
+        INTERNSHIP_DEFAULT_ALIASES + runtime_internship_aliases + _get_env_aliases(INTERNSHIP_ALIAS_ENV_KEY)
     )
     return standup_aliases, internship_aliases
 
 
-def _is_valid_standup_submission_audio(audio: dict[str, Any], standup_aliases: set[str], internship_aliases: set[str]) -> bool:
-    available_labels = _collect_comparable_values([
-        str(audio.get("category") or ""),
-        str(audio.get("tag") or ""),
-        *[str(label) for label in audio.get("labels") or []],
-    ])
+def _is_valid_standup_submission_audio(
+    audio: dict[str, Any], standup_aliases: set[str], internship_aliases: set[str]
+) -> bool:
+    available_labels = _collect_comparable_values(
+        [
+            str(audio.get("category") or ""),
+            str(audio.get("tag") or ""),
+            *[str(label) for label in audio.get("labels") or []],
+        ]
+    )
     category_labels = _collect_comparable_values([str(audio.get("category") or "")])
     tag_labels = _collect_comparable_values([str(audio.get("tag") or "")])
-    return _has_distinct_criteria_match(available_labels, standup_aliases, internship_aliases) or _has_field_separated_criteria_match(
+    return _has_distinct_criteria_match(
+        available_labels, standup_aliases, internship_aliases
+    ) or _has_field_separated_criteria_match(
         category_labels,
         tag_labels,
         available_labels,
@@ -628,7 +630,9 @@ def _resolve_slot(total_seconds: int, filled_slot_ids: set[str]) -> dict[str, An
     return None
 
 
-def _resolve_slot_for_timestamp(uploaded_at: str | None, target_date_key: str, filled_slot_ids: set[str]) -> dict[str, Any] | None:
+def _resolve_slot_for_timestamp(
+    uploaded_at: str | None, target_date_key: str, filled_slot_ids: set[str]
+) -> dict[str, Any] | None:
     if not uploaded_at:
         return None
     parts = _get_zoned_parts(uploaded_at)
@@ -794,16 +798,12 @@ def _slice_date_index(
 
     for corpus_username, date_counts in all_counts_by_intern_by_date.items():
         counts_by_intern_by_date[corpus_username] = {
-            date_key: count
-            for date_key, count in date_counts.items()
-            if date_key in target_date_keys
+            date_key: count for date_key, count in date_counts.items() if date_key in target_date_keys
         }
 
     for corpus_username, date_audios in all_audios_by_intern_by_date.items():
         audios_by_intern_by_date[corpus_username] = {
-            date_key: audios
-            for date_key, audios in date_audios.items()
-            if date_key in target_date_keys
+            date_key: audios for date_key, audios in date_audios.items() if date_key in target_date_keys
         }
 
     return counts_by_intern_by_date, audios_by_intern_by_date
@@ -819,13 +819,9 @@ def _build_full_submission_index(
     dict[str, dict[str, list[dict[str, Any]]]],
 ]:
     roster_usernames = {
-        _normalize_username(user.corpus_username): user
-        for user in accessible_users
-        if user.corpus_username
+        _normalize_username(user.corpus_username): user for user in accessible_users if user.corpus_username
     }
-    counts_by_intern_by_date: dict[str, dict[str, int]] = {
-        username: {} for username in roster_usernames
-    }
+    counts_by_intern_by_date: dict[str, dict[str, int]] = {username: {} for username in roster_usernames}
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {
         username: {} for username in roster_usernames
     }
@@ -833,9 +829,7 @@ def _build_full_submission_index(
     for uploader_username, audios in cached_audios_by_user.items():
         normalized_uploader = _normalize_username(uploader_username)
         for audio in audios:
-            if not _is_valid_standup_submission_audio(
-                audio, standup_aliases, internship_aliases
-            ):
+            if not _is_valid_standup_submission_audio(audio, standup_aliases, internship_aliases):
                 continue
             uploaded_date_key = _resolve_uploaded_date_key(audio.get("uploaded_at"))
             if not uploaded_date_key:
@@ -852,15 +846,9 @@ def _build_full_submission_index(
             for covered_username in covered_usernames:
                 if covered_username not in roster_usernames:
                     continue
-                date_counts = counts_by_intern_by_date.setdefault(
-                    covered_username, {}
-                )
-                date_audios = audios_by_intern_by_date.setdefault(
-                    covered_username, {}
-                )
-                date_counts[uploaded_date_key] = (
-                    date_counts.get(uploaded_date_key, 0) + 1
-                )
+                date_counts = counts_by_intern_by_date.setdefault(covered_username, {})
+                date_audios = audios_by_intern_by_date.setdefault(covered_username, {})
+                date_counts[uploaded_date_key] = date_counts.get(uploaded_date_key, 0) + 1
                 date_audios.setdefault(uploaded_date_key, []).append(audio)
 
     return counts_by_intern_by_date, audios_by_intern_by_date
@@ -888,9 +876,7 @@ def _load_cached_user_audios(
 
         cached_audios = cache.setdefault("audios_by_user", {})
         usernames = [user.corpus_username for user in users if user.corpus_username]
-        missing_usernames = [
-            username for username in usernames if username not in cached_audios
-        ]
+        missing_usernames = [username for username in usernames if username not in cached_audios]
         fetch_errors: dict[str, str] = {}
         reused_count = len(usernames) - len(missing_usernames)
         fetched_count = 0
@@ -915,9 +901,7 @@ def _load_cached_user_audios(
                     cached_audios[username] = audios
                     fetched_count += 1
 
-        audios_by_user = {
-            username: cached_audios.get(username, []) for username in usernames
-        }
+        audios_by_user = {username: cached_audios.get(username, []) for username in usernames}
         fetch_meta_by_user = {
             username: {
                 "fetch_status": "error" if username in fetch_errors else "ok",
@@ -999,9 +983,7 @@ def verify_user_standup(
         raise AppError(str(fetch_error), status_code=502)
     audios = audios_by_intern_by_date.get(normalized_username, {}).get(checked_date, [])
     slot_statuses = _build_slot_results(audios, checked_date)
-    valid_count = counts_by_intern_by_date.get(normalized_username, {}).get(
-        checked_date, 0
-    )
+    valid_count = counts_by_intern_by_date.get(normalized_username, {}).get(checked_date, 0)
     return {
         "intern_id": normalized_username,
         "intern_name": target.name,
@@ -1013,7 +995,9 @@ def verify_user_standup(
     }
 
 
-def _build_contributor_details(team: Team, date_key: str, counts_by_intern_by_date: dict[str, dict[str, int]]) -> list[dict[str, Any]]:
+def _build_contributor_details(
+    team: Team, date_key: str, counts_by_intern_by_date: dict[str, dict[str, int]]
+) -> list[dict[str, Any]]:
     details: list[dict[str, Any]] = []
     for member in sorted(team.members, key=lambda item: item.name.lower()):
         intern_id = member.corpus_username
@@ -1083,26 +1067,13 @@ def _build_submission_snapshot(
                     {
                         "snapshot_source": "cache",
                         "verification_source": "date_cache",
-                        "scoped_intern_count": len(
-                            [
-                                user
-                                for user in accessible_users
-                                if user.corpus_username
-                            ]
-                        ),
+                        "scoped_intern_count": len([user for user in accessible_users if user.corpus_username]),
                         "fetched_intern_count": 0,
-                        "reused_intern_count": len(
-                            [
-                                user
-                                for user in accessible_users
-                                if user.corpus_username
-                            ]
-                        ),
+                        "reused_intern_count": len([user for user in accessible_users if user.corpus_username]),
                         "failed_intern_count": sum(
                             1
                             for meta in fetch_meta_by_intern.values()
-                            if isinstance(meta, dict)
-                            and meta.get("fetch_status") == "error"
+                            if isinstance(meta, dict) and meta.get("fetch_status") == "error"
                         ),
                     },
                 )
@@ -1128,37 +1099,22 @@ def _build_submission_snapshot(
                         {
                             "snapshot_source": "cache",
                             "verification_source": "snapshot_cache",
-                            "scoped_intern_count": len(
-                                [
-                                    user
-                                    for user in accessible_users
-                                    if user.corpus_username
-                                ]
-                            ),
+                            "scoped_intern_count": len([user for user in accessible_users if user.corpus_username]),
                             "fetched_intern_count": 0,
-                            "reused_intern_count": len(
-                                [
-                                    user
-                                    for user in accessible_users
-                                    if user.corpus_username
-                                ]
-                            ),
+                            "reused_intern_count": len([user for user in accessible_users if user.corpus_username]),
                             "failed_intern_count": sum(
                                 1
                                 for meta in cached_fetch_meta.values()
-                                if isinstance(meta, dict)
-                                and meta.get("fetch_status") == "error"
+                                if isinstance(meta, dict) and meta.get("fetch_status") == "error"
                             ),
                         },
                     )
 
-    all_counts_by_intern_by_date, all_audios_by_intern_by_date = (
-        _build_full_submission_index(
-            accessible_users,
-            cached_audios_by_user,
-            standup_aliases,
-            internship_aliases,
-        )
+    all_counts_by_intern_by_date, all_audios_by_intern_by_date = _build_full_submission_index(
+        accessible_users,
+        cached_audios_by_user,
+        standup_aliases,
+        internship_aliases,
     )
     counts_by_intern_by_date, audios_by_intern_by_date = _slice_date_index(
         all_counts_by_intern_by_date,
@@ -1199,9 +1155,7 @@ def _build_submission_snapshot(
     )
 
 
-def _summarize_snapshot_warnings(
-    fetch_meta_by_intern: dict[str, dict[str, Any]]
-) -> tuple[bool, list[str]]:
+def _summarize_snapshot_warnings(fetch_meta_by_intern: dict[str, dict[str, Any]]) -> tuple[bool, list[str]]:
     warnings = [
         str(meta.get("fetch_error"))
         for meta in fetch_meta_by_intern.values()
@@ -1210,7 +1164,9 @@ def _summarize_snapshot_warnings(
     return bool(warnings), warnings
 
 
-def _collect_team_audios_for_date(team: Team, date_key: str, audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]]) -> list[dict[str, Any]]:
+def _collect_team_audios_for_date(
+    team: Team, date_key: str, audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]]
+) -> list[dict[str, Any]]:
     audios: list[dict[str, Any]] = []
     for member in team.members:
         audios.extend(audios_by_intern_by_date.get(member.corpus_username, {}).get(date_key, []))
@@ -1224,9 +1180,7 @@ def _serialize_intern_daily_status(
     fetch_meta_by_intern: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     corpus_username = _normalize_username(user.corpus_username)
-    member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
-        date_key, []
-    )
+    member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(date_key, [])
     slot_statuses = _build_slot_results(member_audios, date_key)
     valid_count = _count_completed_slots(slot_statuses)
     fetch_meta = fetch_meta_by_intern.get(corpus_username, {})
@@ -1254,9 +1208,7 @@ def _serialize_intern_weekly_status(
     corpus_username = _normalize_username(user.corpus_username)
     day_statuses: list[dict[str, Any]] = []
     for date_key in week_date_keys:
-        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
-            date_key, []
-        )
+        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(date_key, [])
         slot_statuses = _build_slot_results(member_audios, date_key)
         valid_count = _count_completed_slots(slot_statuses)
         remaining = max(REQUIRED_STANDUP_COUNT - valid_count, 0)
@@ -1264,9 +1216,7 @@ def _serialize_intern_weekly_status(
             {
                 "date_key": date_key,
                 "day_label": datetime.fromisoformat(date_key).strftime("%a"),
-                "full_date_label": datetime.fromisoformat(date_key).strftime(
-                    "%b %d"
-                ),
+                "full_date_label": datetime.fromisoformat(date_key).strftime("%b %d"),
                 "valid_count": valid_count,
                 "required_standup_count": REQUIRED_STANDUP_COUNT,
                 "remaining_standup_count": remaining,
@@ -1288,9 +1238,7 @@ def _serialize_intern_weekly_status(
         "day_statuses": day_statuses,
         "completed_days_count": sum(1 for day in day_statuses if day["is_completed"]),
         "pending_day_details": pending_day_details,
-        "total_remaining_standups": sum(
-            day["remaining_standup_count"] for day in day_statuses
-        ),
+        "total_remaining_standups": sum(day["remaining_standup_count"] for day in day_statuses),
     }
 
 
@@ -1305,9 +1253,7 @@ def _serialize_intern_analytics_row(
     missing_count = 0
     daily_totals: dict[str, int] = {}
     for date_key in date_keys:
-        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(
-            date_key, []
-        )
+        member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(date_key, [])
         slot_statuses = _build_slot_results(member_audios, date_key)
         total = _count_completed_slots(slot_statuses)
         daily_totals[date_key] = min(total, REQUIRED_STANDUP_COUNT)
@@ -1343,7 +1289,9 @@ def _serialize_team_daily_status(
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
     fetch_meta_by_intern: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    slot_statuses = _build_slot_results(_collect_team_audios_for_date(team, date_key, audios_by_intern_by_date), date_key)
+    slot_statuses = _build_slot_results(
+        _collect_team_audios_for_date(team, date_key, audios_by_intern_by_date), date_key
+    )
     total_standup_count = _count_completed_slots(slot_statuses)
     contributor_details = _build_contributor_details(team, date_key, counts_by_intern_by_date)
     interns = []
@@ -1397,13 +1345,15 @@ def get_daily_team_status(
         checked_date,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
-        session,
-        actor,
-        corpus_token,
-        [checked_date],
-        snapshot=snapshot,
-        snapshot_lock=snapshot_lock,
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
+        _build_submission_snapshot(
+            session,
+            actor,
+            corpus_token,
+            [checked_date],
+            snapshot=snapshot,
+            snapshot_lock=snapshot_lock,
+        )
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
     intern_rows = [
@@ -1461,13 +1411,15 @@ def get_weekly_team_status(
         checked_date,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
-        session,
-        actor,
-        corpus_token,
-        week_date_keys,
-        snapshot=snapshot,
-        snapshot_lock=snapshot_lock,
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
+        _build_submission_snapshot(
+            session,
+            actor,
+            corpus_token,
+            week_date_keys,
+            snapshot=snapshot,
+            snapshot_lock=snapshot_lock,
+        )
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
     rows = [
@@ -1535,13 +1487,15 @@ def get_standup_analytics(
         end_date_key,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = _build_submission_snapshot(
-        session,
-        actor,
-        corpus_token,
-        date_keys,
-        snapshot=snapshot,
-        snapshot_lock=snapshot_lock,
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
+        _build_submission_snapshot(
+            session,
+            actor,
+            corpus_token,
+            date_keys,
+            snapshot=snapshot,
+            snapshot_lock=snapshot_lock,
+        )
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
     intern_daily_totals: dict[str, dict[str, int]] = {}

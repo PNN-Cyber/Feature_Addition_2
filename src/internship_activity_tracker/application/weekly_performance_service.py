@@ -35,11 +35,21 @@ def activity_to_response(activity) -> WeeklyActivityResponse:
                 "mrs": gitlab.get("mrs", 0) if isinstance(gitlab, dict) else gitlab["mrs"],
                 "issues": gitlab.get("issues", 0) if isinstance(gitlab, dict) else gitlab["issues"],
                 "commits": gitlab.get("commits", 0) if isinstance(gitlab, dict) else gitlab["commits"],
-                "time_spent_seconds": gitlab.get("time_spent_seconds", 0) if isinstance(gitlab, dict) else gitlab["time_spent_seconds"],
-                "mrs_open_time": gitlab.get("mrs_open_time", 0) if isinstance(gitlab, dict) else gitlab.get("mrs_open_time", 0),
-                "mrs_merged_time": gitlab.get("mrs_merged_time", 0) if isinstance(gitlab, dict) else gitlab.get("mrs_merged_time", 0),
-                "issues_open_time": gitlab.get("issues_open_time", 0) if isinstance(gitlab, dict) else gitlab.get("issues_open_time", 0),
-                "issues_closed_time": gitlab.get("issues_closed_time", 0) if isinstance(gitlab, dict) else gitlab.get("issues_closed_time", 0),
+                "time_spent_seconds": gitlab.get("time_spent_seconds", 0)
+                if isinstance(gitlab, dict)
+                else gitlab["time_spent_seconds"],
+                "mrs_open_time": gitlab.get("mrs_open_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("mrs_open_time", 0),
+                "mrs_merged_time": gitlab.get("mrs_merged_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("mrs_merged_time", 0),
+                "issues_open_time": gitlab.get("issues_open_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("issues_open_time", 0),
+                "issues_closed_time": gitlab.get("issues_closed_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("issues_closed_time", 0),
                 "active_hours": gitlab.get("active_hours", []) if isinstance(gitlab, dict) else gitlab["active_hours"],
                 "activity_timestamps": gitlab.get("activity_timestamps", []) if isinstance(gitlab, dict) else [],
                 "events_by_hour": events_str,
@@ -73,12 +83,22 @@ def _attach_commits(response: WeeklyActivityResponse, client, *, start: date, en
     return response
 
 
-def get_single_weekly_activity(current_user, client, corpus_token: str | None, *, start_date: str | None, end_date: str | None, include_commits: bool = False) -> WeeklyActivityResponse:
+def get_single_weekly_activity(
+    current_user,
+    client,
+    corpus_token: str | None,
+    *,
+    start_date: str | None,
+    end_date: str | None,
+    include_commits: bool = False,
+) -> WeeklyActivityResponse:
     today = date.today()
     start = parse_date(start_date, "start_date") if start_date else today - timedelta(days=7)
     end = parse_date(end_date, "end_date") if end_date else today
     if start > end:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date.")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date."
+        )
 
     gitlab_username = (current_user.gitlab_username or "").strip()
     if not gitlab_username:
@@ -128,16 +148,26 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
     return response
 
 
-def get_batch_weekly_activity(session, actor, client, interns: list, *, start_date: str, end_date: str, allowed_usernames: list[str] | None, include_commits: bool = False) -> list[WeeklyActivityResponse]:
+def get_batch_weekly_activity(
+    session,
+    actor,
+    client,
+    interns: list,
+    *,
+    start_date: str,
+    end_date: str,
+    allowed_usernames: list[str] | None,
+    include_commits: bool = False,
+) -> list[WeeklyActivityResponse]:
     start = parse_date(start_date, "start_date")
     end = parse_date(end_date, "end_date")
     if start > end:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date.")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date."
+        )
 
     allowed = set(allowed_usernames) if allowed_usernames is not None else None
-    filtered_interns = [
-        intern for intern in interns if allowed is None or intern.gitlab_username in allowed
-    ]
+    filtered_interns = [intern for intern in interns if allowed is None or intern.gitlab_username in allowed]
 
     intern_rows = []
     for intern in filtered_interns:

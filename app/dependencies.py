@@ -68,7 +68,9 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
 
-def get_corpus_token(request: Request, authorization: str | None = Header(default=None, include_in_schema=False)) -> str:
+def get_corpus_token(
+    request: Request, authorization: str | None = Header(default=None, include_in_schema=False)
+) -> str:
     browser_session = get_session(request)
     if browser_session and browser_session.corpus_token:
         return browser_session.corpus_token

@@ -99,7 +99,12 @@ def _bucket_mrs(
             active_hours[date_str].add(hour)
             state = mr.get("state", "opened").capitalize()
             events[date_str][hour].append(
-                {"type": "mr", "title": f"[{state}] {mr.get('title', '')}", "url": mr.get("web_url", ""), "timestamp": act_ts}
+                {
+                    "type": "mr",
+                    "title": f"[{state}] {mr.get('title', '')}",
+                    "url": mr.get("web_url", ""),
+                    "timestamp": act_ts,
+                }
             )
 
     return dict(counts), dict(active_hours), dict(events)
@@ -127,7 +132,12 @@ def _bucket_issues(
             active_hours[date_str].add(hour)
             state = issue.get("state", "opened").capitalize()
             events[date_str][hour].append(
-                {"type": "issue", "title": f"[{state}] {issue.get('title', '')}", "url": issue.get("web_url", ""), "timestamp": act_ts}
+                {
+                    "type": "issue",
+                    "title": f"[{state}] {issue.get('title', '')}",
+                    "url": issue.get("web_url", ""),
+                    "timestamp": act_ts,
+                }
             )
 
     return dict(counts), dict(active_hours), dict(events)
@@ -182,7 +192,9 @@ async def aggregate_intern_data_async(
     """Aggregate all GitLab activity for one intern using GraphQL fast paths."""
     logger.debug(
         "[Aggregator] aggregate_intern_data_async: user=%s, %s → %s",
-        gitlab_username, start_date, end_date,
+        gitlab_username,
+        start_date,
+        end_date,
     )
     empty = WeeklyActivity(intern_name=intern_name, gitlab_username=gitlab_username, corpus_uid=corpus_uid)
 
@@ -207,7 +219,10 @@ async def aggregate_intern_data_async(
     all_projs: list[dict] = user_projects.get("all", [])
     logger.info(
         "[Aggregator] GraphQL: %d projects, %d MRs, %d issues for %s",
-        len(all_projs), len(raw_mrs), len(raw_issues), gitlab_username,
+        len(all_projs),
+        len(raw_mrs),
+        len(raw_issues),
+        gitlab_username,
     )
 
     # Supplement project list with any projects referenced in MRs/issues but missing from contributedProjects
@@ -219,9 +234,7 @@ async def aggregate_intern_data_async(
             existing_pids.add(pid)
 
     # 3. Timelogs — REST (GraphQL timelogs need admin scope for non-self users)
-    timelogs = await fetch_user_timelogs_from_projects_async(
-        gl_client, user_id, all_projs, start_date, end_date
-    )
+    timelogs = await fetch_user_timelogs_from_projects_async(gl_client, user_id, all_projs, start_date, end_date)
     daily_times, daily_categorized, seen_iss, seen_mrs, activity_timestamps = aggregate_daily_time_categorized(
         timelogs, raw_issues, raw_mrs
     )

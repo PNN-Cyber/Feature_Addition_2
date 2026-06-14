@@ -8,9 +8,15 @@ from internship_activity_tracker.application import compliance_service
 router = APIRouter(tags=["Compliance"])
 
 _401 = {401: {"description": "Corpus or GitLab login required."}}
-_date_since = Query(default=None, description="Filter activity from this date (YYYY-MM-DD or ISO 8601).", example="2025-06-01")
-_date_until = Query(default=None, description="Filter activity up to this date (YYYY-MM-DD or ISO 8601).", example="2025-06-30")
-_project_ids_q = Query(default=None, description="Comma-separated GitLab project IDs to restrict results to.", example="101,202")
+_date_since = Query(
+    default=None, description="Filter activity from this date (YYYY-MM-DD or ISO 8601).", example="2025-06-01"
+)
+_date_until = Query(
+    default=None, description="Filter activity up to this date (YYYY-MM-DD or ISO 8601).", example="2025-06-30"
+)
+_project_ids_q = Query(
+    default=None, description="Comma-separated GitLab project IDs to restrict results to.", example="101,202"
+)
 
 
 @router.get(

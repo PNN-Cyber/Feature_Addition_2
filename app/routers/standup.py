@@ -1,4 +1,3 @@
-
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -51,7 +50,10 @@ def get_standup_daily_status(
 ):
     browser_session = get_session(request)
     return standup_service.get_daily_team_status(
-        db, current_user, corpus_token, date,
+        db,
+        current_user,
+        corpus_token,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -77,7 +79,10 @@ def get_standup_weekly_status(
 ):
     browser_session = get_session(request)
     return standup_service.get_weekly_team_status(
-        db, current_user, corpus_token, date,
+        db,
+        current_user,
+        corpus_token,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -103,7 +108,11 @@ def get_standup_analytics(
 ):
     browser_session = get_session(request)
     return standup_service.get_standup_analytics(
-        db, current_user, corpus_token, start, end,
+        db,
+        current_user,
+        corpus_token,
+        start,
+        end,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -142,7 +151,9 @@ def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_
     responses=_401,
 )
 def search_standup_users(
-    query: str = Query(default="", min_length=0, description="Search term (name or username). Can be empty.", example="alice"),
+    query: str = Query(
+        default="", min_length=0, description="Search term (name or username). Can be empty.", example="alice"
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -169,7 +180,11 @@ def verify_standup_intern(
 ):
     browser_session = get_session(request)
     return standup_service.verify_user_standup(
-        db, current_user, corpus_token, corpus_username, date,
+        db,
+        current_user,
+        corpus_token,
+        corpus_username,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -194,7 +209,10 @@ def get_standup_user_audios(
 ):
     browser_session = get_session(request)
     return standup_service.get_user_audios(
-        db, current_user, corpus_token, corpus_username,
+        db,
+        current_user,
+        corpus_token,
+        corpus_username,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )

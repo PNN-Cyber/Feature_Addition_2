@@ -42,7 +42,9 @@ def get_single_intern_weekly(
     client=Depends(get_gitlab_client),
 ) -> WeeklyActivityResponse:
     return weekly_performance_service.get_single_weekly_activity(
-        current_user, client, corpus_token,
+        current_user,
+        client,
+        corpus_token,
         start_date=body.start_date,
         end_date=body.end_date,
         include_commits=body.include_commits,
@@ -71,7 +73,10 @@ def get_batch_weekly(
     allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
 ) -> list[WeeklyActivityResponse]:
     return weekly_performance_service.get_batch_weekly_activity(
-        db, current_user, client, body.interns,
+        db,
+        current_user,
+        client,
+        body.interns,
         start_date=body.start_date,
         end_date=body.end_date,
         allowed_usernames=allowed_usernames,

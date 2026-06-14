@@ -272,7 +272,9 @@ async def process_single_user_async(
         user_id = user_obj.get("id")
         if not user_id:
             result["status"] = "Error"
-            result["error"] = f"Could not resolve GitLab user ID for '{username}'. Check that the OIDC token has sufficient scopes."
+            result["error"] = (
+                f"Could not resolve GitLab user ID for '{username}'. Check that the OIDC token has sufficient scopes."
+            )
             return result
         if override_email:
             user_obj["override_email"] = override_email
@@ -476,7 +478,13 @@ async def fetch_user_commits_only_async(
 
     user_obj = cached_user_obj or await users.get_user_by_username_async(client, username)
     if not user_obj:
-        return {"username": username, "status": "Not Found", "error": "User not found", "commits": [], "commit_stats": {}}
+        return {
+            "username": username,
+            "status": "Not Found",
+            "error": "User not found",
+            "commits": [],
+            "commit_stats": {},
+        }
 
     user_id = user_obj.get("id")
     if not user_id:

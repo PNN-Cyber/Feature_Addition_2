@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 _raw_commits_cache: dict[tuple, list] = {}
 _project_locks: dict[int, asyncio.Lock] = {}
 
+
 def clear_commit_cache() -> None:
     """Clear the per-batch commit cache. Call once before each batch run."""
     _raw_commits_cache.clear()
@@ -173,8 +174,10 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
 
 async def _fetch_project_commits_rest(
-    client, pid: int,
-    since: str | None = None, until: str | None = None,
+    client,
+    pid: int,
+    since: str | None = None,
+    until: str | None = None,
 ) -> list[dict]:
     """Fetch commits via REST API (all branches)."""
     api_params: dict = {"all": "true", "with_stats": "false"}

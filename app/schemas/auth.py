@@ -33,4 +33,6 @@ class SessionResponse(BaseModel):
     gitlab_connected: bool = Field(default=False, description="True if a GitLab token is stored in the session.")
     needs_profile_setup: bool = Field(default=False, description="True if the user has not completed their profile.")
     needs_batch_selection: bool = Field(default=False, description="True if the user has not joined a batch yet.")
-    user: Optional[UserRecord] = Field(default=None, description="The logged-in user's full profile, or null if not authenticated.")
+    user: Optional[UserRecord] = Field(
+        default=None, description="The logged-in user's full profile, or null if not authenticated."
+    )

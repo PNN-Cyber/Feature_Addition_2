@@ -23,9 +23,13 @@ class GitLabDailyData(BaseModel):
     mrs_merged_time: int = Field(default=0, example=0)
     issues_open_time: int = Field(default=0, example=0)
     issues_closed_time: int = Field(default=0, example=0)
-    active_hours: List[int] = Field(default=[], description="Hours of the day (0-23) when activity was recorded.", example=[9, 10, 14])
+    active_hours: List[int] = Field(
+        default=[], description="Hours of the day (0-23) when activity was recorded.", example=[9, 10, 14]
+    )
     activity_timestamps: List[str] = Field(default=[], example=["2025-06-10T09:15:00Z"])
-    events_by_hour: Dict[str, List[Dict[str, Any]]] = Field(default={}, description="Activity events grouped by hour string.")
+    events_by_hour: Dict[str, List[Dict[str, Any]]] = Field(
+        default={}, description="Activity events grouped by hour string."
+    )
 
 
 class CorpusDailyData(BaseModel):
@@ -44,7 +48,9 @@ class WeeklyActivityResponse(BaseModel):
     daily_data: Dict[str, DailyData] = Field(default={}, description="Activity data keyed by date string (YYYY-MM-DD).")
     total_weekly_time: int = Field(default=0, description="Total time logged across the week (seconds).", example=36000)
     audio_fetched: bool = Field(default=False, description="True if standup audio data was fetched from Corpus.")
-    commits: List[Dict[str, Any]] = Field(default=[], description="Full commit list for the week (only when include_commits=true).")
+    commits: List[Dict[str, Any]] = Field(
+        default=[], description="Full commit list for the week (only when include_commits=true)."
+    )
 
 
 class WeeklyPerformanceRequest(BaseModel):
@@ -66,10 +72,16 @@ class WeeklyPerformanceRequest(BaseModel):
 
 class InternWeeklyRequest(BaseModel):
     gitlab_username: str = Field(..., description="GitLab username used to fetch activity.", example="alice_gl")
-    corpus_username: Optional[str] = Field(default="", description="Corpus username for standup audio lookup.", example="alice123")
+    corpus_username: Optional[str] = Field(
+        default="", description="Corpus username for standup audio lookup.", example="alice123"
+    )
     name: Optional[str] = Field(default="", description="Display name for the response.", example="Alice")
-    global_username: Optional[str] = Field(default=None, description="GitHub/global username for commit matching.", example="alice_gh")
-    global_email: Optional[str] = Field(default=None, description="Email used in git commits for matching.", example="alice@gmail.com")
+    global_username: Optional[str] = Field(
+        default=None, description="GitHub/global username for commit matching.", example="alice_gh"
+    )
+    global_email: Optional[str] = Field(
+        default=None, description="Email used in git commits for matching.", example="alice@gmail.com"
+    )
 
 
 class BatchWeeklyRequest(BaseModel):

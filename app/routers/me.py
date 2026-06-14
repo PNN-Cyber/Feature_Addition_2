@@ -36,7 +36,9 @@ def get_me(current_user: User = Depends(get_current_user)):
     response_description="Updated user profile.",
     responses=_401,
 )
-def update_me(payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def update_me(
+    payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     result = user_service.update_self_profile(db, current_user, payload.model_dump(exclude_unset=True))
     return UserRecord(**result)
 
@@ -52,7 +54,9 @@ def update_me(payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), 
         404: {"description": "Batch not found."},
     },
 )
-def set_my_batch(payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def set_my_batch(
+    payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     result = user_service.set_self_batch(db, current_user, payload.batch_id)
     return UserRecord(**result)
 
