@@ -1,16 +1,18 @@
 import asyncio
 import concurrent.futures
+import logging
 import threading
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
+
+logger = logging.getLogger(__name__)
 
 # Batch-scoped cache: raw commits keyed by (project_id, since, until).
 # Cleared at the start of each batch run so interns that share the same project
 # pay the API cost only once per batch instead of once per intern.
 _raw_commits_cache: dict[tuple, list] = {}
 _project_locks: dict[int, asyncio.Lock] = {}
-
 
 def clear_commit_cache() -> None:
     """Clear the per-batch commit cache. Call once before each batch run."""
@@ -76,17 +78,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                     _project_locks[pid] = asyncio.Lock()
                 async with _project_locks[pid]:
                     if cache_key not in _raw_commits_cache:
-                        api_params = {"all": "true", "with_stats": "false"}
-                        if since:
-                            api_params["since"] = since
-                        if until:
-                            api_params["until"] = until
-                        raw = await client._async_get_paginated(
-                            f"/projects/{pid}/repository/commits",
-                            params=api_params,
-                            per_page=100,
-                            max_pages=500,
-                        )
+                        raw = await _fetch_project_commits_rest(client, pid, since, until)
                         _raw_commits_cache[cache_key] = raw or []
             commits_data = _raw_commits_cache[cache_key]
 
@@ -178,6 +170,25 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
             )
 
     return all_commits, project_commit_counts, stats
+
+
+async def _fetch_project_commits_rest(
+    client, pid: int,
+    since: str | None = None, until: str | None = None,
+) -> list[dict]:
+    """Fetch commits via REST API (all branches)."""
+    api_params: dict = {"all": "true", "with_stats": "false"}
+    if since:
+        api_params["since"] = since
+    if until:
+        api_params["until"] = until
+    raw = await client._async_get_paginated(
+        f"/projects/{pid}/repository/commits",
+        params=api_params,
+        per_page=100,
+        max_pages=500,
+    )
+    return raw or []
 
 
 def get_user_commits(client, user, projects, since=None, until=None):

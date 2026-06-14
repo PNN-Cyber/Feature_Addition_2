@@ -1,3 +1,4 @@
+import logging
 import os
 from typing import Any, Dict, List, Union, cast
 from urllib.parse import urlparse
@@ -5,8 +6,11 @@ from urllib.parse import urlparse
 import glabflow
 import msgspec
 
+from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_PROJECT_BRANCHES
+
 from .bridge import run_on_loop as _run_sync
 
+logger = logging.getLogger(__name__)
 _JSON_DECODER = msgspec.json.Decoder()
 
 
@@ -32,11 +36,44 @@ def _decode(raw: Any) -> Union[Dict[Any, Any], List[Any]]:
     return {}
 
 
+def get_project_branches_gql(client, project_full_path: str) -> List[str]:
+    """Fetch branch names via GraphQL."""
+    try:
+        from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+
+        async def _fetch():
+            gql = await client._ensure_graphql_client()
+            data = await gql.query(GQL_PROJECT_BRANCHES, {"fullPath": project_full_path})
+            repo = (data.get("project") or {}).get("repository") or {}
+            return repo.get("branchNames") or []
+
+        return sorted(run_on_loop(_fetch(), timeout=30))
+    except Exception as exc:
+        logger.warning("[GraphQL/Branches] Failed for %s: %s", project_full_path, exc)
+        return []
+
+
+def _resolve_full_path(client, project_id: Union[int, str]) -> str | None:
+    """Resolve project ID to fullPath via REST (GraphQL 'project' field requires fullPath, not ID)."""
+    try:
+        proj = client._get(f"/projects/{project_id}")
+        if proj and isinstance(proj, dict):
+            return proj.get("path_with_namespace")
+    except Exception:
+        pass
+    return None
+
+
 def get_project_branches(client, project_id: Union[int, str]) -> List[str]:
     """
-    Fetch all branch names for a project.
+    Fetch all branch names for a project. Tries GraphQL first, falls back to REST.
     `client` is the GitLabClient wrapper (infrastructure/gitlab/client.py).
     """
+    full_path = _resolve_full_path(client, project_id)
+    if full_path:
+        branches = get_project_branches_gql(client, full_path)
+        if branches:
+            return branches
     try:
         branches = client._get_paginated(
             f"/projects/{str(project_id).replace('/', '%2F')}/repository/branches",

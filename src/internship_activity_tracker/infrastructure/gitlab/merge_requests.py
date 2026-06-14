@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+from internship_activity_tracker.infrastructure.gitlab import users as gitlab_users
 from internship_activity_tracker.infrastructure.gitlab.description_quality import analyze_description
 from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
@@ -308,7 +309,8 @@ def get_user_mrs(client, user_id, username=None, since=None, until=None, project
 
 def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
     """
-    Fetch live MR compliance metrics using efficient GitLab API queries for the selected user.
+    Fetch live MR compliance metrics using GraphQL-first queries for the selected user.
+    Falls back to REST if GraphQL fails.
     """
     stats = {
         "No Description": 0,
@@ -326,51 +328,45 @@ def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
         return stats, problematic_mrs
 
     try:
-        # Resolve user ID first (faster filtering)
-        u_data = client._get("/users", params={"username": selected_user_name})
-        target_user = next(
-            (u for u in (u_data or []) if str(u.get("username", "")).lower() == str(selected_user_name).lower()), None
-        )
+        target_user = gitlab_users.get_user_by_username(client, selected_user_name)
         if not target_user:
             return stats, problematic_mrs
 
-        user_id = target_user["id"]
-
-        # Fetch all authored MRs for this user across all projects (more efficient than project-by-project)
-        # We can filter by project_ids later or in the request if it's small enough.
-        params = {"author_id": user_id, "scope": "all", "per_page": 100}
-        mrs = client._get_paginated("/merge_requests", params=params)
-
         pid_set = set(project_ids) if project_ids else None
 
-        # We only care about MRs in the selected projects
-        target_mrs = [mr for mr in mrs if pid_set is None or mr.get("project_id") in pid_set]
+        target_mrs = []
 
-        # For detailed evaluation, we'll use the client's async evaluator
-        # Note: client is the GitLabClient wrapper
+        async def _fetch_via_graphql():
+            mrs_list, _mr_stats = await get_user_mrs_graphql(client, selected_user_name)
+            return [mr for mr in mrs_list if pid_set is None or mr.get("project_id") in pid_set]
+
+        try:
+            target_mrs = client._run_sync(_fetch_via_graphql(), timeout=60)
+        except Exception:
+            user_id = target_user["id"]
+            params = {"author_id": user_id, "scope": "all", "per_page": 100}
+            mrs = client._get_paginated("/merge_requests", params=params)
+            target_mrs = [mr for mr in mrs if pid_set is None or mr.get("project_id") in pid_set]
+
+        if not target_mrs:
+            return stats, problematic_mrs
+
         async def evaluate_all():
             try:
-                if not target_mrs:
-                    return []
                 results = await asyncio.gather(
                     *[client._evaluate_single_mr(mr) for mr in target_mrs], return_exceptions=True
                 )
-                # Filter out exceptions and ensure we return a tuple for each MR
                 return [(res if isinstance(res, tuple) else ("unknown", {})) for res in results]
             finally:
-                pass  # The loop will close coros, but we want to ensure this object is handled.
+                pass
 
         coro = evaluate_all()
         eval_results = []
         try:
             eval_results = client._run_sync(coro)
-            # If _run_sync is a MagicMock, it returns another MagicMock which is truthy
-            # but hasn't actually awaited the coro.
         except Exception:
             eval_results = []
         finally:
-            # Crucial: Always try to close the coro if it was never awaited.
-            # This prevents RuntimeWarning in tests where _run_sync is mocked without side_effect.
             try:
                 if coro and hasattr(coro, "close"):
                     coro.close()
@@ -381,7 +377,6 @@ def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
             for i in range(len(target_mrs)):
                 mr = target_mrs[i]
                 uname, f = eval_results[i]
-                # Description Quality (always evaluate)
                 desc = mr.get("description") or ""
                 desc_quality = analyze_description(desc)
                 stats["Total Desc Score"] += desc_quality["description_score"]
@@ -407,7 +402,6 @@ def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
                 if no_unit_tests:
                     stats["No Unit Tests"] += 1
 
-                # Collect problematic MRs
                 if no_desc or failed_pipeline or no_issues or no_time_spent or no_unit_tests:
                     problematic_mrs.append(
                         {
@@ -422,7 +416,6 @@ def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
                     )
 
     except Exception:
-        # Fallback or log error
         pass
 
     return stats, problematic_mrs

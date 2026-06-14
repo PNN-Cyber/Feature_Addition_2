@@ -174,6 +174,63 @@ query GetUser($username: String!) {
 }
 """
 
+# ── Utilities ───────────────────────────────────────────────────────────────────
+
+GQL_CURRENT_USER = """
+query CurrentUser {
+  currentUser {
+    id
+    username
+    name
+    avatarUrl
+    webUrl
+    publicEmail
+    createdAt
+    state
+  }
+}
+"""
+
+GQL_PROJECT_FILE = """
+query GetProjectFile($fullPath: ID!, $path: String!, $ref: String!) {
+  project(fullPath: $fullPath) {
+    repository {
+      blobs(paths: [$path]) {
+        nodes {
+          rawBlob
+        }
+      }
+    }
+  }
+}
+"""
+
+GQL_PROJECT_TREE = """
+query GetProjectTree($fullPath: ID!, $ref: String!) {
+  project(fullPath: $fullPath) {
+    repository {
+      tree(ref: $ref, recursive: true) {
+        blobs {
+          nodes {
+            path
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+GQL_PROJECT_BRANCHES = """
+query GetProjectBranches($fullPath: ID!) {
+  project(fullPath: $fullPath) {
+    repository {
+      branchNames
+    }
+  }
+}
+"""
+
 GQL_USER_PROJECTS = """
 query GetUserProjects($username: String!) {
   user(username: $username) {
