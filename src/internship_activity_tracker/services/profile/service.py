@@ -43,34 +43,15 @@ def _issue_is_related_to_user(issue, user_id):
 
 def _fetch_user_related_issues_by_state(gl_client, user_id, state=None, limit=200):
     all_issues = {}
-    params = {"per_page": 100}
+    params = {"scope": "all", "per_page": 100}
     if state and state != "all":
         params["state"] = state
 
-    # author_id/assignee_id scope
     for key in ("author_id", "assignee_id"):
         try:
-            issues = gl_client._get_paginated("/issues", params={**params, "scope": "all", key: user_id}, all=True)
+            issues = gl_client._get_paginated("/issues", params={**params, key: user_id}, max_pages=2)
             for issue in issues or []:
                 all_issues[issue.get("id")] = issue
-        except Exception:
-            pass
-
-    # Fallback to username if no issues found
-    if not all_issues:
-        try:
-            user = gl_client._get(f"/users/{user_id}")
-            username = user.get("username")
-            if username:
-                for key in ("author_username", "assignee_username"):
-                    try:
-                        issues = gl_client._get_paginated(
-                            "/issues", params={**params, "scope": "all", key: username}, all=True
-                        )
-                        for issue in issues or []:
-                            all_issues[issue.get("id")] = issue
-                    except Exception:
-                        pass
         except Exception:
             pass
 
@@ -85,7 +66,7 @@ def _get_total_count_from_api(gl_client, endpoint, query_data=None):
             endpoint,
             params={**(query_data or {})},
             per_page=100,
-            max_pages=50,
+            max_pages=3,
         )
         return len(items) if items is not None else None
     except Exception:

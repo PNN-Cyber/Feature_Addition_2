@@ -33,7 +33,31 @@ logger = logging.getLogger(__name__)
 
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if item.strip()]
 
-app = FastAPI(title="Internship Activity Tracker API", version="3.0.0")
+_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
+
+_TAGS = [
+    {"name": "Auth", "description": "Corpus login/logout and GitLab OAuth flow. Start here — every other endpoint requires Corpus auth."},
+    {"name": "Me", "description": "The currently logged-in user's own profile, batch, and team."},
+    {"name": "Batches", "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data."},
+    {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
+    {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
+    {"name": "Compliance", "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks."},
+    {"name": "Leaderboard", "description": "Rank teams by their GitLab activity score (commits, MRs, issues)."},
+    {"name": "Standup", "description": "Standup submission tracking and audio recordings pulled from the Corpus platform."},
+    {"name": "Weekly Performance", "description": "Weekly GitLab activity reports for individual interns or an entire batch."},
+    {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+]
+
+app = FastAPI(
+    title="Internship Activity Tracker API",
+    version="3.0.0",
+    description=(
+        "Backend API for tracking intern activity and performance via GitLab and Corpus. "
+        "**Authentication:** Log in with `POST /api/corpus/login` first, then connect GitLab via `GET /api/gitlab/login`. "
+        "When running with `DEBUG=true`, use the Authorize button to paste tokens directly for Swagger testing."
+    ),
+    openapi_tags=_TAGS,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -42,6 +66,39 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
 )
+
+
+if _IS_DEV:
+    from fastapi.openapi.utils import get_openapi
+
+    def _dev_openapi():
+        if app.openapi_schema:
+            return app.openapi_schema
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update({
+            "CorpusToken": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Corpus-Token",
+                "description": "Dev only — paste the token returned by POST /api/corpus/login",
+            },
+            "GitlabToken": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Gitlab-Token",
+                "description": "Dev only — paste your GitLab Personal Access Token",
+            },
+        })
+        for path_item in schema.get("paths", {}).values():
+            for operation in path_item.values():
+                if isinstance(operation, dict):
+                    operation.setdefault("security", [
+                        {"CorpusToken": [], "GitlabToken": []}
+                    ])
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = _dev_openapi  # type: ignore[method-assign]
 
 
 @app.on_event("startup")

@@ -18,6 +18,7 @@ from collections import defaultdict
 from datetime import date, timedelta, timezone
 
 import dateutil.parser
+import glabflow
 
 from internship_activity_tracker.infrastructure.gitlab import (
     commits,
@@ -343,10 +344,17 @@ async def aggregate_batch_interns_async(
     start_date: date,
     end_date: date,
 ) -> list[WeeklyActivity]:
-    """Aggregate activity for multiple interns concurrently via asyncio.gather."""
+    """Aggregate activity for multiple interns concurrently with bounded concurrency."""
     commits.clear_commit_cache()
-    tasks = [
-        aggregate_intern_data_async(
+
+    valid_rows = [row for row in intern_rows if row.get("gitlab_username", "").strip()]
+
+    async def _row_source():
+        for row in valid_rows:
+            yield row
+
+    async def _process(row: dict) -> WeeklyActivity:
+        return await aggregate_intern_data_async(
             gl_client,
             gitlab_username=row.get("gitlab_username", ""),
             corpus_uid=row.get("corpus_username", ""),
@@ -356,10 +364,11 @@ async def aggregate_batch_interns_async(
             global_username=row.get("global_username"),
             global_email=row.get("global_email"),
         )
-        for row in intern_rows
-        if row.get("gitlab_username", "").strip()
-    ]
-    return list(await asyncio.gather(*tasks))
+
+    results: list[WeeklyActivity] = []
+    async for result in glabflow.fanout(_row_source(), _process, concurrency=15):
+        results.append(result)
+    return results
 
 
 def aggregate_batch_interns(

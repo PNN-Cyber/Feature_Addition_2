@@ -6,6 +6,8 @@ from typing import Generator
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
+
 from app.session_store import SessionData, get_session
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
@@ -34,7 +36,8 @@ def _get_user_from_session(db: Session, browser_session: SessionData | None) -> 
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, include_in_schema=False),
+    x_corpus_token: str | None = Header(default=None, include_in_schema=False),
 ) -> User:
     browser_session = get_session(request)
     user = _get_user_from_session(db, browser_session)
@@ -42,7 +45,9 @@ def get_current_user(
         return user
 
     token = ""
-    if authorization and authorization.lower().startswith("bearer "):
+    if _IS_DEV and x_corpus_token:
+        token = x_corpus_token
+    elif authorization and authorization.lower().startswith("bearer "):
         token = authorization.split(" ", 1)[1].strip()
     elif browser_session and browser_session.corpus_token:
         token = browser_session.corpus_token
@@ -63,7 +68,7 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
 
-def get_corpus_token(request: Request, authorization: str | None = Header(default=None)) -> str:
+def get_corpus_token(request: Request, authorization: str | None = Header(default=None, include_in_schema=False)) -> str:
     browser_session = get_session(request)
     if browser_session and browser_session.corpus_token:
         return browser_session.corpus_token
@@ -72,11 +77,16 @@ def get_corpus_token(request: Request, authorization: str | None = Header(defaul
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corpus token not found.")
 
 
-def get_gitlab_client(request: Request) -> Generator[GitLabClient, None, None]:
+def get_gitlab_client(
+    request: Request,
+    x_gitlab_token: str | None = Header(default=None, include_in_schema=False),
+) -> Generator[GitLabClient, None, None]:
     browser_session = get_session(request)
     client: GitLabClient | None = None
     try:
-        if browser_session and browser_session.gitlab_token:
+        if _IS_DEV and x_gitlab_token:
+            client = GitLabClient(DEFAULT_GITLAB_URL, x_gitlab_token, is_oauth=False)
+        elif browser_session and browser_session.gitlab_token:
             client = GitLabClient(
                 browser_session.gitlab_url or DEFAULT_GITLAB_URL,
                 browser_session.gitlab_token,
