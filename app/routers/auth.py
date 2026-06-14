@@ -25,13 +25,29 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Auth"])
 
+_ERRORS = {401: {"description": "Invalid credentials or token."}, 403: {"description": "Access denied."}}
 
-@router.post("/corpus/login", response_model=CorpusLoginResponse)
+
+@router.post(
+    "/corpus/login",
+    response_model=CorpusLoginResponse,
+    summary="Corpus Login",
+    description=(
+        "Authenticate with your Corpus phone number and password. "
+        "Returns a JWT access token and stores it in the server-side session. "
+        "When `DEBUG=true`, the token is also returned in the `X-Corpus-Token` response header "
+        "so you can copy it directly into the Swagger Authorize dialog."
+    ),
+    response_description="Access token and user profile.",
+    responses={401: {"description": "Invalid phone or password."}},
+)
 def corpus_login(body: CorpusLoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     payload, user = authenticate_corpus(db, body.phone, body.password)
     browser_session = ensure_session(request, response)
     browser_session.corpus_token = payload["access_token"]
     browser_session.corpus_username = user.corpus_username
+    if os.getenv("DEBUG", "false").lower() in ("true", "1"):
+        response.headers["X-Corpus-Token"] = payload["access_token"]
     return CorpusLoginResponse(
         access_token=payload["access_token"],
         token_type=payload.get("token_type") or "bearer",
@@ -49,13 +65,28 @@ def corpus_login(body: CorpusLoginRequest, request: Request, response: Response,
     )
 
 
-@router.post("/corpus/logout")
+@router.post(
+    "/corpus/logout",
+    summary="Corpus Logout",
+    description="Clears the server-side session, logging the user out of both Corpus and GitLab.",
+    response_description="Status ok.",
+)
 def corpus_logout(request: Request, response: Response):
     clear_session(request, response)
     return {"status": "ok"}
 
 
-@router.get("/session", response_model=SessionResponse)
+@router.get(
+    "/session",
+    response_model=SessionResponse,
+    summary="Get Session State",
+    description=(
+        "Returns the current authentication state — whether Corpus is logged in, "
+        "whether GitLab is connected, and the full user profile if authenticated. "
+        "Use this on page load to restore UI state without re-logging in."
+    ),
+    response_description="Current session state and user profile.",
+)
 def get_session_state(request: Request, db: Session = Depends(get_db)):
     browser_session = get_session(request)
     if browser_session is None or not browser_session.corpus_username:
@@ -82,7 +113,17 @@ def get_session_state(request: Request, db: Session = Depends(get_db)):
     return SessionResponse(**payload)
 
 
-@router.get("/gitlab/login")
+@router.get(
+    "/gitlab/login",
+    summary="GitLab Login",
+    description=(
+        "Initiates the GitLab OAuth flow. Redirects the browser to the GitLab authorization page. "
+        "After the user approves access, GitLab redirects back to `/api/auth/gitlab/callback`. "
+        "Requires Corpus login first."
+    ),
+    response_description="Redirects to GitLab OAuth page.",
+    responses={401: {"description": "Corpus login required."}},
+)
 def gitlab_login(request: Request, response: Response, current_user: User = Depends(get_current_user)):
     browser_session = ensure_session(request, response)
     url, state = build_gitlab_authorize_url()
@@ -91,7 +132,20 @@ def gitlab_login(request: Request, response: Response, current_user: User = Depe
     return RedirectResponse(url)
 
 
-@router.get("/auth/gitlab/callback")
+@router.get(
+    "/auth/gitlab/callback",
+    summary="GitLab Callback",
+    description=(
+        "OAuth callback endpoint that GitLab redirects to after the user approves access. "
+        "Exchanges the authorization code for an access token, validates it, and stores it in the session. "
+        "Do not call this directly — it is triggered automatically by the OAuth flow."
+    ),
+    response_description="Redirects to the frontend after successful GitLab connection.",
+    responses={
+        400: {"description": "Invalid or mismatched OAuth state parameter."},
+        401: {"description": "Corpus login required."},
+    },
+)
 def gitlab_callback(
     code: str,
     state: str,
@@ -117,7 +171,18 @@ def gitlab_callback(
     return RedirectResponse(f"{frontend_url}/compliance/profile")
 
 
-@router.get("/gitlab/status", response_model=GitlabStatusResponse)
+@router.get(
+    "/gitlab/status",
+    response_model=GitlabStatusResponse,
+    summary="GitLab Status",
+    description=(
+        "Checks whether the current session has a valid GitLab token. "
+        "Returns the connected GitLab user's username, name, and avatar. "
+        "Also syncs the GitLab username back to the user's local profile."
+    ),
+    response_description="GitLab connection status and user info.",
+    responses={401: {"description": "Corpus login required."}},
+)
 def gitlab_status(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     browser_session = get_session(request)
     if not browser_session or not browser_session.gitlab_token:
@@ -139,5 +204,3 @@ def gitlab_status(request: Request, db: Session = Depends(get_db), current_user:
             True,
         )
     )
-
-

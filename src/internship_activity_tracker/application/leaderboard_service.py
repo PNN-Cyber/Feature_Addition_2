@@ -119,9 +119,10 @@ def analyze_teams(session, client, teams: list, *, since: str | None, until: str
             )
             continue
 
+        user_map = user_service.get_users_by_usernames(session, usernames)
         overrides: dict = {}
         for username in usernames:
-            user = user_service.get_user_by_username(session, username)
+            user = user_map.get(username)
             if user:
                 global_email = (user.get("global_email") or "").strip() or None
                 global_username = (user.get("global_username") or "").strip() or None

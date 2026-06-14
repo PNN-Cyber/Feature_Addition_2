@@ -7,6 +7,7 @@ from typing import Any
 
 import glabflow
 import msgspec
+from glabflow._retry import default_retry
 
 from .bridge import get_global_loop, run_on_loop
 from .graphql_client import GitLabGraphQLClient
@@ -14,40 +15,6 @@ from .graphql_client import GitLabGraphQLClient
 # Set up logging
 logger = logging.getLogger(__name__)
 
-
-async def safe_api_call_async(coro_factory, *args, **kwargs):
-    """
-    Async safe wrapper for GitLab API calls with retry logic and 429 handling.
-    Accepts a coroutine factory (callable that returns a coroutine).
-    """
-    max_retries = 5
-    for attempt in range(max_retries):
-        try:
-            return await coro_factory(*args, **kwargs)
-        except glabflow.RateLimitError as e:
-            wait_time = getattr(e, "retry_after", None) or 5 * (attempt + 1)
-            logger.warning(f"Rate limited (429). Waiting {wait_time}s...")
-            if wait_time > 10:
-                raise Exception(f"GitLab API Rate Limit: Please wait {int(wait_time)}s.") from e
-            if attempt < max_retries - 1:
-                await asyncio.sleep(wait_time)
-                continue
-            else:
-                raise Exception("GitLab API Rate Limit Exceeded (429 Too Many Requests). Max retries reached.") from e
-        except (glabflow.ServerError, glabflow.TransientError) as e:
-            wait_time = 5 * (attempt + 1)
-            logger.warning(f"Transient/Server Error: {e}. Waiting {wait_time}s...")
-            if attempt < max_retries - 1:
-                await asyncio.sleep(wait_time)
-                continue
-            return []
-        except Exception as e:
-            if attempt < max_retries - 1:
-                await asyncio.sleep(1)
-                continue
-            logger.error(f"FAILED API CALL: {type(e).__name__} - {e}")
-            return []
-    return []  # pragma: no cover
 
 
 _ZERO_ROW: dict[str, Any] = {
@@ -99,7 +66,6 @@ class GitLabClient:
         self.token = token
         self.is_oauth = is_oauth
         self.error_msg = None
-        self.last_rate_limit: dict | None = None  # {endpoint, retry_after, timestamp}
         self._gl: glabflow.Client | None = None
         self._gql: GitLabGraphQLClient | None = None
         self._sem: asyncio.Semaphore | None = None
@@ -208,32 +174,15 @@ class GitLabClient:
         if sem is None:
             return []
 
-        try:
+        @default_retry
+        async def _call() -> Any:
             async with sem:
-                raw = await asyncio.create_task(gl.get(path))
-            return _decode_json(raw)
+                return await asyncio.create_task(gl.get(path))
+
+        try:
+            return _decode_json(await _call())
         except glabflow.NotFoundError:
             return []
-        except glabflow.RateLimitError as e:
-            wait = getattr(e, "retry_after", None) or 5
-            self.last_rate_limit = {
-                "endpoint": path,
-                "retry_after": wait,
-                "timestamp": datetime.now(timezone.utc),
-            }
-            logger.warning(f"Rate limited on GET {path}. Waiting {wait}s...")
-            if wait > 10:
-                raise Exception(f"GitLab API Rate Limit reached. Please wait {int(wait)}s.")
-
-            rl_wait = gl.rate_limit_budget.wait_time_if_needed()
-            await asyncio.sleep(rl_wait if rl_wait > 0 else wait)
-            try:
-                async with sem:
-                    raw = await asyncio.create_task(gl.get(path))
-                return _decode_json(raw)
-            except Exception as retry_e:
-                logger.error(f"Retry GET {path} failed: {retry_e}")
-                return []
         except Exception as e:
             logger.error(f"GET {path} failed: {type(e).__name__} - {e}")
             raise e

@@ -8,8 +8,24 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Weekly Performance"])
 
+_401 = {401: {"description": "Corpus or GitLab login required."}}
+_403 = {403: {"description": "Mentor or admin access required."}}
 
-@router.post("/single", response_model=WeeklyActivityResponse)
+
+@router.post(
+    "/single",
+    response_model=WeeklyActivityResponse,
+    summary="My Weekly Activity",
+    description=(
+        "Generates a GitLab activity report for the currently logged-in intern for a given date range. "
+        "Returns daily breakdowns of commits, MRs, issues, and time logged on GitLab, "
+        "plus standup audio submissions from Corpus. "
+        "`start_date` and `end_date` are optional — defaults to the last 7 days. "
+        "Set `include_commits=true` to also receive the full commit list (slower)."
+    ),
+    response_description="Weekly activity broken down by day, with totals.",
+    responses=_401,
+)
 def get_single_intern_weekly(
     body: WeeklyPerformanceRequest,
     current_user: User = Depends(get_current_user),
@@ -17,16 +33,27 @@ def get_single_intern_weekly(
     client=Depends(get_gitlab_client),
 ) -> WeeklyActivityResponse:
     return weekly_performance_service.get_single_weekly_activity(
-        current_user,
-        client,
-        corpus_token,
+        current_user, client, corpus_token,
         start_date=body.start_date,
         end_date=body.end_date,
         include_commits=body.include_commits,
     )
 
 
-@router.post("/batch", response_model=list[WeeklyActivityResponse])
+@router.post(
+    "/batch",
+    response_model=list[WeeklyActivityResponse],
+    summary="Batch Weekly Activity",
+    description=(
+        "Generates weekly GitLab activity reports for a list of interns in parallel. "
+        "Intended for mentors and admins to review their batch's activity for a given week. "
+        "`start_date` and `end_date` are required. "
+        "Each intern entry needs at least a `gitlab_username`. "
+        "Set `include_commits=true` to include full commit lists (significantly slower for large batches)."
+    ),
+    response_description="List of weekly activity reports — one per intern.",
+    responses={**_401, **_403},
+)
 def get_batch_weekly(
     body: BatchWeeklyRequest,
     db: Session = Depends(get_db),
@@ -35,10 +62,7 @@ def get_batch_weekly(
     allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
 ) -> list[WeeklyActivityResponse]:
     return weekly_performance_service.get_batch_weekly_activity(
-        db,
-        current_user,
-        client,
-        body.interns,
+        db, current_user, client, body.interns,
         start_date=body.start_date,
         end_date=body.end_date,
         allowed_usernames=allowed_usernames,
