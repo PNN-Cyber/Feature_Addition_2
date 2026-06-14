@@ -250,6 +250,26 @@ Once saved, Swagger sends both headers automatically on every request. No OAuth 
 
 ### Seeding data
 
+For local development and testing, you can use the seeding scripts to populate your database with realistic data.
+
+#### 1. Advanced Demo Seeding (Recommended)
+Populates the database with a complete hierarchy: a batch, multiple teams, admins, mentors, and interns with rich profiles and historical team movements.
+
+```bash
+# Seed a fresh demo batch (clears existing database)
+uv run python scripts/seed_demo.py --reset
+
+# Create an additional independent batch
+uv run python scripts/seed_demo.py --batch-name "Winter 2024"
+```
+
+**Features of Advanced Seeding:**
+- **Rich Profiles**: Users include emails, institutions, and joining dates.
+- **Multi-Batch Support**: Safely seeds multiple batches with unique team names and intern usernames.
+- **Historical Records**: Simulates interns moving between teams to test history and tracking features.
+- **Global Roles**: Creates a `Super Admin` (username: `admin`) and `Lead Mentor` (username: `mentor`) for testing role-based access.
+
+#### 2. CSV Import
 ```bash
 # Seed users from frontend CSV exports
 uv run python scripts/seed_from_frontend_csvs.py
