@@ -26,8 +26,8 @@ load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
 
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 
-from app.dependencies import get_current_user, get_gitlab_identity  # noqa: E402
-from app.routers import (  # noqa: E402
+from app.dependencies import get_current_user, get_gitlab_identity
+from app.routers import (
     auth,
     batches,
     compliance,
@@ -41,8 +41,8 @@ from app.routers import (  # noqa: E402
     users,
     weekly_performance,
 )
-from internship_activity_tracker.application.exceptions import AppError  # noqa: E402
-from internship_activity_tracker.infrastructure import database as db  # noqa: E402
+from internship_activity_tracker.application.exceptions import AppError
+from internship_activity_tracker.infrastructure import database as db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)

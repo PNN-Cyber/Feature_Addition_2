@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_corpus_token, get_db, get_gitlab_client
-from app.schemas.compliance import UserComplianceDetailResponse, UserProfileEnvelope
+from app.dependencies import get_gitlab_client
+from app.schemas.compliance import UserComplianceDetailResponse
 from app.session_store import get_session
 from internship_activity_tracker.application import compliance_service, user_service
 
