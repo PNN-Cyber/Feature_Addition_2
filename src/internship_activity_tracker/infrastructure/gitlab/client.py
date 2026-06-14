@@ -154,7 +154,7 @@ class GitLabClient:
         """Returns the GraphQL client instance."""
         return self._gql
 
-    async def _async_get(self, endpoint: str, params: dict | None = None) -> Any:
+    async def _async_get(self, endpoint: str, params: dict | None = None, request_timeout: float | None = None) -> Any:
         """Single GET request via glabflow. Returns decoded JSON."""
         gl = await self._ensure_rest_client()
 
@@ -177,7 +177,7 @@ class GitLabClient:
         @default_retry
         async def _call() -> Any:
             async with sem:
-                return await asyncio.create_task(gl.get(path))
+                return await asyncio.create_task(gl.get(path, request_timeout=request_timeout))
 
         try:
             return _decode_json(await _call())
@@ -689,8 +689,8 @@ class GitLabClient:
     def _request(self, method, endpoint, params=None):
         return self._run_sync(self._async_request(method, endpoint, params))
 
-    def _get(self, endpoint, params=None):
-        return self._run_sync(self._async_get(endpoint, params=params))
+    def _get(self, endpoint, params=None, request_timeout: float | None = None):
+        return self._run_sync(self._async_get(endpoint, params=params, request_timeout=request_timeout))
 
     def _get_paginated(self, endpoint, params=None, per_page=100, max_pages=10):
         return self._run_sync(self._async_get_paginated(endpoint, params, per_page, max_pages))
