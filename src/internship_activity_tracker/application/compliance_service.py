@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import date as _date
 from typing import Any
 
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
-    groups,
     issues,
     merge_requests,
-    projects,
     users,
 )
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+from internship_activity_tracker.infrastructure.gitlab.timelogs import (
+    fetch_user_timelogs_from_projects_async,
+    fetch_user_timelogs_graphql,
+)
 from internship_activity_tracker.services.profile import service as profile_service
 
 
@@ -51,14 +54,98 @@ def _get_compliance_snapshot(browser_session, username: str, since: str | None =
     return snapshot
 
 
-async def _get_gitlab_profile_async(client, username: str, browser_session=None) -> dict:
+def _parse_profile_date(val: str | None, default: _date) -> _date:
+    if not val:
+        return default
+    try:
+        return _date.fromisoformat(str(val)[:10])
+    except Exception:
+        return default
+
+
+async def _fetch_timelogs_for_profile(
+    client,
+    username: str,
+    since: str | None,
+    until: str | None,
+    user_id: int | None = None,
+    all_projs: list[dict] | None = None,
+) -> list[dict]:
+    """GraphQL-first timelog fetch for the compliance profile; falls back to REST.
+
+    GraphQL timelogs require admin access for non-self users, so we always fall
+    back to the REST endpoint when GraphQL returns nothing (not just on exception).
+    """
+    start = _parse_profile_date(since, _date(2000, 1, 1))
+    end = _parse_profile_date(until, _date.today())
+    timelogs: list[dict] = []
+    try:
+        timelogs = await fetch_user_timelogs_graphql(client, username, start, end)
+    except Exception:
+        pass
+    # Fall back to REST when GraphQL returned empty — common for non-admin tokens
+    if not timelogs and user_id is not None and all_projs is not None:
+        timelogs = await fetch_user_timelogs_from_projects_async(
+            client, user_id, all_projs, start, end, username=username
+        )
+    return timelogs
+
+
+def _attach_timelogs(mrs: list[dict], issues_list: list[dict], timelogs: list[dict]) -> None:
+    """Group timelogs by MR/issue integer id and attach them in-place.
+
+    Handles both GraphQL-normalized dicts (merge_request_id / issue_id keys) and
+    raw REST dicts (nested merge_request.id / issue.id objects).
+    """
+    mr_logs: dict[int, list[dict]] = {}
+    issue_logs: dict[int, list[dict]] = {}
+
+    for tl in timelogs:
+        entry = {
+            "time_spent": tl.get("time_spent") or 0,
+            "spent_at": tl.get("spent_at"),
+            "summary": tl.get("summary"),
+        }
+        # GraphQL format: merge_request_id; REST format: merge_request.id
+        mr_id = tl.get("merge_request_id") or (tl.get("merge_request") or {}).get("id")
+        if mr_id:
+            mr_logs.setdefault(int(mr_id), []).append(entry)
+        # GraphQL format: issue_id; REST format: issue.id
+        issue_id = tl.get("issue_id") or (tl.get("issue") or {}).get("id")
+        if issue_id:
+            issue_logs.setdefault(int(issue_id), []).append(entry)
+
+    for mr in mrs:
+        mid = int(mr.get("id") or 0)
+        embedded = mr.get("timelogs") or []  # already extracted from GQL_USER_MRS_AUTHORED node
+        from_flat = mr_logs.get(mid, [])
+        if embedded and from_flat:
+            seen = {(t["time_spent"], t["spent_at"]) for t in embedded}
+            extra = [t for t in from_flat if (t["time_spent"], t["spent_at"]) not in seen]
+            mr["timelogs"] = embedded + extra
+        else:
+            mr["timelogs"] = embedded or from_flat
+    for issue in issues_list:
+        issue["timelogs"] = issue_logs.get(int(issue.get("id") or 0), [])
+
+
+async def _get_gitlab_profile_async(
+    client,
+    username: str,
+    browser_session=None,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> dict:
     username = username.strip()
     result = {"username": username, "status": "Success", "error": None, "data": {}}
     if not username:
         return {"username": username, "status": "Error", "error": "Username is required.", "data": {}}
 
     try:
-        user_obj = await users.get_user_by_username_async(client, username)
+        # Call 1 — single GraphQL query: user info + projects + groups
+        user_obj, projs, user_groups = await users.get_user_profile_combined_async(client, username)
+
         if not user_obj:
             return {"username": username, "status": "Not Found", "error": "User not found", "data": {}}
 
@@ -71,12 +158,15 @@ async def _get_gitlab_profile_async(client, username: str, browser_session=None)
                 "data": {},
             }
 
-        projs, user_groups, (user_mrs, mr_stats), (user_issues, issue_stats) = await asyncio.gather(
-            projects.get_user_projects_async(client, user_id, username),
-            groups.get_user_groups_async(client, user_id, username=username),
-            merge_requests.get_user_mrs_async(client, user_id, username=username),
-            issues.get_user_issues_async(client, user_id, username=username),
+        # Calls 2 + 3 + 4 — MRs, issues, and timelogs fetched in parallel
+        (user_mrs, mr_stats), (user_issues, issue_stats), raw_timelogs = await asyncio.gather(
+            merge_requests.get_user_mrs_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
+            issues.get_user_issues_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
+            _fetch_timelogs_for_profile(client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])),
         )
+
+        # Attach timelog entries to each MR and issue by integer id
+        _attach_timelogs(user_mrs, user_issues, raw_timelogs)
 
         result["data"] = {
             "user": user_obj,
@@ -86,8 +176,9 @@ async def _get_gitlab_profile_async(client, username: str, browser_session=None)
             "mr_stats": mr_stats,
             "issues": user_issues,
             "issue_stats": issue_stats,
+            "timelogs": raw_timelogs,
         }
-        _store_compliance_snapshot(browser_session, username, user_obj, projs)
+        _store_compliance_snapshot(browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids)
     except Exception as exc:
         result["status"] = "Error"
         result["error"] = str(exc)
@@ -95,8 +186,18 @@ async def _get_gitlab_profile_async(client, username: str, browser_session=None)
     return result
 
 
-def get_gitlab_profile(client, username: str, browser_session=None) -> dict:
-    profile = run_on_loop(_get_gitlab_profile_async(client, username, browser_session=browser_session), timeout=120)
+def get_gitlab_profile(
+    client,
+    username: str,
+    browser_session=None,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> dict:
+    profile = run_on_loop(
+        _get_gitlab_profile_async(client, username, browser_session=browser_session, since=since, until=until, project_ids=project_ids),
+        timeout=120,
+    )
     profile.setdefault("data", {})
     return profile
 

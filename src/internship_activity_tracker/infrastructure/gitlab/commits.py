@@ -5,6 +5,16 @@ import threading
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
+from glabflow import fanout, on_http_error
+from glabflow._errors import ForbiddenError
+from glabflow._retry import default_retry, make_retry
+
+# Stronger retry for commit fetches: up to 6 attempts, wait up to 60 s (respects Retry-After).
+_commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp_base=2.0)
+
+
+class ProjectAccessError(ForbiddenError):
+    """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +88,12 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                     _project_locks[pid] = asyncio.Lock()
                 async with _project_locks[pid]:
                     if cache_key not in _raw_commits_cache:
-                        raw = await _fetch_project_commits_rest(client, pid, since, until)
+                        try:
+                            raw = await _fetch_project_commits_typed(client, pid, since, until)
+                        except ProjectAccessError:
+                            logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
+                            _raw_commits_cache[cache_key] = []
+                            return {"pid": pid, "commits": [], "count": 0, "error": None}
                         _raw_commits_cache[cache_key] = raw or []
             commits_data = _raw_commits_cache[cache_key]
 
@@ -87,12 +102,12 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
             p_seen = set()
 
             for c in commits_data or []:
-                sha = c.get("id")
+                sha = c.id
                 if not sha or sha in p_seen:
                     continue
 
-                c_author_name = (c.get("author_name", "") or "").lower()
-                c_author_email = (c.get("author_email", "") or "").lower()
+                c_author_name = (c.author_name or "").lower()
+                c_author_email = (c.author_email or "").lower()
 
                 is_match = False
                 if global_email and c_author_email == global_email:
@@ -107,19 +122,24 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                         {
                             "sha": sha,
                             "pname": pname,
-                            "title": c.get("title"),
-                            "created_at": c.get("authored_date") or c.get("created_at"),
-                            "author_name": c.get("author_name"),
-                            "short_id": c.get("short_id"),
-                            "web_url": c.get("web_url"),
+                            "title": c.title,
+                            "created_at": c.authored_date or c.created_at,
+                            "author_name": c.author_name,
+                            "short_id": c.short_id,
+                            "web_url": c.web_url,
                         }
                     )
             return {"pid": pid, "commits": p_commits, "count": v_count, "error": None}
         except Exception as e:
             return {"pid": pid, "commits": [], "count": 0, "error": str(e)}
 
-    # Fetch all projects concurrently
-    results = await asyncio.gather(*[_fetch_project_commits(p) for p in projects])
+    async def _aiter_projects():
+        for p in projects:
+            yield p
+
+    results = []
+    async for result in fanout(_aiter_projects(), _fetch_project_commits, concurrency=5):
+        results.append(result)
 
     for res in results:
         pid = res["pid"]
@@ -172,23 +192,24 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     return all_commits, project_commit_counts, stats
 
 
-async def _fetch_project_commits_rest(
-    client, pid: int,
-    since: str | None = None, until: str | None = None,
-) -> list[dict]:
-    """Fetch commits via REST API (all branches)."""
-    api_params: dict = {"all": "true", "with_stats": "false"}
+@on_http_error(ProjectAccessError, status_code=(403, 404))
+async def _fetch_project_commits_typed(client, pid: int, since: str | None = None, until: str | None = None) -> list:
+    """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs."""
+    gl = await client._ensure_rest_client()
+    params: dict = {"all": "true", "with_stats": "false"}
     if since:
-        api_params["since"] = since
+        params["since"] = since
     if until:
-        api_params["until"] = until
-    raw = await client._async_get_paginated(
-        f"/projects/{pid}/repository/commits",
-        params=api_params,
-        per_page=100,
-        max_pages=500,
-    )
-    return raw or []
+        params["until"] = until
+
+    @_commit_retry
+    async def _collect():
+        results = []
+        async for commit in gl.commits.stream_for_project(pid, **params):
+            results.append(commit)
+        return results
+
+    return await _collect()
 
 
 def get_user_commits(client, user, projects, since=None, until=None):

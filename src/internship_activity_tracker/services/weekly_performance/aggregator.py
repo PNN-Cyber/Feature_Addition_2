@@ -6,7 +6,7 @@ Data sources:
   - Projects     : GraphQL (GQL_USER_PROJECTS via projects.get_user_projects_async)
   - MRs          : GraphQL (GQL_USER_MRS_AUTHORED/ASSIGNED via merge_requests.get_user_mrs_async)
   - Issues       : GraphQL (GQL_USER_ISSUES_* via issues.get_user_issues_async)
-  - Timelogs     : REST  (GraphQL timelogs require admin scope for non-self users)
+  - Timelogs     : GraphQL first (GQL_USER_TIMELOGS), REST per-project fallback
   - Commits      : REST  (same async path as the batch commits stream)
 
 All GraphQL functions fall back to REST automatically when _gql is unavailable.
@@ -24,7 +24,6 @@ from internship_activity_tracker.infrastructure.gitlab import (
     commits,
     issues,
     merge_requests,
-    projects,
     users,
 )
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
@@ -32,6 +31,7 @@ from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     aggregate_daily_time_categorized,
     build_daily_time_from_time_stats,
     fetch_user_timelogs_from_projects_async,
+    fetch_user_timelogs_graphql,
 )
 from internship_activity_tracker.services.weekly_performance.models import (
     CorpusDailyData,
@@ -187,8 +187,8 @@ async def aggregate_intern_data_async(
     )
     empty = WeeklyActivity(intern_name=intern_name, gitlab_username=gitlab_username, corpus_uid=corpus_uid)
 
-    # 1. Resolve user (GraphQL → REST fallback)
-    user_obj = await users.get_user_by_username_async(gl_client, gitlab_username)
+    # 1. Single GraphQL query: user info + projects + groups
+    user_obj, user_projects, _ = await users.get_user_profile_combined_async(gl_client, gitlab_username)
     if not user_obj or not user_obj.get("id"):
         logger.warning("[Aggregator] Could not resolve GitLab user for %s", gitlab_username)
         return empty
@@ -199,9 +199,8 @@ async def aggregate_intern_data_async(
     if global_email:
         user_obj["global_email"] = global_email
 
-    # 2. Concurrently fetch projects + MRs + issues (all GraphQL → REST fallback)
-    user_projects, (raw_mrs, _), (raw_issues, _) = await asyncio.gather(
-        projects.get_user_projects_async(gl_client, user_id, gitlab_username),
+    # 2. Concurrently fetch MRs + issues (GraphQL → REST fallback)
+    (raw_mrs, _), (raw_issues, _) = await asyncio.gather(
         merge_requests.get_user_mrs_async(gl_client, user_id, username=gitlab_username),
         issues.get_user_issues_async(gl_client, user_id, username=gitlab_username),
     )
@@ -219,10 +218,14 @@ async def aggregate_intern_data_async(
             all_projs.append({"id": pid})
             existing_pids.add(pid)
 
-    # 3. Timelogs — REST (GraphQL timelogs need admin scope for non-self users)
-    timelogs = await fetch_user_timelogs_from_projects_async(
-        gl_client, user_id, all_projs, start_date, end_date
-    )
+    # 3. Timelogs — GraphQL first (one query), REST per-project fallback
+    try:
+        timelogs = await fetch_user_timelogs_graphql(gl_client, gitlab_username, start_date, end_date)
+    except Exception as exc:
+        logger.warning("[Aggregator] GraphQL timelogs failed, falling back to REST: %s", exc)
+        timelogs = await fetch_user_timelogs_from_projects_async(
+            gl_client, user_id, all_projs, start_date, end_date
+        )
     daily_times, daily_categorized, seen_iss, seen_mrs, activity_timestamps = aggregate_daily_time_categorized(
         timelogs, raw_issues, raw_mrs
     )
@@ -346,6 +349,8 @@ async def aggregate_batch_interns_async(
 ) -> list[WeeklyActivity]:
     """Aggregate activity for multiple interns concurrently with bounded concurrency."""
     commits.clear_commit_cache()
+    if hasattr(gl_client, "_rest_cache"):
+        gl_client._rest_cache.clear()
 
     valid_rows = [row for row in intern_rows if row.get("gitlab_username", "").strip()]
 

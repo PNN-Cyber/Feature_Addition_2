@@ -29,9 +29,7 @@ async def fetch_user_timelogs_graphql(
     Fetch timelogs via GraphQL — one paginated query instead of N per-project REST calls.
     Returns list in the same shape consumed by aggregate_daily_time_categorized().
     """
-    gql = gl_client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await gl_client._ensure_graphql_client()
 
     # Timelogs uses Time scalar (full ISO 8601 datetime), not Date
     start_str = (start_date.isoformat() + "T00:00:00Z") if isinstance(start_date, date) else str(start_date)
