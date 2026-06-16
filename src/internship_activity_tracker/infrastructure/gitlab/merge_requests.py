@@ -1,6 +1,10 @@
 import asyncio
 import logging
 
+import msgspec
+from glabflow._retry import default_retry
+from glabflow.models.merge_requests import MergeRequest
+
 from internship_activity_tracker.infrastructure.gitlab import users as gitlab_users
 from internship_activity_tracker.infrastructure.gitlab.description_quality import analyze_description
 from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
@@ -9,7 +13,27 @@ from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
     GQL_USER_MRS_AUTHORED,
 )
 
+_mr_list_decoder = msgspec.json.Decoder(list[MergeRequest])
+
 logger = logging.getLogger(__name__)
+
+
+@default_retry
+async def _stream_authored_mrs(gl, user_id: int, **params) -> list[MergeRequest]:
+    """Stream authored MRs via typed API — /users/{id}/merge_requests."""
+    results = []
+    async for mr in gl.mrs.stream_for_user(user_id, **params):
+        results.append(mr)
+    return results
+
+
+@default_retry
+async def _stream_assigned_mrs(gl, **params) -> list[MergeRequest]:
+    """Stream assigned MRs via gl.paginate — /merge_requests?assignee_id=..."""
+    results = []
+    async for page in gl.paginate("merge_requests", **params):
+        results.extend(_mr_list_decoder.decode(page))
+    return results
 
 
 def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, dict]:
@@ -28,6 +52,14 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
     # Store commit messages for Phase 4 inline evaluation
     commit_nodes = (node.get("commits") or {}).get("nodes") or []
     commit_msgs = [c.get("title", "") or "" for c in commit_nodes]
+
+    # Extract embedded timelogs already returned by GQL_USER_MRS_AUTHORED
+    tl_nodes = (node.get("timelogs") or {}).get("nodes") or []
+    embedded_timelogs = [
+        {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt"), "summary": None}
+        for t in tl_nodes
+        if (t.get("timeSpent") or 0) > 0
+    ]
 
     return mr_int_id, {
         "id": mr_int_id,
@@ -51,6 +83,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "feedback": desc_quality["feedback"],
         "_username": username,
         "_commit_msgs": commit_msgs,  # used by Phase 4 inline evaluation
+        "timelogs": embedded_timelogs,
     }
 
 
@@ -161,47 +194,45 @@ async def get_user_mrs_async(client, user_id, username=None, since=None, until=N
     if until:
         date_params["created_before"] = until
 
-    # Run authored and assigned fetches concurrently
-    authored_f = client._async_get_paginated(
-        "/merge_requests", params={"author_id": user_id, "scope": "all", **date_params}, per_page=100
-    )
-    assigned_f = client._async_get_paginated(
-        "/merge_requests", params={"assignee_id": user_id, "scope": "all", **date_params}, per_page=100
-    )
+    gl = await client._ensure_rest_client()
 
-    authored_items, assigned_items = await asyncio.gather(authored_f, assigned_f)
+    # Run authored and assigned fetches concurrently via typed API
+    authored_items, assigned_items = await asyncio.gather(
+        _stream_authored_mrs(gl, user_id, scope="all", **date_params),
+        _stream_assigned_mrs(gl, assignee_id=user_id, scope="all", **date_params),
+    )
 
     for items, role_label in [(authored_items, "Authored"), (assigned_items, "Assigned")]:
         for item in items:
-            if pid_set is not None and item.get("project_id") not in pid_set:
+            if pid_set is not None and item.project_id not in pid_set:
                 continue
 
             if role_label == "Assigned":
                 stats["assigned"] += 1
 
-            if item["id"] in mrs_dict:
-                existing_role = mrs_dict[item["id"]]["role"]
+            if item.id in mrs_dict:
+                existing_role = mrs_dict[item.id]["role"]
                 if existing_role != role_label and existing_role != "Authored & Assigned":
-                    mrs_dict[item["id"]]["role"] = "Authored & Assigned"
+                    mrs_dict[item.id]["role"] = "Authored & Assigned"
             else:
-                state = item.get("state")
-                desc_quality = analyze_description(item.get("description", ""))
-                mrs_dict[item["id"]] = {
-                    "id": item["id"],
-                    "title": item.get("title"),
-                    "description": item.get("description"),
-                    "project_id": item.get("project_id"),
-                    "iid": item.get("iid"),
-                    "web_url": item.get("web_url"),
+                state = item.state
+                desc_quality = analyze_description(item.description or "")
+                mrs_dict[item.id] = {
+                    "id": item.id,
+                    "title": item.title,
+                    "description": item.description,
+                    "project_id": item.project_id,
+                    "iid": item.iid,
+                    "web_url": item.web_url,
                     "state": state,
-                    "created_at": item.get("created_at"),
-                    "merged_at": item.get("merged_at"),
-                    "closed_at": item.get("closed_at"),
+                    "created_at": item.created_at,
+                    "merged_at": item.merged_at,
+                    "closed_at": item.closed_at,
                     "role": role_label,
-                    "upvotes": item.get("upvotes", 0),
-                    "user_notes_count": item.get("user_notes_count", 0),
-                    "time_stats": item.get("time_stats", {}),
-                    "head_pipeline": item.get("head_pipeline"),
+                    "upvotes": item.upvotes or 0,
+                    "user_notes_count": item.user_notes_count or 0,
+                    "time_stats": {},
+                    "head_pipeline": None,
                     "desc_score": desc_quality["description_score"],
                     "quality": desc_quality["quality_label"],
                     "feedback": desc_quality["feedback"],

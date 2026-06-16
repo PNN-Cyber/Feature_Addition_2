@@ -23,15 +23,26 @@ _project_ids_q = Query(
     "/users/{username}/profile",
     summary="Get User Profile",
     description=(
-        "Returns a GitLab user's profile summary — project count, group count, "
-        "open MRs, open issues, issue stats, and whether they have a profile README. "
-        "Use this for a quick snapshot without the full compliance detail."
+        "Returns a GitLab user's full profile — personal and contributed projects, groups, "
+        "MR list with roles and stats, issue list with roles and stats. "
+        "Optionally scope MRs and issues by date range using `since`/`until`, "
+        "and restrict to specific projects using `project_ids`."
     ),
     response_description="User profile summary from GitLab.",
     responses=_401,
 )
-def get_user_compliance_profile(username: str, request: Request, client=Depends(get_gitlab_client)):
-    return compliance_service.get_gitlab_profile(client, username, browser_session=get_session(request))
+def get_user_compliance_profile(
+    username: str,
+    request: Request,
+    since: str | None = _date_since,
+    until: str | None = _date_until,
+    project_ids: str | None = _project_ids_q,
+    client=Depends(get_gitlab_client),
+):
+    parsed_project_ids = [int(item) for item in project_ids.split(",") if item.strip()] if project_ids else None
+    return compliance_service.get_gitlab_profile(
+        client, username, browser_session=get_session(request), since=since, until=until, project_ids=parsed_project_ids
+    )
 
 
 @router.get(

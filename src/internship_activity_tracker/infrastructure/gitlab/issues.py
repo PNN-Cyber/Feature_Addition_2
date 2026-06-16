@@ -1,6 +1,10 @@
 import asyncio
 import logging
 
+import msgspec
+from glabflow._retry import default_retry
+from glabflow.models.issues import Issue
+
 from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
     GQL_USER_ISSUES_ASSIGNED,
@@ -8,6 +12,24 @@ from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
 )
 
 logger = logging.getLogger(__name__)
+
+_issue_list_decoder = msgspec.json.Decoder(list[Issue])
+
+
+@default_retry
+async def _stream_authored_issues(gl, user_id: int, **params) -> list[Issue]:
+    results = []
+    async for issue in gl.issues.stream_for_user(user_id, **params):
+        results.append(issue)
+    return results
+
+
+@default_retry
+async def _stream_assigned_issues(gl, **params) -> list[Issue]:
+    results = []
+    async for page in gl.paginate("issues", **params):
+        results.extend(_issue_list_decoder.decode(page))
+    return results
 
 
 async def get_user_issues_graphql(
@@ -126,42 +148,38 @@ async def get_user_issues_async(client, user_id, username=None, since=None, unti
     if until:
         date_params["created_before"] = until
 
-    # Run authored and assigned fetches concurrently
-    authored_f = client._async_get_paginated(
-        "/issues", params={"author_id": user_id, "scope": "all", **date_params}, per_page=100
+    gl = await client._ensure_rest_client()
+    authored_items, assigned_items = await asyncio.gather(
+        _stream_authored_issues(gl, user_id, scope="all", **date_params),
+        _stream_assigned_issues(gl, assignee_id=user_id, scope="all", **date_params),
     )
-    assigned_f = client._async_get_paginated(
-        "/issues", params={"assignee_id": user_id, "scope": "all", **date_params}, per_page=100
-    )
-
-    authored_items, assigned_items = await asyncio.gather(authored_f, assigned_f)
 
     for items, is_assigned, role_label in [(authored_items, False, "Author"), (assigned_items, True, "Assigned")]:
         for item in items:
-            if pid_set is not None and item.get("project_id") not in pid_set:
+            if pid_set is not None and item.project_id not in pid_set:
                 continue
 
-            if item["id"] in issues_dict:
-                existing_role = issues_dict[item["id"]]["role"]
+            if item.id in issues_dict:
+                existing_role = issues_dict[item.id]["role"]
                 if existing_role != role_label and existing_role != "Authored & Assigned":
-                    issues_dict[item["id"]]["role"] = "Authored & Assigned"
+                    issues_dict[item.id]["role"] = "Authored & Assigned"
             else:
-                state = item.get("state")
-                issues_dict[item["id"]] = {
-                    "id": item["id"],
-                    "iid": item.get("iid"),
-                    "title": item.get("title"),
-                    "description": item.get("description"),
-                    "project_id": item.get("project_id"),
-                    "web_url": item.get("web_url"),
+                state = item.state
+                issues_dict[item.id] = {
+                    "id": item.id,
+                    "iid": item.iid,
+                    "title": item.title,
+                    "description": item.description,
+                    "project_id": item.project_id,
+                    "web_url": item.web_url,
                     "state": state,
-                    "created_at": item.get("created_at"),
-                    "closed_at": item.get("closed_at"),
+                    "created_at": item.created_at,
+                    "closed_at": item.closed_at,
                     "assigned": is_assigned,
                     "role": role_label,
-                    "labels": item.get("labels", []),
-                    "milestone": item.get("milestone"),
-                    "time_stats": item.get("time_stats", {}),
+                    "labels": item.labels or [],
+                    "milestone": item.milestone,
+                    "time_stats": {"total_time_spent": item.total_time_spent or 0},
                     "_username": username,
                 }
                 stats["total"] += 1
