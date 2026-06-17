@@ -8,6 +8,7 @@ from typing import Any
 import glabflow
 import msgspec
 from glabflow._retry import default_retry
+from glabflow.graphql.rest_cache import RestCache
 
 from .bridge import get_global_loop, run_on_loop
 from .graphql_client import GitLabGraphQLClient
@@ -73,6 +74,7 @@ class GitLabClient:
         self._graphql_init_lock = asyncio.Lock()
         self._rest_init_error: str | None = None
         self._graphql_init_error: str | None = None
+        self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
 
         # All operations are now bridged to a single, persistent global loop.
         self._loop = get_global_loop()
@@ -103,6 +105,7 @@ class GitLabClient:
                     concurrency=25,
                     timeout=30.0,
                     ssl=ssl_verify,
+                    cache=self._rest_cache,
                 )
                 await gl.__aenter__()
                 self._gl = gl
@@ -285,7 +288,7 @@ class GitLabClient:
             # 2. Time Spent Check — GraphQL pre-populates time_stats correctly
             ts = mr.get("time_stats")
             if ts is None or (isinstance(ts, dict) and not ts):
-                ts = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/time_stats")
+                ts = await self._gl.mrs.get_time_stats(pid, iid)
 
             if isinstance(ts, dict) and ts.get("total_time_spent", 0) == 0:
                 flags["no_time"] = True
@@ -302,12 +305,12 @@ class GitLabClient:
                 )
                 flags["no_semantic_commits"] = not has_any_semantic
             else:
-                m_commits = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/commits")
+                m_commits = await self._gl.mrs.list_commits(pid, iid)
                 if m_commits and isinstance(m_commits, list):
                     has_any_semantic = any(
                         re.match(
                             r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
-                            str(c.get("message", "")).lower(),
+                            str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower(),
                         )
                         for c in m_commits
                     )

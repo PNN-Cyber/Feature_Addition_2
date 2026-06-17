@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 import msgspec
+from glabflow import fanout
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS
 from internship_activity_tracker.infrastructure.gitlab.users import _gl_get_user, _gl_list_users
@@ -145,10 +146,16 @@ async def get_group_members_async(client, group_path: str, limit: int | None = N
                 pass
             return email
 
-        # Fetch emails in parallel
+        # Fetch emails with bounded concurrency via fanout
         members_to_process = members[:limit] if limit else members
-        email_tasks = [_fetch_member_email(m) for m in members_to_process]
-        emails = await asyncio.gather(*email_tasks)
+
+        async def _aiter_members():
+            for m in members_to_process:
+                yield m
+
+        emails = []
+        async for email in fanout(_aiter_members(), _fetch_member_email, concurrency=5):
+            emails.append(email)
 
         for i, m in enumerate(members_to_process):
             members_list.append(

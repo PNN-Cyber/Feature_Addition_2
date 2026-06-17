@@ -55,6 +55,7 @@ query GetAssignedMRs($username: String!, $after: String) {
         upvotes
         userNotesCount
         headPipeline { status }
+        commits(first: 100) { nodes { title sha } }
         project { id fullPath }
       }
     }
@@ -174,6 +175,23 @@ query GetUser($username: String!) {
 }
 """
 
+GQL_USERS_BULK = """
+query GetUsersBulk($usernames: [String!]!, $after: String) {
+  users(usernames: $usernames, after: $after, first: 100) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id
+      username
+      name
+      avatarUrl
+      webUrl
+      publicEmail
+      state
+    }
+  }
+}
+"""
+
 # ── Utilities ───────────────────────────────────────────────────────────────────
 
 GQL_CURRENT_USER = """
@@ -252,6 +270,48 @@ query GetUserProjects($username: String!) {
           webUrl
           namespace { path }
         }
+      }
+    }
+  }
+}
+"""
+
+GQL_USER_PROFILE_COMBINED = """
+query GetUserProfileCombined($username: String!) {
+  user(username: $username) {
+    id
+    username
+    name
+    avatarUrl
+    webUrl
+    publicEmail
+    createdAt
+    state
+    contributedProjects(first: 100) {
+      nodes {
+        id
+        name
+        nameWithNamespace
+        webUrl
+        namespace { path }
+      }
+    }
+    projectMemberships(first: 100) {
+      nodes {
+        project {
+          id
+          name
+          nameWithNamespace
+          webUrl
+          namespace { path }
+        }
+      }
+    }
+    groups(first: 100) {
+      nodes {
+        name
+        fullPath
+        visibility
       }
     }
   }
