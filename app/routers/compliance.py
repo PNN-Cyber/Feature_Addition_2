@@ -1,10 +1,13 @@
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 
-from app.dependencies import get_corpus_token, get_db, get_gitlab_client
+from app.dependencies import get_corpus_token, get_current_user, get_db, get_gitlab_client
 from app.schemas.compliance import UserComplianceDetailResponse, UserProfileEnvelope
 from app.session_store import get_session
 from internship_activity_tracker.application import compliance_service, user_service
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Compliance"])
 
@@ -68,28 +71,6 @@ def get_user_compliance_profile_readme(username: str, client=Depends(get_gitlab_
 
 
 @router.get(
-    "/users/{username}/corpus-files",
-    summary="Get Corpus Media Files",
-    description=(
-        "Returns Corpus media submitted by the user, grouped into audio, image, video, and file buckets. "
-        "Supports the same optional `since`/`until` date filters used by the compliance views."
-    ),
-    response_description="Corpus media buckets for the user.",
-    responses=_401,
-)
-def get_user_compliance_corpus_files(
-    username: str,
-    since: str | None = _date_since,
-    until: str | None = _date_until,
-    corpus_token: str = Depends(get_corpus_token),
-    db: Session = Depends(get_db),
-):
-    mapped_user = user_service.get_user_by_username(db, username)
-    corpus_username = (mapped_user or {}).get("corpus_username") or username
-    return compliance_service.get_corpus_files(corpus_token, corpus_username, since=since, until=until)
-
-
-@router.get(
     "/users/{username}",
     response_model=UserComplianceDetailResponse,
     summary="Get Full Compliance Detail",
@@ -130,6 +111,50 @@ def get_user_compliance_detail(
             corpus_username=corpus_username,
         )
     )
+
+
+@router.get(
+    "/users/{username}/corpus-files",
+    summary="Get User Corpus Files",
+    description=(
+        "Returns all Corpus records uploaded by a user, classified by media type: "
+        "audio, video, image, and file/document. "
+        "Looks up the user's corpus_username from the local DB using their GitLab username. "
+        "Optionally filter by date range using `since`/`until`."
+    ),
+    response_description="Corpus records grouped by media type.",
+    responses={**_401, 404: {"description": "User not found in local DB."}},
+)
+def get_user_corpus_files(
+    username: str,
+    since: str | None = _date_since,
+    until: str | None = _date_until,
+    corpus_token: str = Depends(get_corpus_token),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _ = current_user
+    row = db.scalar(select(User).where(User.gitlab_username == username))
+    if row is None or not row.corpus_username:
+        return {"corpus_username": None, "total": 0, "audio": [], "video": [], "image": [], "file": []}
+
+    corpus_username = row.corpus_username
+    client = CorpusClient()
+    client.token = corpus_token
+    try:
+        records = client.fetch_records(corpus_username, start_date=since, end_date=until)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Corpus API error: {exc}") from exc
+
+    buckets = client.extract_all_media(records)
+    return {
+        "corpus_username": corpus_username,
+        "total": len(records),
+        "audio": buckets["audio"],
+        "video": buckets["video"],
+        "image": buckets["image"],
+        "file": buckets["file"],
+    }
 
 
 @router.get(

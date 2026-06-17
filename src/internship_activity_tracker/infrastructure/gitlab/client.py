@@ -109,6 +109,9 @@ class GitLabClient:
                     timeout=30.0,
                     ssl=ssl_verify,
                     cache=self._rest_cache,
+                    safe_mode=True,
+                    adaptive_concurrency=True,
+                    enable_metrics=True,
                 )
                 await gl.__aenter__()
                 self._gl = gl

@@ -60,6 +60,7 @@ query GetUserGroups($username: String!) {
         fullPath
         webUrl
         visibility
+        stats { members }
       }
     }
   }

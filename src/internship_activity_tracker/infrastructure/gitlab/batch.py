@@ -4,7 +4,7 @@ import concurrent.futures
 
 import glabflow
 
-from internship_activity_tracker.infrastructure.gitlab import commits, groups, issues, merge_requests, projects, users
+from internship_activity_tracker.infrastructure.gitlab import commits, issues, merge_requests, projects, users
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 
 # 4 threads max — each thread runs its own async loop with fanout(commits, concurrency=5),
@@ -268,8 +268,8 @@ async def process_single_user_async(
         return None
 
     try:
-        # 1. Get User (Foundation)
-        user_obj = await users.get_user_by_username_async(client, username)
+        # 1. Single GraphQL query: user info + projects + groups
+        user_obj, projs, user_groups = await users.get_user_profile_combined_async(client, username)
         if not user_obj:
             result["status"] = "Not Found"
             result["error"] = "User not found"
@@ -286,19 +286,38 @@ async def process_single_user_async(
             user_obj["override_username"] = override_username
         result["data"]["user"] = user_obj
 
-        # 2. Concurrent Fetching (Components that only need user_id)
-        f_projs = projects.get_user_projects_async(client, user_id, username)
-        f_groups = groups.get_user_groups_async(client, user_id, username=username)
-        f_mrs = merge_requests.get_user_mrs_async(
-            client, user_id, username=username, since=since, until=until, project_ids=project_ids
-        )
-        f_issues = issues.get_user_issues_async(
-            client, user_id, username=username, since=since, until=until, project_ids=project_ids
-        )
+        # Compute timelog date bounds before the gather so timelogs run in parallel
+        def _to_date(val, default):
+            if not val:
+                return default
+            if isinstance(val, date):
+                return val
+            try:
+                return date.fromisoformat(str(val)[:10])
+            except Exception:
+                return default
 
-        # Gather these foundation components
-        projs, user_groups, (user_mrs, mr_stats), (user_issues, issue_stats) = await asyncio.gather(
-            f_projs, f_groups, f_mrs, f_issues
+        t_since = _to_date(time_since, _to_date(since, date(2000, 1, 1)))
+        t_until = _to_date(time_until, _to_date(until, date.today()))
+
+        async def _gql_timelogs_safe():
+            try:
+                return await fetch_user_timelogs_graphql(client, username, t_since, t_until)
+            except Exception:
+                return []
+
+        async def _safe_associations():
+            try:
+                return await users.get_user_associations_counts_async(client, user_id)
+            except Exception:
+                return {"projects_count": 0, "groups_count": 0, "issues_count": 0, "mr_count": 0}
+
+        # 2. Parallel: MRs + issues + timelogs + associations counts (all concurrent)
+        (user_mrs, mr_stats), (user_issues, issue_stats), timelogs_raw, associations_counts = await asyncio.gather(
+            merge_requests.get_user_mrs_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
+            issues.get_user_issues_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
+            _gql_timelogs_safe(),
+            _safe_associations(),
         )
 
         # 3. Resolve projects for commits
@@ -328,28 +347,12 @@ async def process_single_user_async(
                 client, user_obj, all_projs_list, since=since, until=until
             )
 
-        # 5. Timelogs (Special handling for Batch Analytics all-time spent)
-        def _to_date(val, default):
-            if not val:
-                return default
-            if isinstance(val, date):
-                return val
-            try:
-                return date.fromisoformat(str(val)[:10])
-            except Exception:
-                return default
-
-        t_since = _to_date(time_since, _to_date(since, date(2000, 1, 1)))
-        t_until = _to_date(time_until, _to_date(until, date.today()))
-
+        # 5. Timelogs — already fetched in parallel (step 2); REST fallback if GraphQL returned empty
         total_time_spent = 0
         try:
-            # GraphQL first — one query for all timelogs in the date range
-            try:
-                timelogs_raw = await fetch_user_timelogs_graphql(client, username, t_since, t_until)
-            except Exception as _tl_exc:
+            if not timelogs_raw:
                 _logging.getLogger(__name__).warning(
-                    "[Batch] GraphQL timelogs failed for %s, falling back to REST: %s", username, _tl_exc
+                    "[Batch] GraphQL timelogs empty for %s, falling back to REST", username
                 )
                 timelog_projs = list(all_projs_list)
                 seen_t_pids = {p.get("id") for p in timelog_projs if p.get("id")}
@@ -450,6 +453,7 @@ async def process_single_user_async(
                 "issue_quality": issue_quality,
                 "mr_quality": mr_quality,
                 "total_time_spent_seconds": total_time_spent,
+                "associations_counts": associations_counts,
             }
         )
 

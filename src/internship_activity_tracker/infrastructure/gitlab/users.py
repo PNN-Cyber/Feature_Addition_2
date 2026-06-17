@@ -131,6 +131,19 @@ async def get_user_by_username_async(client, username):
     return None
 
 
+async def get_user_associations_counts_async(client, user_id: int) -> dict:
+    """Fetch project/group/issue/MR totals for a user in a single REST call."""
+    data = await client._async_get(f"/users/{user_id}/associations_count")
+    if not isinstance(data, dict):
+        data = {}
+    return {
+        "projects_count": data.get("projects_count", 0),
+        "groups_count": data.get("groups_count", 0),
+        "issues_count": data.get("issues_count", 0),
+        "mr_count": data.get("merge_requests_count", 0),
+    }
+
+
 async def get_user_profile_combined_async(
     client, username: str
 ) -> tuple[dict | None, dict, list]:

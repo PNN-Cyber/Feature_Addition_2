@@ -1,9 +1,34 @@
 import logging
+from dataclasses import dataclass, field
+from typing import Any
 
 from glabflow import fanout
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS
 from internship_activity_tracker.infrastructure.gitlab.users import _gl_get_user, _gl_list_users
+
+
+@dataclass
+class RepoDiscoveryResult:
+    """Metadata for a repository discovered inside a group."""
+
+    id: int
+    name: str
+    path_with_namespace: str
+    web_url: str
+    ssh_url: str
+    http_url: str
+    visibility: str
+    archived: bool
+    default_branch: str | None
+    last_activity_at: str
+    topics: list[str]
+    star_count: int
+    forks_count: int
+    open_issues_count: int
+    group_path: str
+    fork: bool = False
+    created_at: str | None = None
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +50,9 @@ async def get_user_groups_graphql(client, username: str) -> list[dict]:
             {
                 "name": g.get("name"),
                 "full_path": g.get("fullPath"),
+                "web_url": g.get("webUrl"),
                 "visibility": g.get("visibility"),
+                "members": (g.get("stats") or {}).get("members", 0),
             }
         )
     logger.info(f"[GraphQL/Groups] Fetched {len(groups_list)} groups for {username}")
@@ -53,38 +80,6 @@ async def get_user_groups_async(client, user_id, username: str | None = None):
 
         seen_ids = set()
         for g in groups:
-            if g["id"] in seen_ids:
-                continue
-            seen_ids.add(g["id"])
-
-            groups_list.append(
-                {
-                    "name": g.get("name"),
-                    "full_path": g.get("full_path"),
-                    "visibility": g.get("visibility"),
-                }
-            )
-    except Exception as e:
-        print(f"Error fetching groups: {e}")
-
-    return groups_list
-
-
-def get_user_groups(client, user_id):
-    """
-    Fetch all groups the user belongs to.
-    """
-    groups_list = []
-    try:
-        groups_data = client._get_paginated(
-            "/groups",
-            params={"membership": "true", "min_access_level": 10},
-            per_page=50,
-            max_pages=10,
-        )
-
-        seen_ids = set()
-        for g in groups_data:
             if g["id"] in seen_ids:
                 continue
             seen_ids.add(g["id"])
@@ -172,61 +167,81 @@ async def get_group_members_async(client, group_path: str, limit: int | None = N
     return members_list
 
 
-def get_group_members(client, group_path: str, limit: int | None = None):
+async def scan_group_repos(
+    client,
+    group: str,
+    *,
+    include_subgroups: bool = True,
+    include_archived: bool = False,
+    include_forks: bool = False,
+    visibility: str | None = None,
+) -> list[RepoDiscoveryResult]:
     """
-    Fetch members of a group given its URL-encoded path or ID.
-    Uses /groups/{id}/members/all to get all inherited members as well.
+    Scan all repositories in a group, returning rich metadata in one pass.
+    Adapted from glabflow a7 GroupsAPI.scan_repos.
+
+    Args:
+        group: Group path (e.g. "myorg" or "myorg/subgroup")
+        include_subgroups: Include projects from subgroups (default True)
+        include_archived: Include archived repositories (default False)
+        include_forks: Include forked repositories (default False)
+        visibility: Filter by "public", "internal", or "private"
+
+    Returns:
+        List of RepoDiscoveryResult with URLs and metadata
     """
-    members_list = []
+    from urllib.parse import quote
+    encoded = quote(group, safe="")
+    params: dict[str, Any] = {
+        "statistics": "true",
+        "order_by": "last_activity_at",
+        "sort": "desc",
+    }
+    if include_subgroups:
+        params["include_subgroups"] = "true"
+    if visibility:
+        params["visibility"] = visibility
+
+    repos: list[RepoDiscoveryResult] = []
     try:
-        encoded_path = group_path.replace("/", "%2F")
-        members = client._get_paginated(
-            f"/groups/{encoded_path}/members/all",
-            params={},
+        projects = await client._async_get_paginated(
+            f"/groups/{encoded}/projects",
+            params=params,
             per_page=100,
-            max_pages=100 if limit is None else (limit // 100) + 1,
+            max_pages=50,
         )
-
-        for m in members[:limit] if limit else members:
-            email = ""
-            uname = m.get("username")
-            uid = m.get("id")
-
-            try:
-                # Attempt 1: Search by username
-                if uname:
-                    users_data = client._get("/users", params={"username": uname})
-                    if users_data and isinstance(users_data, list):
-                        for u in users_data:
-                            if str(u.get("username", "")).lower() == str(uname).lower():
-                                email = u.get("email") or u.get("public_email") or u.get("notification_email") or ""
-                                if email:
-                                    break
-
-                # Attempt 2: Fetch full profile by ID
-                if not email and uid:
-                    full_user = client._get(f"/users/{uid}")
-                    if full_user and isinstance(full_user, dict):
-                        email = (
-                            full_user.get("email")
-                            or full_user.get("public_email")
-                            or full_user.get("notification_email")
-                            or ""
-                        )
-            except Exception:
-                pass
-
-            members_list.append(
-                {
-                    "id": m.get("id"),
-                    "username": m.get("username"),
-                    "name": m.get("name"),
-                    "email": email,
-                    "avatar_url": m.get("avatar_url"),
-                    "web_url": m.get("web_url"),
-                }
-            )
+        for proj in projects:
+            if not include_archived and proj.get("archived"):
+                continue
+            if not include_forks and proj.get("forked_from_project"):
+                continue
+            repos.append(RepoDiscoveryResult(
+                id=proj.get("id", 0),
+                name=proj.get("name", ""),
+                path_with_namespace=proj.get("path_with_namespace", ""),
+                web_url=proj.get("web_url", ""),
+                ssh_url=proj.get("ssh_url_to_repo", ""),
+                http_url=proj.get("http_url_to_repo", ""),
+                visibility=proj.get("visibility", "private"),
+                archived=proj.get("archived", False),
+                default_branch=proj.get("default_branch"),
+                last_activity_at=proj.get("last_activity_at", ""),
+                topics=proj.get("topics") or [],
+                star_count=proj.get("star_count", 0),
+                forks_count=proj.get("forks_count", 0),
+                open_issues_count=proj.get("open_issues_count", 0),
+                group_path=group,
+                fork=bool(proj.get("forked_from_project")),
+                created_at=proj.get("created_at"),
+            ))
     except Exception as e:
-        print(f"Error fetching group members: {e}")
+        logger.error(f"[scan_group_repos] Error scanning group '{group}': {e}")
 
-    return members_list
+    logger.info(f"[scan_group_repos] Found {len(repos)} repos in group '{group}'")
+    return repos
+
+
+def get_group_members(client, group_path: str, limit: int | None = None):
+    """Sync wrapper — delegates to get_group_members_async via the bridge loop."""
+    from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+    return run_on_loop(get_group_members_async(client, group_path, limit), timeout=60)

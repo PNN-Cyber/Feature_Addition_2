@@ -19,30 +19,26 @@ class ProjectAccessError(ForbiddenError):
 logger = logging.getLogger(__name__)
 _REGISTERED_REST_CACHES: set[weakref.ReferenceType] = set()
 
+# Batch-scoped cache: raw commits keyed by (project_id, since, until).
+# Cleared at the start of each batch run so interns that share the same project
+# pay the API cost only once per batch instead of once per intern.
+# No per-project asyncio.Lock: the 4 executor threads each run their own event loop,
+# so asyncio.Lock objects cannot safely be shared across threads. The GIL makes dict
+# reads/writes thread-safe; an occasional duplicate fetch from two threads racing on the
+# same cache key is harmless (both write identical data).
+_raw_commits_cache: dict[tuple, list] = {}
+
 
 def register_rest_cache(cache) -> None:
-    """Register a client rest cache so compatibility clear calls can flush it."""
+    """Register a client REST cache so clear_commit_cache() can flush it alongside the batch cache."""
     try:
         _REGISTERED_REST_CACHES.add(weakref.ref(cache))
     except TypeError:
         return
 
-def clear_commit_cache() -> None:
-    """Clear all registered per-client REST caches used by commit fetching."""
-    dead_refs = set()
-    for cache_ref in _REGISTERED_REST_CACHES:
-        cache = cache_ref()
-        if cache is None:
-            dead_refs.add(cache_ref)
-            continue
-        try:
-            cache.clear()
-        except Exception:
-            continue
-    _REGISTERED_REST_CACHES.difference_update(dead_refs)
-
 
 def _author_terms_for_user(user: dict) -> list[str]:
+    """Build API-level author search terms from a user dict (for single-user API-filtered fetches)."""
     terms: list[str] = []
     for raw in (
         user.get("override_email"),
@@ -57,6 +53,83 @@ def _author_terms_for_user(user: dict) -> list[str]:
     return terms
 
 
+def _resolve_identity(user: dict) -> tuple[str, str, str, str, str]:
+    """
+    Resolve all commit-author identity fields for a user.
+    Returns (api_username, display_name, global_username, global_email, email_local).
+    Priority: explicit overrides → roster DB → GitLab profile → GitLab username.
+    """
+    override_email = user.get("override_email")
+    override_username = user.get("override_username")
+    api_username = (user.get("username") or "").lower()
+    display_name = (user.get("name") or "").lower()
+
+    if override_email or override_username:
+        global_username = (override_username or "").lower()
+        global_email = (override_email or "").lower()
+    else:
+        db_g_username = ""
+        db_g_email = ""
+        if api_username:
+            try:
+                from internship_activity_tracker.services import roster_service
+                db_member = roster_service.get_member_by_username(api_username)
+                if db_member:
+                    db_g_username = db_member.get("global_username") or ""
+                    db_g_email = db_member.get("global_email") or ""
+            except Exception:
+                pass
+        global_username = (db_g_username or user.get("global_username") or api_username).lower()
+        profile_email = (user.get("email") or user.get("public_email") or "").lower()
+        global_email = (db_g_email or user.get("global_email") or profile_email).lower()
+
+    email_local = global_email.split("@")[0] if global_email else ""
+    return api_username, display_name, global_username, global_email, email_local
+
+
+def _is_commit_match(
+    api_username: str,
+    display_name: str,
+    global_username: str,
+    global_email: str,
+    email_local: str,
+    author_name: str,
+    author_email: str,
+) -> bool:
+    """Return True if a commit's author fields match any of the user's known identities."""
+    if global_email and author_email == global_email:
+        return True
+    if display_name and author_name == display_name:
+        return True
+    if global_username and author_name == global_username:
+        return True
+    if api_username and author_email.startswith(f"{api_username}@"):
+        return True
+    if global_username and len(global_username) >= 4 and global_username in author_name:
+        return True
+    if email_local and len(email_local) >= 4 and (
+        email_local in author_email or email_local in author_name
+    ):
+        return True
+    return False
+
+
+def clear_commit_cache() -> None:
+    """Clear the per-batch project commit cache and all registered per-client REST caches."""
+    _raw_commits_cache.clear()
+    dead_refs = set()
+    for cache_ref in list(_REGISTERED_REST_CACHES):
+        cache = cache_ref()
+        if cache is None:
+            dead_refs.add(cache_ref)
+            continue
+        try:
+            cache.clear()
+        except Exception:
+            continue
+    _REGISTERED_REST_CACHES.difference_update(dead_refs)
+
+
 async def get_user_commits_async(client, user, projects, since=None, until=None):
     """
     Async fetches commits for a user across given projects.
@@ -64,31 +137,11 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     all_commits = []
     project_commit_counts = {}
     seen_shas = set()
-    # New logic for explicit group member matching
-    override_email = user.get("override_email")
-    override_username = user.get("override_username")
-
-    if override_email or override_username:
-        global_username = (override_username or "").lower()
-        global_email = (override_email or "").lower()
-    else:
-        api_username = user.get("username")
-        db_g_username = ""
-        db_g_email = ""
-        if api_username:
-            try:
-                from internship_activity_tracker.services import roster_service
-
-                db_member = roster_service.get_member_by_username(api_username)
-                if db_member:
-                    db_g_username = db_member.get("global_username") or ""
-                    db_g_email = db_member.get("global_email") or ""
-            except Exception:
-                pass
-
-        global_username = (db_g_username or user.get("global_username") or "").lower()
-        global_email = (db_g_email or user.get("global_email") or "").lower()
-    author_terms = _author_terms_for_user(user)
+    api_username, display_name, global_username, global_email, email_local = _resolve_identity(user)
+    logger.info(
+        "[commits] identity resolved: username=%s display_name=%s global_email=%s global_username=%s",
+        api_username, display_name, global_email, global_username,
+    )
     ist = timezone(timedelta(hours=5, minutes=30))
 
     morn_start = datetime.strptime("09:00", "%H:%M").time()
@@ -105,16 +158,20 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     async def _fetch_project_commits(project):
         pid = project.get("id")
         pname = project.get("name_with_namespace")
-        if not author_terms:
+        if not (global_email or global_username or display_name):
             return {"pid": pid, "commits": [], "count": 0, "error": None}
 
         try:
-            try:
-                raw = await _fetch_project_commits_typed(client, pid, author_terms, since, until)
-            except ProjectAccessError:
-                logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
-                return {"pid": pid, "commits": [], "count": 0, "error": None}
-            commits_data = raw or []
+            cache_key = (pid, since, until)
+            if cache_key not in _raw_commits_cache:
+                try:
+                    raw = await _fetch_project_commits_typed(client, pid, since=since, until=until)
+                except ProjectAccessError:
+                    logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
+                    _raw_commits_cache[cache_key] = []
+                    return {"pid": pid, "commits": [], "count": 0, "error": None}
+                _raw_commits_cache[cache_key] = raw or []
+            commits_data = _raw_commits_cache[cache_key]
 
             p_commits = []
             v_count = 0
@@ -128,13 +185,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 c_author_name = (c.author_name or "").lower()
                 c_author_email = (c.author_email or "").lower()
 
-                is_match = False
-                if global_email and c_author_email == global_email:
-                    is_match = True
-                elif global_username and c_author_name == global_username:
-                    is_match = True
-
-                if is_match:
+                if _is_commit_match(api_username, display_name, global_username, global_email, email_local, c_author_name, c_author_email):
                     p_seen.add(sha)
                     v_count += 1
                     p_commits.append(
@@ -215,11 +266,18 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 async def _fetch_project_commits_typed(
     client,
     pid: int,
-    author_terms: list[str],
+    author_terms: list[str] | None = None,
     since: str | None = None,
     until: str | None = None,
 ) -> list:
-    """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs."""
+    """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs.
+
+    Two modes:
+    - author_terms provided → API-level filtering (one call per term, fewer bytes, good for
+      single-user fetches where the result is not shared with other users).
+    - author_terms omitted → fetch all commits unfiltered (caller must filter locally via
+      _is_commit_match); result is safe to share in _raw_commits_cache across batch users.
+    """
     gl = await client._ensure_rest_client()
     base_params: dict = {"all": "true", "with_stats": "false"}
     if since:
@@ -227,29 +285,41 @@ async def _fetch_project_commits_typed(
     if until:
         base_params["until"] = until
 
-    async def _collect_for_term(author_term: str) -> list:
-        params = {**base_params, "author": author_term}
+    if author_terms:
+        # API-level filtering: one paginated stream per author term, then deduplicate.
+        async def _collect_for_term(author_term: str) -> list:
+            params = {**base_params, "author": author_term}
 
+            @_commit_retry
+            async def _collect():
+                results = []
+                async for commit in gl.commits.stream_for_project(pid, **params):
+                    results.append(commit)
+                return results
+
+            return await _collect()
+
+        deduped: list = []
+        seen_ids: set[str] = set()
+        for author_term in author_terms:
+            results = await _collect_for_term(author_term)
+            for commit in results:
+                sha = getattr(commit, "id", None)
+                if not sha or sha in seen_ids:
+                    continue
+                seen_ids.add(sha)
+                deduped.append(commit)
+        return deduped
+    else:
+        # Full fetch — no author filter; caller filters locally. Safe to cache per (pid, since, until).
         @_commit_retry
-        async def _collect():
+        async def _collect_all():
             results = []
-            async for commit in gl.commits.stream_for_project(pid, **params):
+            async for commit in gl.commits.stream_for_project(pid, **base_params):
                 results.append(commit)
             return results
 
-        return await _collect()
-
-    deduped: list = []
-    seen_ids: set[str] = set()
-    for author_term in author_terms:
-        results = await _collect_for_term(author_term)
-        for commit in results:
-            sha = getattr(commit, "id", None)
-            if not sha or sha in seen_ids:
-                continue
-            seen_ids.add(sha)
-            deduped.append(commit)
-    return deduped
+        return await _collect_all()
 
 
 def get_user_commits(client, user, projects, since=None, until=None):
@@ -258,36 +328,11 @@ def get_user_commits(client, user, projects, since=None, until=None):
     Uses ThreadPoolExecutor to run API calls in parallel.
     """
     all_commits = []
-    # Project ID -> count mapping for tests
     project_counts = {}
     commit_slots = {"Morning": 0, "Afternoon": 0, "Other": 0}
     seen_shas = set()
     shas_lock = threading.Lock()
-
-    # New logic for explicit group member matching
-    override_email = user.get("override_email")
-    override_username = user.get("override_username")
-
-    if override_email or override_username:
-        global_username = str(override_username or "").lower()
-        global_email = str(override_email or "").lower()
-    else:
-        api_username = user.get("username")
-        db_g_username = ""
-        db_g_email = ""
-        if api_username:
-            try:
-                from internship_activity_tracker.services import roster_service
-
-                db_member = roster_service.get_member_by_username(api_username)
-                if db_member:
-                    db_g_username = db_member.get("global_username") or ""
-                    db_g_email = db_member.get("global_email") or ""
-            except Exception:
-                pass
-
-        global_username = str(db_g_username or user.get("global_username") or "").lower()
-        global_email = str(db_g_email or user.get("global_email") or "").lower()
+    api_username, display_name, global_username, global_email, email_local = _resolve_identity(user)
 
     date_params = {}
     if since:
@@ -311,13 +356,7 @@ def get_user_commits(client, user, projects, since=None, until=None):
                 author_email = str(item.get("author_email", "")).lower()
                 sha = item.get("id")
 
-                match = False
-                if global_email and author_email == global_email:
-                    match = True
-                elif global_username and author_name == global_username:
-                    match = True
-
-                if match:
+                if _is_commit_match(api_username, display_name, global_username, global_email, email_local, author_name, author_email):
                     with shas_lock:
                         if sha not in seen_shas:
                             seen_shas.add(sha)
