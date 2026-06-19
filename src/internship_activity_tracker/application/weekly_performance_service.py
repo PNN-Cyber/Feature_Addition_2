@@ -1,13 +1,49 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
+import dateutil.parser
 from fastapi import HTTPException, status
 
 from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.services.weekly_performance.aggregator import aggregate_batch_interns, aggregate_intern_data
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _corpus_ist_hour(created_at: str) -> int | None:
+    """Return IST hour from a corpus created_at timestamp (assumed UTC if no tz info)."""
+    if not created_at:
+        return None
+    try:
+        dt = dateutil.parser.isoparse(created_at)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_IST).hour
+    except Exception:
+        return None
+
+
+def _apply_corpus_hour(day: DailyData, entry: dict) -> None:
+    """Update gitlab active_hours and events_by_hour for a corpus media entry."""
+    hour = _corpus_ist_hour(entry.get("created_at", ""))
+    if hour is None:
+        return
+    if hour not in day.gitlab.active_hours:
+        day.gitlab.active_hours.append(hour)
+        day.gitlab.active_hours.sort()
+    hour_key = str(hour)
+    ev_list = day.gitlab.events_by_hour.setdefault(hour_key, [])
+    filename = entry.get("filename") or entry.get("url", "").split("/")[-1] or "Corpus upload"
+    media_type = entry.get("media_type", "file")
+    ev_list.append({
+        "type": "corpus",
+        "title": f"[{media_type.capitalize()}] {filename}",
+        "url": entry.get("url", ""),
+        "timestamp": entry.get("created_at", ""),
+    })
 
 
 def parse_date(date_str: str, field_name: str) -> date:
@@ -92,16 +128,19 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
                 start_date=start.isoformat(),
                 end_date=end.isoformat(),
             )
-            audio_entries = corpus_client.extract_all_media(records)
-            for entry in audio_entries.get("audio", []):
-                date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]
-                if date_str and date_str in response.daily_data:
+            all_media = corpus_client.extract_all_media(records)
+            for bucket in all_media.values():
+                for entry in bucket:
+                    date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]
+                    if not date_str:
+                        continue
+                    if date_str not in response.daily_data:
+                        response.daily_data[date_str] = DailyData(
+                            gitlab=GitLabDailyData(),
+                            corpus=CorpusDailyData(audio_urls=[]),
+                        )
                     response.daily_data[date_str].corpus.audio_urls.append(entry)
-                elif date_str:
-                    response.daily_data[date_str] = DailyData(
-                        gitlab=GitLabDailyData(),
-                        corpus=CorpusDailyData(audio_urls=[entry]),
-                    )
+                    _apply_corpus_hour(response.daily_data[date_str], entry)
             response.audio_fetched = True
         except Exception:
             pass
@@ -109,7 +148,7 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
     return response
 
 
-def get_batch_weekly_activity(session, actor, client, interns: list, *, start_date: str, end_date: str, allowed_usernames: list[str] | None, include_commits: bool = False) -> list[WeeklyActivityResponse]:
+def get_batch_weekly_activity(session, actor, client, interns: list, *, start_date: str, end_date: str, allowed_usernames: list[str] | None, corpus_token: str | None = None, include_commits: bool = False) -> list[WeeklyActivityResponse]:
     start = parse_date(start_date, "start_date")
     end = parse_date(end_date, "end_date")
     if start > end:
@@ -145,4 +184,41 @@ def get_batch_weekly_activity(session, actor, client, interns: list, *, start_da
         start_date=start,
         end_date=end,
     )
-    return [activity_to_response(activity, include_commits=include_commits) for activity in results]
+    responses = [activity_to_response(activity, include_commits=include_commits) for activity in results]
+
+    # Augment with corpus data (active_hours + events_by_hour) if a token is available
+    if corpus_token:
+        corpus_username_map = {
+            intern.gitlab_username: (intern.corpus_username or "")
+            for intern in filtered_interns
+        }
+        corpus_client = CorpusClient()
+        corpus_client.token = corpus_token
+        for response in responses:
+            corpus_uid = corpus_username_map.get(response.gitlab_username, "")
+            if not corpus_uid:
+                continue
+            try:
+                records = corpus_client.fetch_records(
+                    corpus_uid,
+                    start_date=start.isoformat(),
+                    end_date=end.isoformat(),
+                )
+                all_media = corpus_client.extract_all_media(records)
+                for bucket in all_media.values():
+                    for entry in bucket:
+                        date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]
+                        if not date_str:
+                            continue
+                        if date_str not in response.daily_data:
+                            response.daily_data[date_str] = DailyData(
+                                gitlab=GitLabDailyData(),
+                                corpus=CorpusDailyData(audio_urls=[]),
+                            )
+                        response.daily_data[date_str].corpus.audio_urls.append(entry)
+                        _apply_corpus_hour(response.daily_data[date_str], entry)
+                response.audio_fetched = True
+            except Exception:
+                pass
+
+    return responses
