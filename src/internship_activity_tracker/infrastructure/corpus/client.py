@@ -160,10 +160,14 @@ class CorpusClient:
                     created_at = record.get("created_at", "")
                     published = created_at[:10] if isinstance(created_at, str) and created_at else ""
 
-                if isinstance(published, str) and published:
-                    if start_date and published < start_date:
+                # Normalise to date-only (YYYY-MM-DD) so datetime strings like
+                # "2026-06-19T20:00:00" don't accidentally fail the end_date comparison.
+                published_date_only = published[:10] if isinstance(published, str) and len(published) >= 10 else published
+
+                if isinstance(published_date_only, str) and published_date_only:
+                    if start_date and published_date_only < start_date:
                         continue
-                    if end_date and published > end_date:
+                    if end_date and published_date_only > end_date:
                         continue
                 filtered.append(record)
             logger.debug(
