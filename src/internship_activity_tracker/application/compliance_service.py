@@ -268,7 +268,7 @@ def get_corpus_files(
     return client.extract_all_media(records)
 
 
-def _build_commits_payload_from_profile(profile_result: dict, username: str) -> dict:
+def _extract_commits_from_result(profile_result: dict, username: str) -> dict:
     data = profile_result.get("data") or {}
     return {
         "username": profile_result.get("username") or username,
@@ -301,7 +301,7 @@ def get_user_detail(
         profile = {"username": username, "status": "Error", "error": "User not found", "data": {}}
 
     profile_data = profile.setdefault("data", {})
-    commits_payload = _build_commits_payload_from_profile(profile, username)
+    commits_payload = _extract_commits_from_result(profile, username)
     if profile.get("status") == "Success":
         readme_username = str((profile_data.get("user") or {}).get("username") or username).strip()
         profile_data["profile_readme"] = profile_service.check_profile_readme(client, readme_username)

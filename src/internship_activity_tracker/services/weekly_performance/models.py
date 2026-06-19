@@ -40,6 +40,7 @@ class WeeklyActivity:
     daily_data: dict[str, DailyData] = field(default_factory=dict)
     total_weekly_time: int = 0
     audio_fetched: bool = False
+    raw_commits: list = field(default_factory=list)
 
 
 class InternCSVRow(TypedDict):

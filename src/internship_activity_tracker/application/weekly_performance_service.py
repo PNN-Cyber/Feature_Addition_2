@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from fastapi import HTTPException, status
 
 from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
-from internship_activity_tracker.application import compliance_service, user_service
+from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.services.weekly_performance.aggregator import aggregate_batch_interns, aggregate_intern_data
 
@@ -20,7 +20,7 @@ def parse_date(date_str: str, field_name: str) -> date:
         )
 
 
-def activity_to_response(activity) -> WeeklyActivityResponse:
+def activity_to_response(activity, *, include_commits: bool = False) -> WeeklyActivityResponse:
     daily = {}
     for date_str, day in activity.daily_data.items():
         gitlab = day.get("gitlab", {}) if isinstance(day, dict) else day["gitlab"]
@@ -53,21 +53,8 @@ def activity_to_response(activity) -> WeeklyActivityResponse:
         daily_data=daily,  # type: ignore[arg-type]
         total_weekly_time=activity.total_weekly_time,
         audio_fetched=activity.audio_fetched,
-        commits=[],
+        commits=list(activity.raw_commits) if include_commits else [],
     )
-
-
-def _attach_commits(response: WeeklyActivityResponse, client, *, start: date, end: date) -> WeeklyActivityResponse:
-    if not response.gitlab_username:
-        return response
-    commits_payload = compliance_service.get_user_commits(
-        client,
-        response.gitlab_username,
-        since=start.isoformat(),
-        until=end.isoformat(),
-    )
-    response.commits = list(commits_payload.get("commits") or [])
-    return response
 
 
 def get_single_weekly_activity(current_user, client, corpus_token: str | None, *, start_date: str | None, end_date: str | None, include_commits: bool = False) -> WeeklyActivityResponse:
@@ -94,7 +81,7 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
         global_username=current_user.global_username,
         global_email=current_user.global_email,
     )
-    response = activity_to_response(activity)
+    response = activity_to_response(activity, include_commits=include_commits)
 
     if corpus_token and current_user.corpus_username:
         try:
@@ -118,9 +105,6 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
             response.audio_fetched = True
         except Exception:
             pass
-
-    if include_commits:
-        response = _attach_commits(response, client, start=start, end=end)
 
     return response
 
@@ -161,7 +145,4 @@ def get_batch_weekly_activity(session, actor, client, interns: list, *, start_da
         start_date=start,
         end_date=end,
     )
-    responses = [activity_to_response(activity) for activity in results]
-    if include_commits:
-        responses = [_attach_commits(response, client, start=start, end=end) for response in responses]
-    return responses
+    return [activity_to_response(activity, include_commits=include_commits) for activity in results]

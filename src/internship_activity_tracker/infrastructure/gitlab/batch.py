@@ -112,7 +112,8 @@ def process_single_user_no_commits(
 
 def fetch_commits_for_result(client, result):
     """
-    Phase 2: fetch commits using the project list stored by process_single_user_no_commits().
+    Phase 2: fetch commits using data stored by process_single_user_no_commits().
+    Tries GraphQL MR-based commits first (bypasses contributedProjects), then REST.
     Returns (all_commits, commit_stats).
     """
     data = result.get("data", {})
@@ -120,11 +121,16 @@ def fetch_commits_for_result(client, result):
     user_obj = data.get("_user_obj_for_commits", {})
     since = data.get("_since_for_commits")
     until = data.get("_until_for_commits")
-    all_commits, _counts, commit_stats = run_on_loop(
-        commits.get_user_commits_async(client, user_obj, projs, since=since, until=until),
-        timeout=120,
-    )
-    return all_commits, commit_stats
+    mrs = data.get("_mrs_for_commits", [])
+
+    async def _fetch():
+        all_c, _ = await commits.get_user_commits_from_mrs_async(client, mrs, since=since, until=until)
+        rest_c, _ = await commits.get_user_commits_async(client, user_obj, projs, since=since, until=until)
+        all_c = commits._merge_commits(all_c, rest_c)
+        stats = commits._commits_stats(all_c)
+        return all_c, stats
+
+    return run_on_loop(_fetch(), timeout=120)
 
 
 def process_batch_users_no_commits(
@@ -343,9 +349,10 @@ async def process_single_user_async(
         if skip_commits:
             all_commits, commit_stats = [], {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
         else:
-            all_commits, _commit_counts, commit_stats = await commits.get_user_commits_async(
-                client, user_obj, all_projs_list, since=since, until=until
-            )
+            all_commits, _ = await commits.get_user_commits_from_mrs_async(client, user_mrs, since=since, until=until)
+            rest_c, _ = await commits.get_user_commits_async(client, user_obj, all_projs_list, since=since, until=until)
+            all_commits = commits._merge_commits(all_commits, rest_c)
+            commit_stats = commits._commits_stats(all_commits)
 
         # 5. Timelogs — already fetched in parallel (step 2); REST fallback if GraphQL returned empty
         total_time_spent = 0
@@ -463,6 +470,7 @@ async def process_single_user_async(
             result["data"]["_user_obj_for_commits"] = user_obj
             result["data"]["_since_for_commits"] = since
             result["data"]["_until_for_commits"] = until
+            result["data"]["_mrs_for_commits"] = user_mrs
 
     except Exception as e:
         result["status"] = "Error"
@@ -528,9 +536,16 @@ async def fetch_user_commits_only_async(
     else:
         all_projs_list = list(all_projs_dict.values())
 
-    all_commits, _counts, commit_stats = await commits.get_user_commits_async(
-        client, user_obj, all_projs_list, since=since, until=until
+    # Fetch authored MRs to enable GraphQL commit path (bypasses contributedProjects)
+    user_mrs_tuple = await merge_requests.get_user_mrs_async(
+        client, user_id, username=username, since=since, until=until, project_ids=project_ids
     )
+    user_mrs, _ = user_mrs_tuple if isinstance(user_mrs_tuple, tuple) else (user_mrs_tuple, {})
+
+    all_commits, _ = await commits.get_user_commits_from_mrs_async(client, user_mrs, since=since, until=until)
+    rest_c, _ = await commits.get_user_commits_async(client, user_obj, all_projs_list, since=since, until=until)
+    all_commits = commits._merge_commits(all_commits, rest_c)
+    commit_stats = commits._commits_stats(all_commits)
 
     return {
         "username": username,

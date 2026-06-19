@@ -1,4 +1,4 @@
-import concurrent.futures
+import asyncio
 import logging
 import threading
 import weakref
@@ -9,8 +9,25 @@ from glabflow import fanout, on_http_error
 from glabflow._errors import ForbiddenError
 from glabflow._retry import make_retry
 
+from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_MR_COMMITS
+
 # Stronger retry for commit fetches: up to 6 attempts, wait up to 60 s (respects Retry-After).
 _commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp_base=2.0)
+
+# IST time-slot boundaries (module-level so they're not reconstructed per call).
+_MORN_START = datetime.strptime("09:00", "%H:%M").time()
+_MORN_END = datetime.strptime("12:29", "%H:%M").time()
+_AFT_START = datetime.strptime("12:30", "%H:%M").time()
+_AFT_END = datetime.strptime("17:00", "%H:%M").time()
+
+
+def _slot_for_time(t) -> str:
+    """Classify an IST datetime.time into Morning / Afternoon / Other."""
+    if _MORN_START <= t <= _MORN_END:
+        return "Morning"
+    if _AFT_START <= t <= _AFT_END:
+        return "Afternoon"
+    return "Other"
 
 
 class ProjectAccessError(ForbiddenError):
@@ -130,12 +147,175 @@ def clear_commit_cache() -> None:
     _REGISTERED_REST_CACHES.difference_update(dead_refs)
 
 
+def _commits_stats(commit_list: list) -> dict:
+    """Compute morning/afternoon/total stats from a commit list."""
+    stats = {"total": len(commit_list), "morning_commits": 0, "afternoon_commits": 0}
+    for c in commit_list:
+        slot = c.get("slot")
+        if slot == "Morning":
+            stats["morning_commits"] += 1
+        elif slot == "Afternoon":
+            stats["afternoon_commits"] += 1
+    return stats
+
+
+def _merge_commits(primary: list, secondary: list) -> list:
+    """Merge two commit lists, deduplicating by short_id. Primary entries take precedence."""
+    seen = {c["short_id"] for c in primary}
+    return primary + [c for c in secondary if c["short_id"] not in seen]
+
+
+async def get_user_commits_from_mrs_async(
+    client,
+    mrs: list[dict],
+    since: str | None = None,
+    until: str | None = None,
+) -> tuple[list[dict], dict]:
+    """
+    Extract commits from MR data using a two-path strategy:
+
+    - MRs with <100 inline commits  → use already-fetched data, zero extra API calls.
+    - MRs with exactly 100 commits  → may have been truncated; fetch the full list
+                                       via GQL_MR_COMMITS concurrently (asyncio.gather).
+
+    All commits come from the user's own authored MRs so no identity matching is needed.
+    Date filtering is done client-side on authoredDate.
+    """
+    all_commits: list[dict] = []
+    seen_shas: set[str] = set()
+    ist = timezone(timedelta(hours=5, minutes=30))
+
+    authored_mrs = [
+        mr for mr in (mrs or [])
+        if mr.get("role") in ("Authored", "Authored & Assigned")
+        and mr.get("project_path")
+    ]
+    if not authored_mrs:
+        return all_commits, _commits_stats(all_commits)
+
+    since_dt: datetime | None = None
+    until_dt: datetime | None = None
+    if since:
+        try:
+            since_dt = dateutil.parser.isoparse(since)
+            if since_dt.tzinfo is None:
+                since_dt = since_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            pass
+    if until:
+        try:
+            until_dt = dateutil.parser.isoparse(until)
+            if until_dt.tzinfo is None:
+                until_dt = until_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            pass
+
+    def _node_to_commit(node: dict, pname: str) -> dict | None:
+        """Convert a raw GraphQL commit node to the standard commit dict.
+        Returns None if the commit is a duplicate or outside the date range."""
+        sha = node.get("sha") or ""
+        if not sha or sha in seen_shas:
+            return None
+
+        authored_date = node.get("authoredDate") or ""
+        date_str, time_str, slot = "N/A", "N/A", "N/A"
+        if authored_date:
+            try:
+                dt = dateutil.parser.isoparse(authored_date)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                if since_dt and dt < since_dt:
+                    return None
+                if until_dt and dt > until_dt:
+                    return None
+                dt_ist = dt.astimezone(ist)
+                date_str = dt_ist.strftime("%Y-%m-%d")
+                time_str = dt_ist.strftime("%H:%M:%S")
+                slot = _slot_for_time(dt_ist.time())
+            except Exception:
+                date_str = authored_date[:10] if authored_date else "N/A"
+
+        seen_shas.add(sha)
+        return {
+            "project_name": pname,
+            "message": node.get("title") or "",
+            "date": date_str,
+            "time": time_str,
+            "slot": slot,
+            "author_name": node.get("authorName") or "",
+            "short_id": sha[:8],
+            "web_url": node.get("webUrl") or "",
+        }
+
+    # Split MRs: inline (fits in 100) vs possibly truncated (hit the limit exactly)
+    inline_mrs    = [mr for mr in authored_mrs if len(mr.get("_commit_nodes") or []) < 100]
+    truncated_mrs = [mr for mr in authored_mrs if len(mr.get("_commit_nodes") or []) == 100]
+
+    # ── Path 1: inline MRs — zero extra API calls ─────────────────────────────
+    for mr in inline_mrs:
+        pname = mr["project_path"]
+        for node in (mr.get("_commit_nodes") or []):
+            commit = _node_to_commit(node, pname)
+            if commit:
+                all_commits.append(commit)
+
+    # ── Path 2: truncated MRs — full paginated fetch, all concurrent ──────────
+    if truncated_mrs:
+        try:
+            gql = await client._ensure_graphql_client()
+        except Exception as exc:
+            logger.warning("[commits/gql] GraphQL client unavailable for truncated MRs: %s", exc)
+            # Fall back to whatever inline data we have for these MRs
+            for mr in truncated_mrs:
+                for node in (mr.get("_commit_nodes") or []):
+                    commit = _node_to_commit(node, mr["project_path"])
+                    if commit:
+                        all_commits.append(commit)
+        else:
+            async def _fetch_full(mr: dict) -> list[tuple[dict, str]]:
+                """Fetch all commits for one MR via paginated GQL_MR_COMMITS."""
+                pname = mr["project_path"]
+                iid = str(mr["iid"])
+                nodes: list[tuple[dict, str]] = []
+                try:
+                    async for page in gql.paginate(
+                        GQL_MR_COMMITS,
+                        variables={"fullPath": pname, "iid": iid},
+                        page_info_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "pageInfo"],
+                        nodes_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "nodes"],
+                    ):
+                        for node in (page or []):
+                            nodes.append((node, pname))
+                except Exception as exc:
+                    logger.warning("[commits/gql] Full fetch failed for %s!%s, using inline: %s", pname, iid, exc)
+                    # Fallback: use the truncated inline data we already have
+                    for node in (mr.get("_commit_nodes") or []):
+                        nodes.append((node, pname))
+                return nodes
+
+            # Fire all truncated MR fetches at the same time
+            results = await asyncio.gather(*[_fetch_full(mr) for mr in truncated_mrs], return_exceptions=True)
+
+            for result in results:
+                if isinstance(result, Exception):
+                    continue
+                for node, pname in result:
+                    commit = _node_to_commit(node, pname)
+                    if commit:
+                        all_commits.append(commit)
+
+    logger.info(
+        "[commits/gql] %d commits — %d inline MRs (0 extra calls) + %d full-fetch MRs (%d concurrent calls)",
+        len(all_commits), len(inline_mrs), len(truncated_mrs), len(truncated_mrs),
+    )
+    return all_commits, _commits_stats(all_commits)
+
+
 async def get_user_commits_async(client, user, projects, since=None, until=None):
     """
     Async fetches commits for a user across given projects.
     """
     all_commits = []
-    project_commit_counts = {}
     seen_shas = set()
     api_username, display_name, global_username, global_email, email_local = _resolve_identity(user)
     logger.info(
@@ -143,11 +323,6 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         api_username, display_name, global_email, global_username,
     )
     ist = timezone(timedelta(hours=5, minutes=30))
-
-    morn_start = datetime.strptime("09:00", "%H:%M").time()
-    morn_end = datetime.strptime("12:29", "%H:%M").time()
-    aft_start = datetime.strptime("12:30", "%H:%M").time()
-    aft_end = datetime.strptime("17:00", "%H:%M").time()
 
     stats = {
         "total": 0,
@@ -203,17 +378,15 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         except Exception as e:
             return {"pid": pid, "commits": [], "count": 0, "error": str(e)}
 
-    async def _aiter_projects():
+    async def _projects():
         for p in projects:
             yield p
 
     results = []
-    async for result in fanout(_aiter_projects(), _fetch_project_commits, concurrency=5):
+    async for result in fanout(_projects(), _fetch_project_commits, concurrency=5):
         results.append(result)
 
     for res in results:
-        pid = res["pid"]
-        project_commit_counts[pid] = res["count"]
         if res["error"]:
             continue
 
@@ -234,12 +407,10 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 time_str = dt_ist.strftime("%H:%M:%S")
                 t_obj = dt_ist.time()
 
-                slot = "Other"
-                if t_obj >= morn_start and t_obj <= morn_end:
-                    slot = "Morning"
+                slot = _slot_for_time(t_obj)
+                if slot == "Morning":
                     stats["morning_commits"] += 1
-                elif t_obj >= aft_start and t_obj <= aft_end:
-                    slot = "Afternoon"
+                elif slot == "Afternoon":
                     stats["afternoon_commits"] += 1
             except Exception:
                 date_str = created_at_str.split("T")[0] if created_at_str else "N/A"
@@ -259,7 +430,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 }
             )
 
-    return all_commits, project_commit_counts, stats
+    return all_commits, stats
 
 
 @on_http_error(ProjectAccessError, status_code=(403, 404))
@@ -322,106 +493,3 @@ async def _fetch_project_commits_typed(
         return await _collect_all()
 
 
-def get_user_commits(client, user, projects, since=None, until=None):
-    """
-    Fetches all commits from the given list of projects and matches them to the user.
-    Uses ThreadPoolExecutor to run API calls in parallel.
-    """
-    all_commits = []
-    project_counts = {}
-    commit_slots = {"Morning": 0, "Afternoon": 0, "Other": 0}
-    seen_shas = set()
-    shas_lock = threading.Lock()
-    api_username, display_name, global_username, global_email, email_local = _resolve_identity(user)
-
-    date_params = {}
-    if since:
-        date_params["since"] = since
-    if until:
-        date_params["until"] = until
-
-    def process_project(project):
-        p_commits = []
-        pid = project.get("id")
-        try:
-            items = client._get_paginated(
-                f"/projects/{pid}/repository/commits",
-                params={**date_params, "all": "true"},
-                per_page=100,
-                max_pages=50,
-            )
-            count = 0
-            for item in items:
-                author_name = str(item.get("author_name", "")).lower()
-                author_email = str(item.get("author_email", "")).lower()
-                sha = item.get("id")
-
-                if _is_commit_match(api_username, display_name, global_username, global_email, email_local, author_name, author_email):
-                    with shas_lock:
-                        if sha not in seen_shas:
-                            seen_shas.add(sha)
-                            should_add = True
-                        else:
-                            should_add = False
-
-                    if should_add:
-                        count += 1
-                        timestamp_str = item.get("authored_date") or item.get("created_at")
-                        try:
-                            dt = dateutil.parser.parse(timestamp_str)
-                            if dt.tzinfo is None:
-                                dt = dt.replace(tzinfo=timezone.utc)
-                            ist_dt = dt.astimezone(timezone(timedelta(hours=5, minutes=30)))
-
-                            hour = ist_dt.hour
-                            slot = "Other"
-                            if 9 <= hour < 13:
-                                slot = "Morning"
-                            elif 14 <= hour < 18:
-                                slot = "Afternoon"
-                            time_str = ist_dt.strftime("%H:%M:%S")
-                        except Exception:
-                            slot = "N/A"
-                            time_str = "N/A"
-                            ist_dt = None
-
-                        p_commits.append(
-                            {
-                                "project_name": project.get("name") or project.get("name_with_namespace"),
-                                "message": item.get("message"),
-                                "date": ist_dt.strftime("%Y-%m-%d") if ist_dt else "N/A",
-                                "time": time_str,
-                                "slot": slot,
-                                "sha": sha,
-                                "author_name": item.get("author_name"),
-                                "web_url": (project.get("web_url") or "") + f"/-/commit/{sha}"
-                                if project.get("web_url") or project.get("id")
-                                else "",
-                            }
-                        )
-            return pid, p_commits, count
-        except Exception:
-            return pid, [], 0
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-        future_to_proj = {executor.submit(process_project, p): p for p in projects}
-        for future in concurrent.futures.as_completed(future_to_proj):
-            pid, res, p_count = future.result()
-            all_commits.extend(res)
-            if pid:
-                project_counts[pid] = p_count
-
-    for c in all_commits:
-        if c["slot"] in commit_slots:
-            commit_slots[c["slot"]] += 1
-
-    total = len(all_commits)
-    commit_stats = {
-        "total": total,
-        "morning_commits": commit_slots["Morning"],
-        "afternoon_commits": commit_slots["Afternoon"],
-        "morning_pct": round((commit_slots["Morning"] / total * 100), 1) if total > 0 else 0,
-        "afternoon_pct": round((commit_slots["Afternoon"] / total * 100), 1) if total > 0 else 0,
-    }
-
-    return all_commits, project_counts, commit_stats
