@@ -74,6 +74,7 @@ def _get_total_count_from_api(gl_client, endpoint, query_data=None):
 
 
 def get_user_profile(gl_client, username_or_id):
+    """Resolve a GitLab user profile via the shared glabflow-aware user lookup helper."""
     try:
         cleaned = _extract_username_from_input(username_or_id)
         if cleaned.isdigit():
