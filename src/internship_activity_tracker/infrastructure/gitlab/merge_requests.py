@@ -3,15 +3,12 @@ import logging
 
 import msgspec
 from glabflow._retry import default_retry
+from glabflow.graphql.builder import query as build_query
 from glabflow.models.merge_requests import MergeRequest
 
 from internship_activity_tracker.infrastructure.gitlab import users as gitlab_users
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.description_quality import analyze_description
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
-from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
-    GQL_USER_MRS_ASSIGNED,
-    GQL_USER_MRS_AUTHORED,
-)
 
 _mr_list_decoder = msgspec.json.Decoder(list[MergeRequest])
 
@@ -36,11 +33,48 @@ async def _stream_assigned_mrs(gl, **params) -> list[MergeRequest]:
     return results
 
 
+def _build_mr_query(role: str) -> str:
+    """Build a user-scoped authored/assigned MR query using glabflow's query builder."""
+    merge_field = "authoredMergeRequests" if role == "Authored" else "assignedMergeRequests"
+    q = (
+        build_query("GetUserMRs")
+        .arg("username", "$username", "String!")
+        .arg("after", "$after", "String")
+        .field("user", args={"username": "$username"})
+        .field(
+            merge_field,
+            args={"after": "$after", "first": 100},
+        )
+        .field("pageInfo", fields=["hasNextPage", "endCursor"])
+    )
+    nodes = q.field("nodes")
+    nodes.field("id")
+    nodes.field("iid")
+    nodes.field("title")
+    nodes.field("description")
+    nodes.field("state")
+    nodes.field("webUrl")
+    nodes.field("createdAt")
+    nodes.field("mergedAt")
+    nodes.field("closedAt")
+    nodes.field("totalTimeSpent")
+    nodes.field("upvotes")
+    nodes.field("userNotesCount")
+    nodes.field("headPipeline", fields=["status"])
+    if role == "Authored":
+        timelogs = nodes.field("timelogs", args={"first": 100})
+        timelogs.field("nodes", fields=["timeSpent", "spentAt"])
+    commits = nodes.field("commits", args={"first": 100})
+    commits.field("nodes", fields=["title", "sha"])
+    nodes.field("project", fields=["id", "fullPath"])
+    return str(q)
+
+
 def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, dict]:
     """Normalize a GraphQL MR node into the standard MR dict shape. Returns (int_id, mr_dict)."""
 
-    mr_int_id = _parse_gid(node.get("id")) or 0
-    project_int_id = _parse_gid((node.get("project") or {}).get("id"))
+    mr_int_id = parse_gid(node.get("id")) or 0
+    project_int_id = parse_gid((node.get("project") or {}).get("id"))
     state = node.get("state") or ""
     desc = node.get("description") or ""
     desc_quality = analyze_description(desc)
@@ -49,11 +83,9 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
     head_pipeline = {"status": pipeline["status"]} if pipeline else None
     time_spent = node.get("totalTimeSpent") or 0
 
-    # Store commit messages for Phase 4 inline evaluation
     commit_nodes = (node.get("commits") or {}).get("nodes") or []
     commit_msgs = [c.get("title", "") or "" for c in commit_nodes]
 
-    # Extract embedded timelogs already returned by GQL_USER_MRS_AUTHORED
     tl_nodes = (node.get("timelogs") or {}).get("nodes") or []
     embedded_timelogs = [
         {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt"), "summary": None}
@@ -82,7 +114,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "quality": desc_quality["quality_label"],
         "feedback": desc_quality["feedback"],
         "_username": username,
-        "_commit_msgs": commit_msgs,  # used by Phase 4 inline evaluation
+        "_commit_msgs": commit_msgs,
         "timelogs": embedded_timelogs,
     }
 
@@ -95,7 +127,7 @@ async def get_user_mrs_graphql(
     project_ids: list | None = None,
 ) -> tuple[list[dict], dict]:
     """
-    Fetch authored + assigned MRs via GraphQL (~2 paginated queries instead of 2+ REST pages each).
+    Fetch authored + assigned MRs via glabflow-native GraphQL builder queries.
     Returns (mrs_list, stats) with the exact same shape as get_user_mrs_async().
     """
     gql = await client._ensure_graphql_client()
@@ -104,10 +136,13 @@ async def get_user_mrs_graphql(
     pid_set = set(project_ids) if project_ids else None
     stats = {"total": 0, "merged": 0, "closed": 0, "opened": 0, "pending": 0, "assigned": 0}
 
+    authored_query = _build_mr_query("Authored")
+    assigned_query = _build_mr_query("Assigned")
+
     async def _paginate_authored() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_MRS_AUTHORED, {"username": username, "after": after})
+            data = await gql.execute(authored_query, {"username": username, "after": after})
             conn = ((data.get("user") or {}).get("authoredMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
@@ -135,7 +170,7 @@ async def get_user_mrs_graphql(
     async def _paginate_assigned() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_MRS_ASSIGNED, {"username": username, "after": after})
+            data = await gql.execute(assigned_query, {"username": username, "after": after})
             conn = ((data.get("user") or {}).get("assignedMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
@@ -162,19 +197,19 @@ async def get_user_mrs_graphql(
             after = pi["endCursor"]
 
     await asyncio.gather(_paginate_authored(), _paginate_assigned())
-    logger.info(f"[GraphQL/MRs] Fetched {stats['total']} MRs for {username}")
+    logger.info(f"[glabflow/GQL/MRs] Fetched {stats['total']} MRs for {username}")
     return list(mrs_dict.values()), stats
 
 
 async def get_user_mrs_async(client, user_id, username=None, since=None, until=None, project_ids=None):
     """
-    Async fetch Merge Requests. Tries GraphQL first, falls back to REST.
+    Async fetch Merge Requests. Uses glabflow-native GraphQL first, falls back to REST.
     """
     if username:
         try:
             return await get_user_mrs_graphql(client, username, since, until, project_ids)
         except Exception as exc:
-            logger.warning(f"[GraphQL/MRs] Fast path failed, falling back to REST: {exc}")
+            logger.warning(f"[glabflow/GQL/MRs] Fast path failed, falling back to REST: {exc}")
 
     mrs_dict = {}
     pid_set = set(project_ids) if project_ids else None
@@ -196,7 +231,6 @@ async def get_user_mrs_async(client, user_id, username=None, since=None, until=N
 
     gl = await client._ensure_rest_client()
 
-    # Run authored and assigned fetches concurrently via typed API
     authored_items, assigned_items = await asyncio.gather(
         _stream_authored_mrs(gl, user_id, scope="all", **date_params),
         _stream_assigned_mrs(gl, assignee_id=user_id, scope="all", **date_params),
@@ -330,9 +364,7 @@ def get_user_mrs(client, user_id, username=None, since=None, until=None, project
         except Exception:
             pass
 
-    # 1. Authored
     fetch_and_add({"author_id": user_id, "scope": "all"}, "Authored")
-    # 2. Assigned
     fetch_and_add({"assignee_id": user_id, "scope": "all"}, "Assigned")
 
     return list(mrs_dict.values()), stats
@@ -340,7 +372,7 @@ def get_user_mrs(client, user_id, username=None, since=None, until=None, project
 
 def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
     """
-    Fetch live MR compliance metrics using GraphQL-first queries for the selected user.
+    Fetch live MR compliance metrics using glabflow-native GraphQL queries for the selected user.
     Falls back to REST if GraphQL fails.
     """
     stats = {
