@@ -5,7 +5,7 @@ import msgspec
 from glabflow._retry import default_retry
 from glabflow.models.issues import Issue
 
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
     GQL_USER_ISSUES_ASSIGNED,
     GQL_USER_ISSUES_AUTHORED,
@@ -50,8 +50,8 @@ async def get_user_issues_graphql(
     stats = {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
 
     def _node_to_issue(node: dict, role: str, is_assigned: bool) -> tuple[int, dict]:
-        issue_int_id = _parse_gid(node.get("id")) or 0
-        project_int_id = _parse_gid(node.get("projectId"))
+        issue_int_id = parse_gid(node.get("id")) or 0
+        project_int_id = parse_gid(node.get("projectId"))
         state = node.get("state") or ""
         labels = [n["title"] for n in (node.get("labels") or {}).get("nodes", [])]
         milestone = {"title": node["milestone"]["title"]} if node.get("milestone") else None
