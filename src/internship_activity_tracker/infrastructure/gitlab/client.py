@@ -305,14 +305,44 @@ class GitLabClient:
                 )
                 flags["no_semantic_commits"] = not has_any_semantic
             else:
-                m_commits = await self._gl.mrs.list_commits(pid, iid)
-                if m_commits and isinstance(m_commits, list):
+                commit_msgs: list[str] = []
+                project_path = mr.get("project_path")
+                if project_path:
+                    try:
+                        gql_client = await self._ensure_graphql_client()
+                        from glabflow.graphql import get_merge_request_commits
+
+                        q = get_merge_request_commits()
+                        data = await gql_client.execute(
+                            str(q),
+                            {"fullPath": project_path, "iid": str(iid), "after": None, "first": 100},
+                        )
+                        conn = (data.get("project") or {}).get("mergeRequest") or {}
+                        nodes = (conn.get("commitsWithoutMergeCommits") or {}).get("nodes") or []
+                        commit_msgs = [c.get("title", "") or "" for c in nodes]
+                    except Exception:
+                        pass
+                if not commit_msgs:
+                    try:
+                        m_commits = await self._gl.mrs.list_commits(pid, iid)
+                        if m_commits and isinstance(m_commits, list):
+                            commit_msgs = [
+                                str(
+                                    c.get("message", "")
+                                    if isinstance(c, dict)
+                                    else getattr(c, "message", "")
+                                ).lower()
+                                for c in m_commits
+                            ]
+                    except Exception:
+                        pass
+                if commit_msgs:
                     has_any_semantic = any(
                         re.match(
                             r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
-                            str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower(),
+                            msg.lower(),
                         )
-                        for c in m_commits
+                        for msg in commit_msgs
                     )
                     flags["no_semantic_commits"] = not has_any_semantic
                 else:

@@ -118,25 +118,32 @@ async def get_user_profile_combined_async(
     """
     try:
         gql = await client._ensure_graphql_client()
-        data = await gql.execute(
-            """
-query GetUserProfileCombined($username: String!) {
-  user(username: $username) {
-    id username name avatarUrl webUrl publicEmail createdAt state
-    contributedProjects(first: 100) {
-      nodes { id name nameWithNamespace webUrl namespace { path } }
-    }
-    projectMemberships(first: 100) {
-      nodes { project { id name nameWithNamespace webUrl namespace { path } } }
-    }
-    groups(first: 100) {
-      nodes { name fullPath visibility }
-    }
-  }
-}
-""",
-            {"username": username},
+        from glabflow.graphql.builder import query as build_query
+
+        q = (
+            build_query("GetUserProfileCombined")
+            .arg("username", "$username", "String!")
+            .field("user", args={"username": "$username"})
         )
+        user_f = q.fields[0]
+        for field in ("id", "username", "name", "avatarUrl", "webUrl", "publicEmail", "createdAt", "state"):
+            user_f.field(field)
+        cp = user_f.field("contributedProjects", args={"first": 100})
+        cp_nodes = cp.field("nodes")
+        for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
+            cp_nodes.field(field_name)
+        cp_nodes.field("namespace", fields=["path"])
+        pm = user_f.field("projectMemberships", args={"first": 100})
+        pm_nodes = pm.field("nodes")
+        pm_project = pm_nodes.field("project")
+        for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
+            pm_project.field(field_name)
+        pm_project.field("namespace", fields=["path"])
+        gr = user_f.field("groups", args={"first": 100})
+        gr_nodes = gr.field("nodes")
+        for field_name in ("name", "fullPath", "visibility"):
+            gr_nodes.field(field_name)
+        data = await gql.execute(q.build(), {"username": username})
         node = data.get("user") or {}
         if not node or (node.get("username") or "").lower() != username.lower():
             return None, {"personal": [], "contributed": [], "all": []}, []
