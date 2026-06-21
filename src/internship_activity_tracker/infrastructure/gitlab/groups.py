@@ -1,7 +1,5 @@
-import asyncio
 import logging
 
-import msgspec
 from glabflow import fanout
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS

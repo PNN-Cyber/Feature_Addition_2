@@ -2,14 +2,10 @@ import asyncio
 import logging
 
 import msgspec
-
 from glabflow._retry import default_retry
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
-from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
-    GQL_USER_LOOKUP,
-    GQL_USER_PROFILE_COMBINED,
-    GQL_USERS_BULK,
-)
+from glabflow.graphql import get_users
+
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +14,7 @@ def _gql_user_to_dict(node: dict) -> dict:
     """Normalize a GraphQL user node to the same shape as the REST /users/:id response."""
     public_email = node.get("publicEmail") or ""
     return {
-        "id": _parse_gid(node.get("id")),
+        "id": parse_gid(node.get("id")),
         "username": node.get("username"),
         "name": node.get("name"),
         "avatar_url": node.get("avatarUrl"),
@@ -44,8 +40,8 @@ async def _gl_get_user(gl, user_id: int):
 
 async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, dict]:
     """
-    Resolve multiple GitLab usernames in a single GraphQL query.
-    Returns dict mapping lowercase username → user dict.
+    Resolve multiple GitLab usernames via glabflow-native GraphQL bulk query.
+    Returns dict mapping lowercase username to user dict.
     Falls back to individual lookups if GraphQL fails.
     """
     if not usernames:
@@ -54,9 +50,10 @@ async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, di
     try:
         gql = await client._ensure_graphql_client()
         user_map: dict[str, dict] = {}
-        after = None
+        q = get_users(usernames=usernames)
+        variables: dict = {"usernames": usernames, "after": None}
         while True:
-            data = await gql.query(GQL_USERS_BULK, {"usernames": usernames, "after": after})
+            data = await gql.execute(str(q), variables)
             conn = data.get("users") or {}
             for node in conn.get("nodes") or []:
                 uname = (node.get("username") or "").lower()
@@ -65,31 +62,31 @@ async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, di
             pi = conn.get("pageInfo") or {}
             if not pi.get("hasNextPage"):
                 break
-            after = pi["endCursor"]
-        logger.info(f"[GraphQL/Users/Bulk] Resolved {len(user_map)}/{len(usernames)} users")
+            variables["after"] = pi["endCursor"]
+        logger.info(f"[glabflow/GQL/Users/Bulk] Resolved {len(user_map)}/{len(usernames)} users")
         return user_map
     except Exception as exc:
-        logger.warning(f"[GraphQL/Users/Bulk] Failed, falling back to per-user lookup: {exc}")
-        import asyncio
+        logger.warning(f"[glabflow/GQL/Users/Bulk] Failed, falling back to per-user lookup: {exc}")
         results = await asyncio.gather(*[get_user_by_username_async(client, u) for u in usernames])
-        return {u.lower(): r for u, r in zip(usernames, results) if r}
+        return {u.lower(): r for u, r in zip(usernames, results, strict=False) if r}
 
 
 async def get_user_by_username_async(client, username):
     """
-    Async fetch a user by username. Tries GraphQL first, falls back to REST.
+    Async fetch a user by username. Uses glabflow-native GraphQL query, falls back to REST.
     """
     try:
         gql = await client._ensure_graphql_client()
-        data = await gql.query(GQL_USER_LOOKUP, {"username": username})
-        node = data.get("user") or {}
-        if node and node.get("username", "").lower() == username.lower():
-            logger.info(f"[GraphQL/User] Resolved {username}")
+        q = get_users(usernames=[username])
+        data = await gql.execute(str(q), {"usernames": [username]})
+        nodes = (data.get("users") or {}).get("nodes") or []
+        node = next((n for n in nodes if (n.get("username") or "").lower() == username.lower()), None)
+        if node:
+            logger.info(f"[glabflow/GQL/User] Resolved {username}")
             return _gql_user_to_dict(node)
     except Exception as exc:
-        logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
+        logger.warning(f"[glabflow/GQL/User] Fast path failed, falling back to REST: {exc}")
 
-    # REST fallback via typed API
     gl = await client._ensure_rest_client()
     users = await _gl_list_users(gl, username=username)
     if not users:
@@ -121,14 +118,31 @@ async def get_user_profile_combined_async(
     """
     try:
         gql = await client._ensure_graphql_client()
-        data = await gql.query(GQL_USER_PROFILE_COMBINED, {"username": username})
+        data = await gql.execute(
+            """
+query GetUserProfileCombined($username: String!) {
+  user(username: $username) {
+    id username name avatarUrl webUrl publicEmail createdAt state
+    contributedProjects(first: 100) {
+      nodes { id name nameWithNamespace webUrl namespace { path } }
+    }
+    projectMemberships(first: 100) {
+      nodes { project { id name nameWithNamespace webUrl namespace { path } } }
+    }
+    groups(first: 100) {
+      nodes { name fullPath visibility }
+    }
+  }
+}
+""",
+            {"username": username},
+        )
         node = data.get("user") or {}
         if not node or (node.get("username") or "").lower() != username.lower():
             return None, {"personal": [], "contributed": [], "all": []}, []
 
         user_obj = _gql_user_to_dict(node)
 
-        # --- projects (same normalisation as get_user_projects_graphql) ---
         seen_ids: set = set()
         personal: list[dict] = []
         contributed: list[dict] = []
@@ -136,7 +150,7 @@ async def get_user_profile_combined_async(
         def _norm_proj(p_node: dict) -> dict:
             ns = p_node.get("namespace") or {}
             return {
-                "id": _parse_gid(p_node.get("id")),
+                "id": parse_gid(p_node.get("id")),
                 "name": p_node.get("name"),
                 "name_with_namespace": p_node.get("nameWithNamespace"),
                 "web_url": p_node.get("webUrl"),
@@ -167,7 +181,6 @@ async def get_user_profile_combined_async(
 
         projects_dict = {"personal": personal, "contributed": contributed, "all": personal + contributed}
 
-        # --- groups (same normalisation as get_user_groups_graphql) ---
         groups_list: list[dict] = []
         seen_paths: set = set()
         for g in (node.get("groups") or {}).get("nodes") or []:
@@ -182,14 +195,13 @@ async def get_user_profile_combined_async(
             })
 
         logger.info(
-            "[GraphQL/Combined] %s: %d projects, %d groups",
+            "[glabflow/GQL/Combined] %s: %d projects, %d groups",
             username, len(personal) + len(contributed), len(groups_list),
         )
         return user_obj, projects_dict, groups_list
 
     except Exception as exc:
-        logger.warning("[GraphQL/Combined] Failed for %s, falling back to individual calls: %s", username, exc)
-        # Lazy imports to avoid circular dependency (groups imports from users)
+        logger.warning("[glabflow/GQL/Combined] Failed for %s, falling back to individual calls: %s", username, exc)
         from internship_activity_tracker.infrastructure.gitlab import groups as _groups
         from internship_activity_tracker.infrastructure.gitlab import projects as _projects
 
@@ -206,21 +218,24 @@ async def get_user_profile_combined_async(
 
 def get_user_by_username(client, username):
     """
-    Sync fetch a user by username. Tries GraphQL first, falls back to REST.
+    Sync fetch a user by username. Uses glabflow-native GraphQL query, falls back to REST.
     """
     if client._gql:
         try:
             from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 
-            data = run_on_loop(client._gql.query(GQL_USER_LOOKUP, {"username": username}), timeout=15)
-            node = data.get("user") or {}
-            if node and node.get("username", "").lower() == username.lower():
-                logger.info(f"[GraphQL/User] Resolved {username}")
+            q = get_users(usernames=[username])
+            data = run_on_loop(
+                client._gql.execute(str(q), {"usernames": [username]}), timeout=15
+            )
+            nodes = (data.get("users") or {}).get("nodes") or []
+            node = next((n for n in nodes if (n.get("username") or "").lower() == username.lower()), None)
+            if node:
+                logger.info(f"[glabflow/GQL/User] Resolved {username}")
                 return _gql_user_to_dict(node)
         except Exception as exc:
-            logger.warning(f"[GraphQL/User] Fast path failed, falling back to REST: {exc}")
+            logger.warning(f"[glabflow/GQL/User] Fast path failed, falling back to REST: {exc}")
 
-    # REST fallback (sync path — glabflow typed API is async-only)
     users_data = client._get("/users", params={"username": username})
     if not users_data or not isinstance(users_data, list) or len(users_data) == 0:
         users_data = client._get("/users", params={"search": username})
