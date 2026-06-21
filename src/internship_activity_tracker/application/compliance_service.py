@@ -142,7 +142,7 @@ def _attach_timelogs(mrs: list[dict], issues_list: list[dict], timelogs: list[di
 
     for mr in mrs:
         mid = int(mr.get("id") or 0)
-        embedded = mr.get("timelogs") or []  # already extracted from GQL_USER_MRS_AUTHORED node
+        embedded = mr.get("timelogs") or []  # already extracted from glabflow-native MR query
         from_flat = mr_logs.get(mid, [])
         if embedded and from_flat:
             seen = {(t["time_spent"], t["spent_at"]) for t in embedded}

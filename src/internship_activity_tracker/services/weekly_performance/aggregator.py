@@ -2,14 +2,14 @@
 Weekly performance aggregator.
 
 Data sources:
-  - User lookup  : GraphQL (GQL_USER_LOOKUP via users.get_user_by_username_async)
+  - User lookup  : glabflow-native GraphQL (users.get_user_by_username_async)
   - Projects     : GraphQL (GQL_USER_PROJECTS via projects.get_user_projects_async)
-  - MRs          : GraphQL (GQL_USER_MRS_AUTHORED/ASSIGNED via merge_requests.get_user_mrs_async)
+  - MRs          : glabflow-native GraphQL (merge_requests.get_user_mrs_async)
   - Issues       : GraphQL (GQL_USER_ISSUES_* via issues.get_user_issues_async)
-  - Timelogs     : GraphQL first (GQL_USER_TIMELOGS), REST per-project fallback
+  - Timelogs     : glabflow-native GraphQL first, REST per-project fallback
   - Commits      : REST  (same async path as the batch commits stream)
 
-All GraphQL functions fall back to REST automatically when _gql is unavailable.
+All GraphQL functions fall back to REST automatically when GraphQL is unavailable.
 """
 
 import asyncio
