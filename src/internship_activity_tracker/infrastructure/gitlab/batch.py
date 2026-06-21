@@ -251,9 +251,8 @@ async def process_single_user_async(
     """
     Async worker to process a single user with maximum concurrency.
     """
-    from datetime import date
-
     import logging as _logging
+    from datetime import date
 
     from internship_activity_tracker.infrastructure.gitlab.timelogs import (
         aggregate_daily_time_categorized,
