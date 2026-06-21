@@ -77,7 +77,7 @@ async def get_user_issues_graphql(
     async def _paginate_authored() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_ISSUES_AUTHORED, {"username": username, "after": after})
+            data = await gql.execute(GQL_USER_ISSUES_AUTHORED, {"username": username, "after": after})
             conn = data.get("issues") or {}
             for node in conn.get("nodes") or []:
                 iid, issue = _node_to_issue(node, "Author", False)
@@ -101,7 +101,7 @@ async def get_user_issues_graphql(
     async def _paginate_assigned() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_ISSUES_ASSIGNED, {"username": username, "after": after})
+            data = await gql.execute(GQL_USER_ISSUES_ASSIGNED, {"username": username, "after": after})
             conn = data.get("issues") or {}
             for node in conn.get("nodes") or []:
                 iid, issue = _node_to_issue(node, "Assigned", True)

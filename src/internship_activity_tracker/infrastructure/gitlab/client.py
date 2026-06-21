@@ -11,6 +11,7 @@ from glabflow._retry import default_retry
 from glabflow.graphql import GraphQLClient as GlabflowGraphQLClient
 from glabflow.graphql.rest_cache import RestCache
 
+from . import commits
 from .bridge import get_global_loop, run_on_loop
 
 # Set up logging
@@ -67,6 +68,7 @@ class GitLabClient:
         self.is_oauth = is_oauth
         self.error_msg = None
         self._gl: glabflow.Client | None = None
+        self._gql_gl: glabflow.Client | None = None
         self._gql: GlabflowGraphQLClient | None = None
         self._sem: asyncio.Semaphore | None = None
         self._rest_init_lock = asyncio.Lock()
@@ -74,6 +76,7 @@ class GitLabClient:
         self._rest_init_error: str | None = None
         self._graphql_init_error: str | None = None
         self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
+        commits.register_rest_cache(self._rest_cache)
 
         # All operations are now bridged to a single, persistent global loop.
         self._loop = get_global_loop()
@@ -131,8 +134,18 @@ class GitLabClient:
 
             logger.info("GitLabClient GraphQL init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
             try:
-                gl = await self._ensure_rest_client()
-                gql = GlabflowGraphQLClient(gl)
+                ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
+                gql_gl = glabflow.Client(
+                    base_url=self.base_url,
+                    token=self.token,
+                    auth_type="bearer" if self.is_oauth else "token",
+                    concurrency=25,
+                    timeout=30.0,
+                    ssl=ssl_verify,
+                )
+                await gql_gl.__aenter__()
+                self._gql_gl = gql_gl
+                gql = GlabflowGraphQLClient(gql_gl)
                 self._gql = gql
                 logger.info("GitLabClient GraphQL init complete base_url=%s", self.base_url)
                 return gql
@@ -728,6 +741,9 @@ class GitLabClient:
         return self._run_sync(self._async_get_paginated(endpoint, params, per_page, max_pages))
 
     async def _shutdown(self) -> None:
+        gql_gl = self._gql_gl
+        if gql_gl is not None:
+            await gql_gl.__aexit__(None, None, None)
         gl = self._gl
         if gl is not None:
             await gl.__aexit__(None, None, None)
@@ -744,6 +760,7 @@ class GitLabClient:
             logger.error("GitLabClient cleanup failed base_url=%s error=%s", self.base_url, e)
         finally:
             self._gql = None
+            self._gql_gl = None
             self._gl = None
             self._sem = None
             self._rest_init_error = None

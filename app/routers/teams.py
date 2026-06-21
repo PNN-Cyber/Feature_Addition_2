@@ -35,7 +35,11 @@ _404_team: dict[int | str, dict[str, Any]] = {404: {"description": "Team not fou
     responses=_401,
 )
 def list_teams(
-    batch_ids: str | None = Query(default=None, description="Comma-separated batch IDs to filter by.", example="1,2"),
+    batch_ids: str | None = Query(
+        default=None,
+        description="Comma-separated batch IDs to filter by.",
+        examples={"default": {"summary": "Example", "value": "1,2"}},
+    ),
     active_only: bool = Query(default=False, description="If true, only return teams that currently have members."),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),

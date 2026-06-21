@@ -43,7 +43,7 @@ def get_project_branches_gql(client, project_full_path: str) -> List[str]:
 
         async def _fetch():
             gql = await client._ensure_graphql_client()
-            data = await gql.query(GQL_PROJECT_BRANCHES, {"fullPath": project_full_path})
+            data = await gql.execute(GQL_PROJECT_BRANCHES, {"fullPath": project_full_path})
             repo = (data.get("project") or {}).get("repository") or {}
             return repo.get("branchNames") or []
 

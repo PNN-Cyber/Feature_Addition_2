@@ -6,5 +6,5 @@ def parse_gid(gid: str | int | None) -> int | None:
         return gid
     try:
         return int(gid.split("/")[-1])
-    except (ValueError, IndexError):
+    except (ValueError, IndexError, AttributeError):
         return None

@@ -13,6 +13,7 @@ from internship_activity_tracker.infrastructure.gitlab import (
     merge_requests,
     users,
 )
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     fetch_user_timelogs_from_projects_async,
@@ -63,13 +64,37 @@ def _store_compliance_snapshot(
         browser_session.compliance_snapshot = snapshot
 
 
-def _get_compliance_snapshot(
-    browser_session,
-    username: str,
-    since: str | None = None,
-    until: str | None = None,
-    project_ids: list[int] | None = None,
-) -> dict[str, Any] | None:
+def _store_commit_payload(browser_session, username: str, payload: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+    if browser_session is None:
+        return
+    with browser_session.compliance_snapshot_lock:
+        snapshot = dict(browser_session.compliance_snapshot)
+        if not snapshot or not _snapshot_matches(snapshot, username, since=since, until=until, project_ids=project_ids):
+            snapshot = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
+        snapshot["commits_payload"] = payload
+        browser_session.compliance_snapshot = snapshot
+
+
+def _store_profile_payload(browser_session, username: str, payload: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+    if browser_session is None:
+        return
+    data = payload.get("data") or {}
+    user_obj = data.get("user") or {}
+    projects = data.get("projects") or {}
+    if not user_obj or not projects:
+        return
+    _store_compliance_snapshot(
+        browser_session,
+        username,
+        user_obj,
+        projects,
+        since=since,
+        until=until,
+        project_ids=project_ids,
+    )
+
+
+def _get_compliance_snapshot(browser_session, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any] | None:
     if browser_session is None:
         return None
     with browser_session.compliance_snapshot_lock:
@@ -240,7 +265,10 @@ def get_user_commits(
     browser_session=None,
 ) -> dict:
     snapshot = _get_compliance_snapshot(browser_session, username, since=since, until=until, project_ids=project_ids)
-    return batch_engine.fetch_user_commits_only(
+    cached_payload = (snapshot or {}).get("commits_payload")
+    if isinstance(cached_payload, dict) and cached_payload.get("username"):
+        return cached_payload
+    payload = batch_engine.fetch_user_commits_only(
         client,
         username,
         since=since,
@@ -249,6 +277,21 @@ def get_user_commits(
         cached_user_obj=snapshot.get("user_obj") if snapshot else None,
         cached_projects=snapshot.get("projects") if snapshot else None,
     )
+    _store_commit_payload(browser_session, username, payload, since=since, until=until, project_ids=project_ids)
+    return payload
+
+
+def get_corpus_files(
+    corpus_token: str,
+    username: str,
+    *,
+    since: str | None = None,
+    until: str | None = None,
+) -> dict[str, list[dict[str, Any]]]:
+    client = CorpusClient()
+    client.token = corpus_token
+    records = client.fetch_records(username.strip(), start_date=since, end_date=until)
+    return client.extract_all_media(records)
 
 
 def _build_commits_payload_from_profile(profile_result: dict, username: str) -> dict:
@@ -263,7 +306,15 @@ def _build_commits_payload_from_profile(profile_result: dict, username: str) -> 
 
 
 def get_user_detail(
-    client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None
+    client,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+    *,
+    browser_session=None,
+    corpus_token: str | None = None,
+    corpus_username: str | None = None,
 ) -> dict:
     profile = batch_engine.process_single_user(
         client,
@@ -276,11 +327,36 @@ def get_user_detail(
         profile = {"username": username, "status": "Error", "error": "User not found", "data": {}}
 
     profile_data = profile.setdefault("data", {})
+    commits_payload = _build_commits_payload_from_profile(profile, username)
     if profile.get("status") == "Success":
         readme_username = str((profile_data.get("user") or {}).get("username") or username).strip()
         profile_data["profile_readme"] = profile_service.check_profile_readme(client, readme_username)
+        if corpus_token:
+            resolved_corpus_username = (corpus_username or "").strip() or username
+            profile_data["corpus_files"] = get_corpus_files(
+                corpus_token,
+                resolved_corpus_username,
+                since=since,
+                until=until,
+            )
+        _store_profile_payload(
+            browser_session,
+            username,
+            profile,
+            since=since,
+            until=until,
+            project_ids=project_ids,
+        )
+        _store_commit_payload(
+            browser_session,
+            username,
+            commits_payload,
+            since=since,
+            until=until,
+            project_ids=project_ids,
+        )
 
     return {
         "profile": profile,
-        "commits": _build_commits_payload_from_profile(profile, username),
+        "commits": commits_payload,
     }
