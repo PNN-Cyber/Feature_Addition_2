@@ -5,8 +5,6 @@ These endpoints are not consumed by the frontend and are kept only for
 backward compatibility. They may be removed in a future release.
 """
 
-import logging
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -14,9 +12,6 @@ from app.dependencies import get_current_user, get_db
 from app.schemas.roster import MentorAccessListResponse, MentorAccessPayload, MentorAccessRecord
 from internship_activity_tracker.application import mentor_access_service
 from internship_activity_tracker.infrastructure.models import User
-
-logger = logging.getLogger(__name__)
-logger.warning("mentor_access router is deprecated and may be removed in a future release.")
 
 router = APIRouter(tags=["Mentor Access (Deprecated)"])
 

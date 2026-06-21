@@ -2,7 +2,7 @@ import asyncio
 import logging
 from urllib.parse import urlparse
 
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_PROJECTS
 
 logger = logging.getLogger(__name__)
@@ -15,19 +15,19 @@ async def get_user_projects_graphql(client, username: str) -> dict:
     """
     gql = await client._ensure_graphql_client()
 
-    data = await gql.query(GQL_USER_PROJECTS, {"username": username})
+    data = await gql.execute(GQL_USER_PROJECTS, {"username": username})
     user_data = data.get("user") or {}
 
     def _normalize(node: dict) -> dict:
         ns = node.get("namespace") or {}
         return {
-            "id": _parse_gid(node.get("id")),
+            "id": parse_gid(node.get("id")),
             "name": node.get("name"),
             "name_with_namespace": node.get("nameWithNamespace"),
             "web_url": node.get("webUrl"),
             "namespace": {
                 "path": ns.get("path"),
-                "kind": "user" if ns.get("path", "").lower() == username.lower() else "group",
+                "kind": "user" if (ns.get("path") or "").lower() == username.lower() else "group",
             },
         }
 

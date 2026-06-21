@@ -1,46 +1,76 @@
 import asyncio
 import logging
 
-import msgspec
-from glabflow._retry import default_retry
-from glabflow.models.merge_requests import MergeRequest
+from glabflow.graphql.builder import query as build_query
 
 from internship_activity_tracker.infrastructure.gitlab import users as gitlab_users
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.description_quality import analyze_description
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
-from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
-    GQL_USER_MRS_ASSIGNED,
-    GQL_USER_MRS_AUTHORED,
-)
-
-_mr_list_decoder = msgspec.json.Decoder(list[MergeRequest])
 
 logger = logging.getLogger(__name__)
 
 
-@default_retry
-async def _stream_authored_mrs(gl, user_id: int, **params) -> list[MergeRequest]:
-    """Stream authored MRs via typed API — /users/{id}/merge_requests."""
-    results = []
-    async for mr in gl.mrs.stream_for_user(user_id, **params):
-        results.append(mr)
-    return results
-
-
-@default_retry
-async def _stream_assigned_mrs(gl, **params) -> list[MergeRequest]:
-    """Stream assigned MRs via gl.paginate — /merge_requests?assignee_id=..."""
-    results = []
-    async for page in gl.paginate("merge_requests", **params):
-        results.extend(_mr_list_decoder.decode(page))
-    return results
+def _build_mr_query(role: str) -> str:
+    """Build a conservative user-scoped MR query compatible with this GitLab GraphQL schema."""
+    connection_name = (
+        "authoredMergeRequests"
+        if role == "Authored"
+        else "assignedMergeRequests"
+    )
+    q = (
+        build_query(f"GetUser{role}MergeRequests")
+        .arg("username", "$username", "String!")
+        .arg("after", "$after", "String")
+        .arg("first", "$first", "Int")
+        .arg("state", "$state", "MergeRequestState")
+    )
+    user_f = q.field("user", args={"username": "$username"})
+    mrs_f = user_f.field(
+        connection_name,
+        args={
+            "after": "$after",
+            "first": "$first",
+            "state": "$state",
+        },
+    )
+    mrs_f.field("pageInfo", fields=["hasNextPage", "endCursor"])
+    nodes_f = mrs_f.field("nodes")
+    for field_name in (
+        "id",
+        "iid",
+        "title",
+        "description",
+        "state",
+        "webUrl",
+        "createdAt",
+        "mergedAt",
+        "closedAt",
+        "updatedAt",
+        "totalTimeSpent",
+        "upvotes",
+        "userNotesCount",
+    ):
+        nodes_f.field(field_name)
+    nodes_f.field("author", fields=["username", "name"])
+    if role == "Assigned":
+        assignees_f = nodes_f.field("assignees")
+        assignees_f.field("nodes", fields=["username", "name"])
+    nodes_f.field("headPipeline", fields=["status"])
+    project_f = nodes_f.field("project", fields=["fullPath", "name"])
+    project_f.field("id")
+    commits = nodes_f.field("commits", args={"first": 100})
+    commits.field("nodes", fields=["title", "sha"])
+    if role == "Authored":
+        timelogs = nodes_f.field("timelogs", args={"first": 100})
+        timelogs.field("nodes", fields=["timeSpent", "spentAt"])
+    return q.build()
 
 
 def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, dict]:
     """Normalize a GraphQL MR node into the standard MR dict shape. Returns (int_id, mr_dict)."""
 
-    mr_int_id = _parse_gid(node.get("id")) or 0
-    project_int_id = _parse_gid((node.get("project") or {}).get("id"))
+    mr_int_id = parse_gid(node.get("id")) or 0
+    project_int_id = parse_gid((node.get("project") or {}).get("id"))
     state = node.get("state") or ""
     desc = node.get("description") or ""
     desc_quality = analyze_description(desc)
@@ -49,11 +79,9 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
     head_pipeline = {"status": pipeline["status"]} if pipeline else None
     time_spent = node.get("totalTimeSpent") or 0
 
-    # Store commit messages for Phase 4 inline evaluation
     commit_nodes = (node.get("commits") or {}).get("nodes") or []
     commit_msgs = [c.get("title", "") or "" for c in commit_nodes]
 
-    # Extract embedded timelogs already returned by GQL_USER_MRS_AUTHORED
     tl_nodes = (node.get("timelogs") or {}).get("nodes") or []
     embedded_timelogs = [
         {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt"), "summary": None}
@@ -82,7 +110,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "quality": desc_quality["quality_label"],
         "feedback": desc_quality["feedback"],
         "_username": username,
-        "_commit_msgs": commit_msgs,  # used by Phase 4 inline evaluation
+        "_commit_msgs": commit_msgs,
         "timelogs": embedded_timelogs,
     }
 
@@ -95,7 +123,7 @@ async def get_user_mrs_graphql(
     project_ids: list | None = None,
 ) -> tuple[list[dict], dict]:
     """
-    Fetch authored + assigned MRs via GraphQL (~2 paginated queries instead of 2+ REST pages each).
+    Fetch authored + assigned MRs via shipped glabflow user MR queries.
     Returns (mrs_list, stats) with the exact same shape as get_user_mrs_async().
     """
     gql = await client._ensure_graphql_client()
@@ -104,10 +132,17 @@ async def get_user_mrs_graphql(
     pid_set = set(project_ids) if project_ids else None
     stats = {"total": 0, "merged": 0, "closed": 0, "opened": 0, "pending": 0, "assigned": 0}
 
+    authored_query = _build_mr_query("Authored")
+    assigned_query = _build_mr_query("Assigned")
+
     async def _paginate_authored() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_MRS_AUTHORED, {"username": username, "after": after})
+            data = await gql.execute(
+                authored_query,
+                {"username": username, "after": after},
+                skip_complexity_check=True,
+            )
             conn = ((data.get("user") or {}).get("authoredMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
@@ -135,7 +170,11 @@ async def get_user_mrs_graphql(
     async def _paginate_assigned() -> None:
         after = None
         while True:
-            data = await gql.query(GQL_USER_MRS_ASSIGNED, {"username": username, "after": after})
+            data = await gql.execute(
+                assigned_query,
+                {"username": username, "after": after},
+                skip_complexity_check=True,
+            )
             conn = ((data.get("user") or {}).get("assignedMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
@@ -162,187 +201,32 @@ async def get_user_mrs_graphql(
             after = pi["endCursor"]
 
     await asyncio.gather(_paginate_authored(), _paginate_assigned())
-    logger.info(f"[GraphQL/MRs] Fetched {stats['total']} MRs for {username}")
+    logger.info(f"[glabflow/GQL/MRs] Fetched {stats['total']} MRs for {username}")
     return list(mrs_dict.values()), stats
 
 
 async def get_user_mrs_async(client, user_id, username=None, since=None, until=None, project_ids=None):
     """
-    Async fetch Merge Requests. Tries GraphQL first, falls back to REST.
+    Async fetch Merge Requests via glabflow-native GraphQL only.
+    username is required; raises if not provided or GraphQL fails.
     """
-    if username:
-        try:
-            return await get_user_mrs_graphql(client, username, since, until, project_ids)
-        except Exception as exc:
-            logger.warning(f"[GraphQL/MRs] Fast path failed, falling back to REST: {exc}")
-
-    mrs_dict = {}
-    pid_set = set(project_ids) if project_ids else None
-
-    stats = {
-        "total": 0,
-        "merged": 0,
-        "closed": 0,
-        "opened": 0,
-        "pending": 0,
-        "assigned": 0,
-    }
-
-    date_params: dict = {}
-    if since:
-        date_params["created_after"] = since
-    if until:
-        date_params["created_before"] = until
-
-    gl = await client._ensure_rest_client()
-
-    # Run authored and assigned fetches concurrently via typed API
-    authored_items, assigned_items = await asyncio.gather(
-        _stream_authored_mrs(gl, user_id, scope="all", **date_params),
-        _stream_assigned_mrs(gl, assignee_id=user_id, scope="all", **date_params),
-    )
-
-    for items, role_label in [(authored_items, "Authored"), (assigned_items, "Assigned")]:
-        for item in items:
-            if pid_set is not None and item.project_id not in pid_set:
-                continue
-
-            if role_label == "Assigned":
-                stats["assigned"] += 1
-
-            if item.id in mrs_dict:
-                existing_role = mrs_dict[item.id]["role"]
-                if existing_role != role_label and existing_role != "Authored & Assigned":
-                    mrs_dict[item.id]["role"] = "Authored & Assigned"
-            else:
-                state = item.state
-                desc_quality = analyze_description(item.description or "")
-                mrs_dict[item.id] = {
-                    "id": item.id,
-                    "title": item.title,
-                    "description": item.description,
-                    "project_id": item.project_id,
-                    "iid": item.iid,
-                    "web_url": item.web_url,
-                    "state": state,
-                    "created_at": item.created_at,
-                    "merged_at": item.merged_at,
-                    "closed_at": item.closed_at,
-                    "role": role_label,
-                    "upvotes": item.upvotes or 0,
-                    "user_notes_count": item.user_notes_count or 0,
-                    "time_stats": {},
-                    "head_pipeline": None,
-                    "desc_score": desc_quality["description_score"],
-                    "quality": desc_quality["quality_label"],
-                    "feedback": desc_quality["feedback"],
-                    "_username": username,
-                }
-                stats["total"] += 1
-                if state == "merged":
-                    stats["merged"] += 1
-                elif state == "closed":
-                    stats["closed"] += 1
-                elif state == "opened":
-                    stats["opened"] += 1
-                    stats["pending"] += 1
-
-    return list(mrs_dict.values()), stats
+    if not username:
+        raise ValueError("username is required for glabflow-native GraphQL MR fetch")
+    return await get_user_mrs_graphql(client, username, since, until, project_ids)
 
 
 def get_user_mrs(client, user_id, username=None, since=None, until=None, project_ids=None):
     """
-    Fetch Merge Requests:
-    - Authored MRs (GET /merge_requests?author_id=:id)
-    - Assigned MRs (GET /merge_requests?assignee_id=:id)
-
-    Returns:
-      - mrs_list: List of MR dicts
-      - stats: Dict {total, merged, closed, opened, pending, assigned}
+    Sync wrapper over the glabflow-native GraphQL MR fetch path.
+    Username is required to match the async implementation.
     """
-    mrs_dict = {}
-    pid_set = set(project_ids) if project_ids else None
-
-    stats = {
-        "total": 0,
-        "merged": 0,
-        "closed": 0,
-        "opened": 0,
-        "pending": 0,
-        "assigned": 0,
-    }
-
-    date_params: dict = {}
-    if since:
-        date_params["created_after"] = since
-    if until:
-        date_params["created_before"] = until
-
-    def fetch_and_add(base_params: dict, role_label: str) -> None:
-        try:
-            params = {**base_params, **date_params}
-            items = client._get_paginated("/merge_requests", params=params, per_page=50, max_pages=10)
-            for item in items:
-                if pid_set is not None and item.get("project_id") not in pid_set:
-                    continue
-
-                if role_label == "Assigned":
-                    stats["assigned"] += 1
-
-                if item["id"] in mrs_dict:
-                    existing_role = mrs_dict[item["id"]]["role"]
-                    if existing_role != role_label and existing_role != "Authored & Assigned":
-                        mrs_dict[item["id"]]["role"] = "Authored & Assigned"
-                else:
-                    state = item.get("state")
-                    desc_quality = analyze_description(item.get("description", ""))
-                    mrs_dict[item["id"]] = {
-                        "id": item["id"],
-                        "title": item.get("title"),
-                        "description": item.get("description"),
-                        "project_id": item.get("project_id"),
-                        "iid": item.get("iid"),
-                        "web_url": item.get("web_url"),
-                        "state": state,
-                        "created_at": item.get("created_at"),
-                        "merged_at": item.get("merged_at"),
-                        "closed_at": item.get("closed_at"),
-                        "role": role_label,
-                        "upvotes": item.get("upvotes", 0),
-                        "user_notes_count": item.get("user_notes_count", 0),
-                        "time_stats": item.get("time_stats", {}),
-                        "head_pipeline": item.get("head_pipeline"),
-                        "desc_score": desc_quality["description_score"],
-                        "quality": desc_quality["quality_label"],
-                        "feedback": desc_quality["feedback"],
-                        "_username": username,
-                    }
-
-                    stats["total"] += 1
-                    if state == "merged":
-                        stats["merged"] += 1
-                    elif state == "closed":
-                        stats["closed"] += 1
-                    elif state == "opened":
-                        stats["opened"] += 1
-                        stats["pending"] += 1
-
-        except Exception:
-            pass
-
-    # 1. Authored
-    fetch_and_add({"author_id": user_id, "scope": "all"}, "Authored")
-    # 2. Assigned
-    fetch_and_add({"assignee_id": user_id, "scope": "all"}, "Assigned")
-
-    return list(mrs_dict.values()), stats
+    if not username:
+        raise ValueError("username is required for glabflow-native GraphQL MR fetch")
+    return client._run_sync(get_user_mrs_graphql(client, username, since, until, project_ids), timeout=60)
 
 
 def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
-    """
-    Fetch live MR compliance metrics using GraphQL-first queries for the selected user.
-    Falls back to REST if GraphQL fails.
-    """
+    """Fetch live MR compliance metrics via glabflow-native GraphQL queries for the selected user."""
     stats = {
         "No Description": 0,
         "Failed Pipelines": 0,
@@ -371,13 +255,7 @@ def get_single_user_live_mr_compliance(client, project_ids, selected_user_name):
             mrs_list, _mr_stats = await get_user_mrs_graphql(client, selected_user_name)
             return [mr for mr in mrs_list if pid_set is None or mr.get("project_id") in pid_set]
 
-        try:
-            target_mrs = client._run_sync(_fetch_via_graphql(), timeout=60)
-        except Exception:
-            user_id = target_user["id"]
-            params = {"author_id": user_id, "scope": "all", "per_page": 100}
-            mrs = client._get_paginated("/merge_requests", params=params)
-            target_mrs = [mr for mr in mrs if pid_set is None or mr.get("project_id") in pid_set]
+        target_mrs = client._run_sync(_fetch_via_graphql(), timeout=60)
 
         if not target_mrs:
             return stats, problematic_mrs

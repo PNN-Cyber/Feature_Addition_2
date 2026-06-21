@@ -1,7 +1,5 @@
-import asyncio
 import logging
 
-import msgspec
 from glabflow import fanout
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_GROUPS
@@ -15,7 +13,7 @@ async def get_user_groups_graphql(client, username: str) -> list[dict]:
     gql = await client._ensure_graphql_client()
 
     groups_list: list[dict] = []
-    data = await gql.query(GQL_USER_GROUPS, {"username": username})
+    data = await gql.execute(GQL_USER_GROUPS, {"username": username})
     nodes = ((data.get("user") or {}).get("groups") or {}).get("nodes") or []
     seen: set[str] = set()
     for g in nodes:

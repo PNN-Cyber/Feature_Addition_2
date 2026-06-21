@@ -28,7 +28,7 @@ async def read_file_content_gql(gl, project_full_path: str, file_path: str, ref:
     if not gql:
         return None
     try:
-        data = await gql.query(GQL_PROJECT_FILE, {"fullPath": project_full_path, "path": file_path, "ref": ref})
+        data = await gql.execute(GQL_PROJECT_FILE, {"fullPath": project_full_path, "path": file_path, "ref": ref})
         blobs = ((data.get("project") or {}).get("repository") or {}).get("blobs") or {}
         nodes = blobs.get("nodes") or []
         if nodes and nodes[0].get("rawBlob"):
@@ -72,7 +72,7 @@ async def list_all_files_gql(gl, project_full_path: str, ref: str = "main") -> L
     if not gql:
         return []
     try:
-        data = await gql.query(GQL_PROJECT_TREE, {"fullPath": project_full_path, "ref": ref})
+        data = await gql.execute(GQL_PROJECT_TREE, {"fullPath": project_full_path, "ref": ref})
         tree = ((data.get("project") or {}).get("repository") or {}).get("tree") or {}
         blobs = tree.get("blobs") or {}
         return [n.get("path", "") for n in (blobs.get("nodes") or []) if n.get("path")]

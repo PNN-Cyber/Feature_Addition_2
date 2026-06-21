@@ -8,10 +8,11 @@ from typing import Any
 import glabflow
 import msgspec
 from glabflow._retry import default_retry
+from glabflow.graphql import GraphQLClient as GlabflowGraphQLClient
 from glabflow.graphql.rest_cache import RestCache
 
+from . import commits
 from .bridge import get_global_loop, run_on_loop
-from .graphql_client import GitLabGraphQLClient
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -68,13 +69,15 @@ class GitLabClient:
         self.is_oauth = is_oauth
         self.error_msg = None
         self._gl: glabflow.Client | None = None
-        self._gql: GitLabGraphQLClient | None = None
+        self._gql_gl: glabflow.Client | None = None
+        self._gql: GlabflowGraphQLClient | None = None
         self._sem: asyncio.Semaphore | None = None
         self._rest_init_lock = asyncio.Lock()
         self._graphql_init_lock = asyncio.Lock()
         self._rest_init_error: str | None = None
         self._graphql_init_error: str | None = None
         self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
+        commits.register_rest_cache(self._rest_cache)
 
         # All operations are now bridged to a single, persistent global loop.
         self._loop = get_global_loop()
@@ -118,7 +121,7 @@ class GitLabClient:
                 logger.error("GitLabClient REST init failed base_url=%s error=%s", self.base_url, self._rest_init_error)
                 raise RuntimeError(f"GitLab REST client initialization failed: {self._rest_init_error}") from e
 
-    async def _ensure_graphql_client(self) -> GitLabGraphQLClient:
+    async def _ensure_graphql_client(self) -> GlabflowGraphQLClient:
         gql = self._gql
         if gql is not None:
             return gql
@@ -132,8 +135,18 @@ class GitLabClient:
 
             logger.info("GitLabClient GraphQL init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
             try:
-                gql = GitLabGraphQLClient(self.base_url, self.token, self.is_oauth)
-                await gql.__aenter__()
+                ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
+                gql_gl = glabflow.Client(
+                    base_url=self.base_url,
+                    token=self.token,
+                    auth_type="bearer" if self.is_oauth else "token",
+                    concurrency=25,
+                    timeout=30.0,
+                    ssl=ssl_verify,
+                )
+                await gql_gl.__aenter__()
+                self._gql_gl = gql_gl
+                gql = GlabflowGraphQLClient(gql_gl)
                 self._gql = gql
                 logger.info("GitLabClient GraphQL init complete base_url=%s", self.base_url)
                 return gql
@@ -153,7 +166,7 @@ class GitLabClient:
         return self._gl
 
     @property
-    def gql(self) -> GitLabGraphQLClient | None:
+    def gql(self) -> GlabflowGraphQLClient | None:
         """Returns the GraphQL client instance."""
         return self._gql
 
@@ -305,14 +318,44 @@ class GitLabClient:
                 )
                 flags["no_semantic_commits"] = not has_any_semantic
             else:
-                m_commits = await self._gl.mrs.list_commits(pid, iid)
-                if m_commits and isinstance(m_commits, list):
+                commit_msgs: list[str] = []
+                project_path = mr.get("project_path")
+                if project_path:
+                    try:
+                        gql_client = await self._ensure_graphql_client()
+                        from glabflow.graphql import get_merge_request_commits
+
+                        q = get_merge_request_commits()
+                        data = await gql_client.execute(
+                            str(q),
+                            {"fullPath": project_path, "iid": str(iid), "after": None, "first": 100},
+                        )
+                        conn = (data.get("project") or {}).get("mergeRequest") or {}
+                        nodes = (conn.get("commitsWithoutMergeCommits") or {}).get("nodes") or []
+                        commit_msgs = [c.get("title", "") or "" for c in nodes]
+                    except Exception:
+                        pass
+                if not commit_msgs:
+                    try:
+                        m_commits = await self._gl.mrs.list_commits(pid, iid)
+                        if m_commits and isinstance(m_commits, list):
+                            commit_msgs = [
+                                str(
+                                    c.get("message", "")
+                                    if isinstance(c, dict)
+                                    else getattr(c, "message", "")
+                                ).lower()
+                                for c in m_commits
+                            ]
+                    except Exception:
+                        pass
+                if commit_msgs:
                     has_any_semantic = any(
                         re.match(
                             r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
-                            str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower(),
+                            msg.lower(),
                         )
-                        for c in m_commits
+                        for msg in commit_msgs
                     )
                     flags["no_semantic_commits"] = not has_any_semantic
                 else:
@@ -699,10 +742,10 @@ class GitLabClient:
         return self._run_sync(self._async_get_paginated(endpoint, params, per_page, max_pages))
 
     async def _shutdown(self) -> None:
-        gql = self._gql
+        gql_gl = self._gql_gl
+        if gql_gl is not None:
+            await gql_gl.__aexit__(None, None, None)
         gl = self._gl
-        if gql is not None:
-            await gql.__aexit__(None, None, None)
         if gl is not None:
             await gl.__aexit__(None, None, None)
 
@@ -718,6 +761,7 @@ class GitLabClient:
             logger.error("GitLabClient cleanup failed base_url=%s error=%s", self.base_url, e)
         finally:
             self._gql = None
+            self._gql_gl = None
             self._gl = None
             self._sem = None
             self._rest_init_error = None
