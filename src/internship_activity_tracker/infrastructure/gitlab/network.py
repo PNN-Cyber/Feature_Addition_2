@@ -2,11 +2,9 @@ import logging
 import os
 from typing import Any, Dict, List, Union
 
-import aiohttp
 import glabflow
 import msgspec
-
-from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_CURRENT_USER
+from glabflow.graphql.builder import query as build_query
 
 from .bridge import run_on_loop as _run_sync
 
@@ -32,43 +30,39 @@ def _decode(raw: Any) -> Union[Dict[Any, Any], List[Any]]:
 
 def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False):
     """
-    Fetch authenticated user using GraphQL first, then fallback to REST.
+    Fetch authenticated user using glabflow-native GraphQL query, then fallback to REST.
     """
 
     async def _fetch_graphql():
-        ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
-        connector = aiohttp.TCPConnector(ssl=ssl_verify)
-        headers = (
-            {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
-            if is_oauth
-            else {"Content-Type": "application/json", "PRIVATE-TOKEN": token}
-        )
-        timeout = aiohttp.ClientTimeout(sock_connect=10, sock_read=DEFAULT_TIMEOUT)
-        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
-            endpoint = f"{base_url.rstrip('/')}/api/graphql"
-            async with session.post(endpoint, json={"query": GQL_CURRENT_USER}, headers=headers) as resp:
-                resp.raise_for_status()
-                result: dict = await resp.json(content_type=None)
-                data = result.get("data") or {}
-                node = data.get("currentUser") or {}
-                if node.get("username"):
-                    return {
-                        "id": node.get("id"),
-                        "username": node.get("username"),
-                        "name": node.get("name"),
-                        "avatar_url": node.get("avatarUrl"),
-                        "web_url": node.get("webUrl"),
-                        "public_email": node.get("publicEmail") or "",
-                        "email": node.get("publicEmail") or "",
-                        "created_at": node.get("createdAt"),
-                        "state": node.get("state"),
-                    }
-                raise Exception("Authentication failed or user not found via GraphQL.")
+        async with glabflow.Client(
+            base_url=base_url.rstrip("/"),
+            token=token,
+            auth_type="bearer" if is_oauth else "token",
+            timeout=DEFAULT_TIMEOUT,
+            ssl=os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t"),
+        ) as gl:
+            gql = glabflow.graphql.GraphQLClient(gl)
+            q = _build_current_user_query()
+            data = await gql.execute(str(q))
+            node = data.get("currentUser") or {}
+            if node.get("username"):
+                return {
+                    "id": node.get("id"),
+                    "username": node.get("username"),
+                    "name": node.get("name"),
+                    "avatar_url": node.get("avatarUrl"),
+                    "web_url": node.get("webUrl"),
+                    "public_email": node.get("publicEmail") or "",
+                    "email": node.get("publicEmail") or "",
+                    "created_at": node.get("createdAt"),
+                    "state": node.get("state"),
+                }
+            raise Exception("Authentication failed or user not found via GraphQL.")
 
     try:
         return _run_sync(_fetch_graphql())
     except Exception as exc:
-        logger.warning("[GraphQL/User] get_user_from_token failed, falling back to REST: %s", exc)
+        logger.warning("[glabflow/GQL/User] get_user_from_token failed, falling back to REST: %s", exc)
 
     async def _fetch_rest():
         api_base = base_url.rstrip("/") + "/api/v4"
@@ -120,3 +114,20 @@ def validate_token(base_url: str, token: str, *, is_oauth: bool = False) -> bool
         return True
     except Exception:
         return False
+
+
+def _build_current_user_query():
+    """Build a conservative CurrentUser query compatible with older GitLab GraphQL schemas."""
+    q = build_query("GetCurrentUser").field("currentUser")
+    for field_name in (
+        "id",
+        "username",
+        "name",
+        "avatarUrl",
+        "webUrl",
+        "publicEmail",
+        "createdAt",
+        "state",
+    ):
+        q.field(field_name)
+    return q.build()

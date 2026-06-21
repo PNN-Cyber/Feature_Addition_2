@@ -43,7 +43,11 @@ def get_standup_overview(db: Session = Depends(get_db), current_user: User = Dep
 )
 def get_standup_daily_status(
     request: Request,
-    date: str = Query(..., description="Date to check standup status for (YYYY-MM-DD).", example="2025-06-14"),
+    date: str = Query(
+        ...,
+        description="Date to check standup status for (YYYY-MM-DD).",
+        examples={"default": {"summary": "Example", "value": "2025-06-14"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -69,7 +73,11 @@ def get_standup_daily_status(
 )
 def get_standup_weekly_status(
     request: Request,
-    date: str = Query(..., description="Any date within the target week (YYYY-MM-DD).", example="2025-06-14"),
+    date: str = Query(
+        ...,
+        description="Any date within the target week (YYYY-MM-DD).",
+        examples={"default": {"summary": "Example", "value": "2025-06-14"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -94,8 +102,16 @@ def get_standup_weekly_status(
 )
 def get_standup_analytics(
     request: Request,
-    start: str = Query(..., description="Start of the date range (YYYY-MM-DD).", example="2025-06-01"),
-    end: str = Query(..., description="End of the date range (YYYY-MM-DD).", example="2025-06-14"),
+    start: str = Query(
+        ...,
+        description="Start of the date range (YYYY-MM-DD).",
+        examples={"default": {"summary": "Example", "value": "2025-06-01"}},
+    ),
+    end: str = Query(
+        ...,
+        description="End of the date range (YYYY-MM-DD).",
+        examples={"default": {"summary": "Example", "value": "2025-06-14"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -141,7 +157,12 @@ def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_
     responses=_401,
 )
 def search_standup_users(
-    query: str = Query(default="", min_length=0, description="Search term (name or username). Can be empty.", example="alice"),
+    query: str = Query(
+        default="",
+        min_length=0,
+        description="Search term (name or username). Can be empty.",
+        examples={"default": {"summary": "Example", "value": "alice"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -161,7 +182,11 @@ def search_standup_users(
 def verify_standup_intern(
     corpus_username: str,
     request: Request,
-    date: str = Query(..., description="Date to verify (YYYY-MM-DD).", example="2025-06-14"),
+    date: str = Query(
+        ...,
+        description="Date to verify (YYYY-MM-DD).",
+        examples={"default": {"summary": "Example", "value": "2025-06-14"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),

@@ -1,23 +1,60 @@
-import asyncio
 import concurrent.futures
 import logging
 import threading
+import weakref
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
+from glabflow import fanout, on_http_error
+from glabflow._errors import ForbiddenError
+from glabflow._retry import make_retry
+
+# Stronger retry for commit fetches: up to 6 attempts, wait up to 60 s (respects Retry-After).
+_commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp_base=2.0)
+
+
+class ProjectAccessError(ForbiddenError):
+    """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
 logger = logging.getLogger(__name__)
+_REGISTERED_REST_CACHES: set[weakref.ReferenceType] = set()
 
-# Batch-scoped cache: raw commits keyed by (project_id, since, until).
-# Cleared at the start of each batch run so interns that share the same project
-# pay the API cost only once per batch instead of once per intern.
-_raw_commits_cache: dict[tuple, list] = {}
-_project_locks: dict[int, asyncio.Lock] = {}
+
+def register_rest_cache(cache) -> None:
+    """Register a client rest cache so compatibility clear calls can flush it."""
+    try:
+        _REGISTERED_REST_CACHES.add(weakref.ref(cache))
+    except TypeError:
+        return
 
 def clear_commit_cache() -> None:
-    """Clear the per-batch commit cache. Call once before each batch run."""
-    _raw_commits_cache.clear()
-    _project_locks.clear()
+    """Clear all registered per-client REST caches used by commit fetching."""
+    dead_refs = set()
+    for cache_ref in _REGISTERED_REST_CACHES:
+        cache = cache_ref()
+        if cache is None:
+            dead_refs.add(cache_ref)
+            continue
+        try:
+            cache.clear()
+        except Exception:
+            continue
+    _REGISTERED_REST_CACHES.difference_update(dead_refs)
+
+
+def _author_terms_for_user(user: dict) -> list[str]:
+    terms: list[str] = []
+    for raw in (
+        user.get("override_email"),
+        user.get("global_email"),
+        user.get("override_username"),
+        user.get("global_username"),
+        user.get("username"),
+    ):
+        value = str(raw or "").strip().lower()
+        if value and value not in terms:
+            terms.append(value)
+    return terms
 
 
 async def get_user_commits_async(client, user, projects, since=None, until=None):
@@ -51,6 +88,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
         global_username = (db_g_username or user.get("global_username") or "").lower()
         global_email = (db_g_email or user.get("global_email") or "").lower()
+    author_terms = _author_terms_for_user(user)
     ist = timezone(timedelta(hours=5, minutes=30))
 
     morn_start = datetime.strptime("09:00", "%H:%M").time()
@@ -67,32 +105,28 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     async def _fetch_project_commits(project):
         pid = project.get("id")
         pname = project.get("name_with_namespace")
-        search_term = global_email or global_username
-        if not search_term:
+        if not author_terms:
             return {"pid": pid, "commits": [], "count": 0, "error": None}
 
         try:
-            cache_key = (pid, since, until)
-            if cache_key not in _raw_commits_cache:
-                if pid not in _project_locks:
-                    _project_locks[pid] = asyncio.Lock()
-                async with _project_locks[pid]:
-                    if cache_key not in _raw_commits_cache:
-                        raw = await _fetch_project_commits_rest(client, pid, since, until)
-                        _raw_commits_cache[cache_key] = raw or []
-            commits_data = _raw_commits_cache[cache_key]
+            try:
+                raw = await _fetch_project_commits_typed(client, pid, author_terms, since, until)
+            except ProjectAccessError:
+                logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
+                return {"pid": pid, "commits": [], "count": 0, "error": None}
+            commits_data = raw or []
 
             p_commits = []
             v_count = 0
             p_seen = set()
 
             for c in commits_data or []:
-                sha = c.get("id")
+                sha = c.id
                 if not sha or sha in p_seen:
                     continue
 
-                c_author_name = (c.get("author_name", "") or "").lower()
-                c_author_email = (c.get("author_email", "") or "").lower()
+                c_author_name = (c.author_name or "").lower()
+                c_author_email = (c.author_email or "").lower()
 
                 is_match = False
                 if global_email and c_author_email == global_email:
@@ -107,19 +141,24 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                         {
                             "sha": sha,
                             "pname": pname,
-                            "title": c.get("title"),
-                            "created_at": c.get("authored_date") or c.get("created_at"),
-                            "author_name": c.get("author_name"),
-                            "short_id": c.get("short_id"),
-                            "web_url": c.get("web_url"),
+                            "title": c.title,
+                            "created_at": c.authored_date or c.created_at,
+                            "author_name": c.author_name,
+                            "short_id": c.short_id,
+                            "web_url": c.web_url,
                         }
                     )
             return {"pid": pid, "commits": p_commits, "count": v_count, "error": None}
         except Exception as e:
             return {"pid": pid, "commits": [], "count": 0, "error": str(e)}
 
-    # Fetch all projects concurrently
-    results = await asyncio.gather(*[_fetch_project_commits(p) for p in projects])
+    async def _aiter_projects():
+        for p in projects:
+            yield p
+
+    results = []
+    async for result in fanout(_aiter_projects(), _fetch_project_commits, concurrency=5):
+        results.append(result)
 
     for res in results:
         pid = res["pid"]
@@ -172,23 +211,45 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     return all_commits, project_commit_counts, stats
 
 
-async def _fetch_project_commits_rest(
-    client, pid: int,
-    since: str | None = None, until: str | None = None,
-) -> list[dict]:
-    """Fetch commits via REST API (all branches)."""
-    api_params: dict = {"all": "true", "with_stats": "false"}
+@on_http_error(ProjectAccessError, status_code=(403, 404))
+async def _fetch_project_commits_typed(
+    client,
+    pid: int,
+    author_terms: list[str],
+    since: str | None = None,
+    until: str | None = None,
+) -> list:
+    """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs."""
+    gl = await client._ensure_rest_client()
+    base_params: dict = {"all": "true", "with_stats": "false"}
     if since:
-        api_params["since"] = since
+        base_params["since"] = since
     if until:
-        api_params["until"] = until
-    raw = await client._async_get_paginated(
-        f"/projects/{pid}/repository/commits",
-        params=api_params,
-        per_page=100,
-        max_pages=500,
-    )
-    return raw or []
+        base_params["until"] = until
+
+    async def _collect_for_term(author_term: str) -> list:
+        params = {**base_params, "author": author_term}
+
+        @_commit_retry
+        async def _collect():
+            results = []
+            async for commit in gl.commits.stream_for_project(pid, **params):
+                results.append(commit)
+            return results
+
+        return await _collect()
+
+    deduped: list = []
+    seen_ids: set[str] = set()
+    for author_term in author_terms:
+        results = await _collect_for_term(author_term)
+        for commit in results:
+            sha = getattr(commit, "id", None)
+            if not sha or sha in seen_ids:
+                continue
+            seen_ids.add(sha)
+            deduped.append(commit)
+    return deduped
 
 
 def get_user_commits(client, user, projects, since=None, until=None):

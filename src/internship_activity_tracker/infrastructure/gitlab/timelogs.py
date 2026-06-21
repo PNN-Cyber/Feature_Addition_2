@@ -2,9 +2,10 @@
 Timelog fetching strategies for GitLab Weekly Performance Tracker.
 
 Strategy order (most reliable first):
-  1. Global  GET /timelogs?user_id=...  — catches all projects
-  2. Per-project GET /projects/:id/timelogs — supplements in case global is restricted
-  3. Issue/MR time_stats fallback — used when timelog endpoints return nothing
+  1. glabflow-native global timelogs GraphQL query
+  2. Global  GET /timelogs?user_id=...  — catches all projects
+  3. Per-project GET /projects/:id/timelogs — supplements in case global is restricted
+  4. Issue/MR time_stats fallback — used when timelog endpoints return nothing
 """
 
 import asyncio
@@ -13,10 +14,33 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from internship_activity_tracker.infrastructure.gitlab.graphql_client import _parse_gid
-from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_USER_TIMELOGS
+from glabflow.graphql import get_global_timelogs
+
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
+
+
+def _build_global_timelogs_query(start_str: str, end_str: str, username: str):
+    """Extend glabflow's global timelog query with issue and merge request parent fields."""
+    q = get_global_timelogs(start_date=start_str, end_date=end_str, username=username)
+    global_timelogs_f = q.fields[0]
+    nodes_f = next((field for field in global_timelogs_f.fields if field.name == "nodes"), None)
+    if nodes_f is None:
+        return q
+
+    issue_f = nodes_f.field("issue")
+    for field_name in ("id", "iid", "title", "state", "projectId"):
+        issue_f.field(field_name)
+
+    mr_f = nodes_f.field("mergeRequest")
+    for field_name in ("id", "iid", "title", "state"):
+        mr_f.field(field_name)
+    mr_project_f = mr_f.field("project")
+    mr_project_f.field("id")
+    mr_project_f.field("fullPath")
+
+    return q
 
 
 async def fetch_user_timelogs_graphql(
@@ -26,76 +50,68 @@ async def fetch_user_timelogs_graphql(
     end_date: date,
 ) -> list[dict[str, Any]]:
     """
-    Fetch timelogs via GraphQL — one paginated query instead of N per-project REST calls.
+    Fetch timelogs via glabflow-native global timelogs GraphQL query.
     Returns list in the same shape consumed by aggregate_daily_time_categorized().
     """
-    gql = gl_client._gql
-    if not gql:
-        raise RuntimeError("GraphQL client not available")
+    gql = await gl_client._ensure_graphql_client()
 
-    # Timelogs uses Time scalar (full ISO 8601 datetime), not Date
-    start_str = (start_date.isoformat() + "T00:00:00Z") if isinstance(start_date, date) else str(start_date)
-    end_str = (end_date.isoformat() + "T23:59:59Z") if isinstance(end_date, date) else str(end_date)
+    start_str = start_date.isoformat() if isinstance(start_date, date) else str(start_date)
+    end_str = end_date.isoformat() if isinstance(end_date, date) else str(end_date)
 
     all_timelogs: list[dict[str, Any]] = []
-    after = None
+
+    q = _build_global_timelogs_query(start_str, end_str, username)
+    variables: dict = {
+        "start_date": start_str,
+        "end_date": end_str,
+        "after": None,
+        "username": username,
+    }
 
     while True:
-        data = await gql.query(
-            GQL_USER_TIMELOGS,
-            {
-                "username": username,
-                "startDate": start_str,
-                "endDate": end_str,
-                "after": after,
-            },
-        )
-        conn = data.get("timelogs") or {}
+        data = await gql.execute(str(q), variables)
+        conn = data.get("globalTimelogs") or {}
         for node in conn.get("nodes") or []:
             issue_node = node.get("issue") or {}
             mr_node = node.get("mergeRequest") or {}
             proj_node = node.get("project") or {}
 
-            # Normalize to shape expected by aggregate_daily_time_categorized()
             all_timelogs.append(
                 {
-                    "id": None,  # GraphQL timelogs have a GID but no integer id needed here
-                    "time_spent": node.get("timeSpent") or 0,
-                    "spent_at": node.get("spentAt"),
+                    "id": None,
+                    "time_spent": node.get("duration") or 0,
+                    "spent_at": node.get("spentAt") or node.get("createdAt"),
                     "summary": node.get("summary"),
-                    # Issue linkage
-                    "issue_id": _parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
+                    "issue_id": parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
                     "issue_iid": issue_node.get("iid"),
                     "issue": {
                         "iid": issue_node.get("iid"),
                         "title": issue_node.get("title"),
                         "state": issue_node.get("state"),
-                        "project_id": _parse_gid(issue_node.get("projectId")),
+                        "project_id": parse_gid(issue_node.get("projectId")),
                     }
                     if issue_node
                     else None,
-                    # MR linkage
-                    "merge_request_id": _parse_gid(mr_node.get("id")) if mr_node.get("id") else None,
+                    "merge_request_id": parse_gid(mr_node.get("id")) if mr_node.get("id") else None,
                     "merge_request_iid": mr_node.get("iid"),
                     "merge_request": {
                         "iid": mr_node.get("iid"),
                         "title": mr_node.get("title"),
                         "state": mr_node.get("state"),
-                        "project_id": _parse_gid((mr_node.get("project") or {}).get("id")),
+                        "project_id": parse_gid((mr_node.get("project") or {}).get("id")),
                     }
                     if mr_node
                     else None,
-                    # Project
-                    "project_id": _parse_gid(proj_node.get("id")) if proj_node else None,
+                    "project_id": parse_gid(proj_node.get("id")) if proj_node else None,
                 }
             )
 
         pi = conn.get("pageInfo") or {}
         if not pi.get("hasNextPage"):
             break
-        after = pi["endCursor"]
+        variables["after"] = pi["endCursor"]
 
-    logger.info(f"[GraphQL/Timelogs] Fetched {len(all_timelogs)} timelogs for {username}")
+    logger.info(f"[glabflow/GQL/Timelogs] Fetched {len(all_timelogs)} timelogs for {username}")
     return all_timelogs
 
 
@@ -169,7 +185,6 @@ def fetch_user_timelogs_from_projects(
             count += 1
         return count
 
-    # Strategy 1: global /timelogs
     try:
         global_logs = gl_client._get("/timelogs", params=params)
         count = _add_logs(global_logs)
@@ -177,7 +192,6 @@ def fetch_user_timelogs_from_projects(
     except Exception as exc:
         logger.warning(f"[Timelogs] Global /timelogs failed ({type(exc).__name__}: {exc}) — will try per-project")
 
-    # Strategy 2: per-project /timelogs
     for project in projects:
         project_id = project.get("id")
         if not project_id:
@@ -202,10 +216,7 @@ async def fetch_user_timelogs_from_projects_async(
     end_date: date,
     username: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Async fetch of timelogs via REST (global + per-project).
-    GraphQL timelogs require admin access for non-self users, so REST is used directly.
-    """
-
+    """Async fetch of timelogs via REST (global + per-project)."""
     seen_ids: set[int] = set()
     all_timelogs: list[dict[str, Any]] = []
 
@@ -229,7 +240,6 @@ async def fetch_user_timelogs_from_projects_async(
             count += 1
         return count
 
-    # Strategy 1: global /timelogs
     try:
         global_logs = await gl_client._async_get("/timelogs", params=params)
         count = _add_logs(global_logs)
@@ -237,7 +247,6 @@ async def fetch_user_timelogs_from_projects_async(
     except Exception as exc:
         logger.warning(f"[Timelogs/Async] Global /timelogs failed ({type(exc).__name__}: {exc})")
 
-    # Strategy 2: per-project /timelogs (Concurrent)
     async def _fetch_one(pid):
         try:
             return await gl_client._async_get(f"/projects/{pid}/timelogs", params=params)
@@ -277,11 +286,7 @@ def build_daily_time_from_time_stats(
     issue_formal_totals: dict[int, int] | None = None,
     mr_formal_totals: dict[int, int] | None = None,
 ) -> tuple[dict[str, int], dict[str, dict[str, int]]]:
-    """Fallback/Supplement: derive daily time from issue/MR time_stats.
-
-    Returns:
-        (Updated total_daily, Updated categorized_daily)
-    """
+    """Fallback/Supplement: derive daily time from issue/MR time_stats."""
     daily_totals: dict[str, int] = defaultdict(int)
     categorized: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
@@ -301,7 +306,6 @@ def build_daily_time_from_time_stats(
         act_timestamp = issue.get("closed_at") or issue.get("created_at", "")
         date_str = str(act_timestamp)[:10]
 
-        # Basic range check
         if not (pid and iid and start_date_str <= date_str <= end_date_str):
             continue
 
@@ -326,7 +330,6 @@ def build_daily_time_from_time_stats(
         act_timestamp = mr.get("merged_at") or mr.get("closed_at") or mr.get("updated_at", "")
         date_str = str(act_timestamp)[:10]
 
-        # Basic range check
         if not (pid and iid and start_date_str <= date_str <= end_date_str):
             continue
 
@@ -363,12 +366,10 @@ def aggregate_daily_time_categorized(
     mr_formal_totals: dict[int, int] = defaultdict(int)
     activity_timestamps: list[str] = []
 
-    # Build lookup for state by ID or IID
-    # Since timelogs from global endpoint might only have global IDs, we'll try to match both
-    issue_states = {}  # issue_id -> state
-    mr_states = {}  # mr_id -> state
-    issue_iid_states = {}  # (project_id, iid) -> state
-    mr_iid_states = {}  # (project_id, iid) -> state
+    issue_states = {}
+    mr_states = {}
+    issue_iid_states = {}
+    mr_iid_states = {}
 
     for iss in issues:
         state = iss.get("state", "opened")
@@ -391,7 +392,6 @@ def aggregate_daily_time_categorized(
         if not spent_at:
             continue
 
-        # Keep track of the full timestamp for exact activity tracking
         activity_timestamps.append(str(spent_at))
 
         log_date = str(spent_at)[:10]
@@ -402,10 +402,8 @@ def aggregate_daily_time_categorized(
         spent_int = int(time_spent)
         daily_totals[log_date] += spent_int
 
-        # Determine Category
         cat = "other"
 
-        # GitLab sometimes nests these or uses different keys
         iss_id = log.get("issue_id") or (log.get("issue") or {}).get("id")
         mr_id = log.get("merge_request_id") or (log.get("merge_request") or {}).get("id")
         iss_iid = log.get("issue_iid") or (log.get("issue") or {}).get("iid")
@@ -427,9 +425,8 @@ def aggregate_daily_time_categorized(
         elif pid and iss_iid and (pid, iss_iid) in issue_iid_states:
             cat = "issues_closed" if issue_iid_states[(pid, iss_iid)] == "closed" else "issues_open"
         else:
-            # Fallback if we can't find the item in our fetched lists
             if mr_iid or mr_id:
-                cat = "mrs_open"  # Default to open if state unknown
+                cat = "mrs_open"
             elif iss_iid or iss_id:
                 cat = "issues_open"
 

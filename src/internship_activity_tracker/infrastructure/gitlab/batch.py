@@ -2,12 +2,14 @@ import asyncio
 import atexit
 import concurrent.futures
 
+import glabflow
+
 from internship_activity_tracker.infrastructure.gitlab import commits, groups, issues, merge_requests, projects, users
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 
-# Global Thread Pool to limit total concurrent network operations across the app
-# This prevents "Connection Reset" errors when scanning multiple teams
-_GLOBAL_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+# 4 threads max — each thread runs its own async loop with fanout(commits, concurrency=5),
+# so peak REST load is 4 × 5 = 20 simultaneous requests instead of the old 8 × 20 = 160.
+_GLOBAL_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4)
 atexit.register(lambda: _GLOBAL_EXECUTOR.shutdown(wait=False))
 
 
@@ -158,6 +160,8 @@ def fetch_batch_commits(client, phase1_results):
     Returns {username: (all_commits, commit_stats)}.
     """
     commits.clear_commit_cache()
+    if hasattr(client, "_rest_cache"):
+        client._rest_cache.clear()
     empty_stats = {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
     commits_map: dict = {}
 
@@ -247,12 +251,14 @@ async def process_single_user_async(
     """
     Async worker to process a single user with maximum concurrency.
     """
+    import logging as _logging
     from datetime import date
 
     from internship_activity_tracker.infrastructure.gitlab.timelogs import (
         aggregate_daily_time_categorized,
         build_daily_time_from_time_stats,
         fetch_user_timelogs_from_projects_async,
+        fetch_user_timelogs_graphql,
     )
 
     username = username.strip()
@@ -338,17 +344,23 @@ async def process_single_user_async(
 
         total_time_spent = 0
         try:
-            timelog_projs = list(all_projs_list)
-            seen_t_pids = {p.get("id") for p in timelog_projs if p.get("id")}
-            for item in user_mrs + user_issues:
-                pid = item.get("project_id")
-                if pid and pid not in seen_t_pids:
-                    timelog_projs.append({"id": pid})
-                    seen_t_pids.add(pid)
-
-            timelogs_raw = await fetch_user_timelogs_from_projects_async(
-                client, user_id, timelog_projs, t_since, t_until, username=username
-            )
+            # GraphQL first — one query for all timelogs in the date range
+            try:
+                timelogs_raw = await fetch_user_timelogs_graphql(client, username, t_since, t_until)
+            except Exception as _tl_exc:
+                _logging.getLogger(__name__).warning(
+                    "[Batch] GraphQL timelogs failed for %s, falling back to REST: %s", username, _tl_exc
+                )
+                timelog_projs = list(all_projs_list)
+                seen_t_pids = {p.get("id") for p in timelog_projs if p.get("id")}
+                for item in user_mrs + user_issues:
+                    pid = item.get("project_id")
+                    if pid and pid not in seen_t_pids:
+                        timelog_projs.append({"id": pid})
+                        seen_t_pids.add(pid)
+                timelogs_raw = await fetch_user_timelogs_from_projects_async(
+                    client, user_id, timelog_projs, t_since, t_until, username=username
+                )
             daily_times, daily_categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(
                 timelogs_raw, user_issues, user_mrs
             )
@@ -565,14 +577,27 @@ async def process_batch_users_async(
         return []
 
     commits.clear_commit_cache()
+    if hasattr(client, "_rest_cache"):
+        client._rest_cache.clear()
+
+    # Bulk-resolve all usernames in one GraphQL call before processing starts
+    user_map = await users.resolve_users_bulk_async(client, clean_usernames)
 
     async def _safe_process(u):
         try:
             ov = overrides.get(u, {}) if overrides else {}
-            res = await process_single_user_async(client, u, since, until, project_ids, **ov)
+            cached_user = user_map.get(u.lower())
+            res = await process_single_user_async(client, u, since, until, project_ids, cached_user_obj=cached_user, **ov)
             return res
         except Exception as exc:
             return {"username": u, "status": "Crash", "error": str(exc)}
 
-    results = await asyncio.gather(*[_safe_process(u) for u in clean_usernames])
-    return [r for r in results if r is not None]
+    async def _aiter_usernames():
+        for u in clean_usernames:
+            yield u
+
+    results = []
+    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):
+        if res is not None:
+            results.append(res)
+    return results

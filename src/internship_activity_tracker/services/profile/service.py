@@ -1,5 +1,8 @@
 from datetime import datetime, time
+import logging
 from urllib.parse import urlparse
+
+logger = logging.getLogger(__name__)
 
 # ---------------- HELPERS ----------------
 
@@ -74,11 +77,23 @@ def _get_total_count_from_api(gl_client, endpoint, query_data=None):
 
 
 def get_user_profile(gl_client, username_or_id):
+    """Resolve a GitLab user profile via the shared glabflow-aware user lookup helper."""
     try:
         cleaned = _extract_username_from_input(username_or_id)
         if cleaned.isdigit():
             return gl_client._get(f"/users/{cleaned}")
+        from internship_activity_tracker.infrastructure.gitlab.users import get_user_by_username
+
+        try:
+            result = get_user_by_username(gl_client, cleaned)
+            if result:
+                return result
+        except Exception as exc:
+            logger.warning("[Profile/Service] GraphQL lookup failed, falling back to REST: %s", exc)
         users = gl_client._get("/users", params={"username": cleaned})
+        if isinstance(users, list) and users:
+            return users[0]
+        users = gl_client._get("/users", params={"search": cleaned})
         return users[0] if isinstance(users, list) and users else None
     except Exception:
         return None

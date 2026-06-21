@@ -1,100 +1,9 @@
-# All GitLab GraphQL query strings used by the application.
-# Fields are chosen to exactly match the REST shapes consumed by existing UI/service layers.
+# Remaining raw GraphQL query strings for operations that have no
+# glabflow-native equivalent yet. See glabflow.graphql for the query
+# builders/functions that replace the removed queries (user lookup,
+# bulk users, timelogs, merge requests, profile combined, current user).
 
-# ── Phase 2: MRs ─────────────────────────────────────────────────────────────
-
-GQL_USER_MRS_AUTHORED = """
-query GetAuthoredMRs($username: String!, $after: String) {
-  user(username: $username) {
-    id
-    username
-    name
-    avatarUrl
-    webUrl
-    authoredMergeRequests(first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id
-        iid
-        title
-        description
-        state
-        webUrl
-        createdAt
-        mergedAt
-        closedAt
-        totalTimeSpent
-        upvotes
-        userNotesCount
-        headPipeline { status }
-        timelogs(first: 100) { nodes { timeSpent spentAt } }
-        commits(first: 100) { nodes { title sha } }
-        project { id fullPath }
-      }
-    }
-  }
-}
-"""
-
-GQL_USER_MRS_ASSIGNED = """
-query GetAssignedMRs($username: String!, $after: String) {
-  user(username: $username) {
-    assignedMergeRequests(first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id
-        iid
-        title
-        description
-        state
-        webUrl
-        createdAt
-        mergedAt
-        closedAt
-        totalTimeSpent
-        upvotes
-        userNotesCount
-        headPipeline { status }
-        project { id fullPath }
-      }
-    }
-  }
-}
-"""
-
-# ── Phase 2: Timelogs ─────────────────────────────────────────────────────────
-
-GQL_USER_TIMELOGS = """
-query GetUserTimelogs($username: String!, $startDate: Time, $endDate: Time, $after: String) {
-  timelogs(username: $username, startDate: $startDate, endDate: $endDate, first: 100, after: $after) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      timeSpent
-      spentAt
-      summary
-      issue {
-        id
-        iid
-        title
-        webUrl
-        state
-        projectId
-      }
-      mergeRequest {
-        id
-        iid
-        title
-        webUrl
-        state
-        project { id fullPath }
-      }
-      project { id fullPath }
-    }
-  }
-}
-"""
-
-# ── Phase 3: Issues ───────────────────────────────────────────────────────────
+# ── Issues ────────────────────────────────────────────────────────────────────
 
 GQL_USER_ISSUES_AUTHORED = """
 query GetAuthoredIssues($username: String!, $after: String) {
@@ -141,8 +50,6 @@ query GetAssignedIssues($username: String!, $after: String) {
 }
 """
 
-# ── Phase 3: Groups + Projects ────────────────────────────────────────────────
-
 GQL_USER_GROUPS = """
 query GetUserGroups($username: String!) {
   user(username: $username) {
@@ -159,37 +66,34 @@ query GetUserGroups($username: String!) {
 }
 """
 
-GQL_USER_LOOKUP = """
-query GetUser($username: String!) {
+GQL_USER_PROJECTS = """
+query GetUserProjects($username: String!) {
   user(username: $username) {
-    id
-    username
-    name
-    avatarUrl
-    webUrl
-    publicEmail
-    createdAt
-    state
+    contributedProjects(first: 100) {
+      nodes {
+        id
+        name
+        nameWithNamespace
+        webUrl
+        namespace { path }
+      }
+    }
+    projectMemberships(first: 100) {
+      nodes {
+        project {
+          id
+          name
+          nameWithNamespace
+          webUrl
+          namespace { path }
+        }
+      }
+    }
   }
 }
 """
 
-# ── Utilities ───────────────────────────────────────────────────────────────────
-
-GQL_CURRENT_USER = """
-query CurrentUser {
-  currentUser {
-    id
-    username
-    name
-    avatarUrl
-    webUrl
-    publicEmail
-    createdAt
-    state
-  }
-}
-"""
+# ── Utility (no glabflow-native equivalents) ──────────────────────────────────
 
 GQL_PROJECT_FILE = """
 query GetProjectFile($fullPath: ID!, $path: String!, $ref: String!) {
@@ -226,33 +130,6 @@ query GetProjectBranches($fullPath: ID!) {
   project(fullPath: $fullPath) {
     repository {
       branchNames
-    }
-  }
-}
-"""
-
-GQL_USER_PROJECTS = """
-query GetUserProjects($username: String!) {
-  user(username: $username) {
-    contributedProjects(first: 100) {
-      nodes {
-        id
-        name
-        nameWithNamespace
-        webUrl
-        namespace { path }
-      }
-    }
-    projectMemberships(first: 100) {
-      nodes {
-        project {
-          id
-          name
-          nameWithNamespace
-          webUrl
-          namespace { path }
-        }
-      }
     }
   }
 }
