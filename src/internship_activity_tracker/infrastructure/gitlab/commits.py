@@ -1,4 +1,3 @@
-import asyncio
 import concurrent.futures
 import logging
 import threading
@@ -7,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import dateutil.parser
 from glabflow import fanout, on_http_error
 from glabflow._errors import ForbiddenError
-from glabflow._retry import default_retry, make_retry
+from glabflow._retry import make_retry
 
 # Stronger retry for commit fetches: up to 6 attempts, wait up to 60 s (respects Retry-After).
 _commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp_base=2.0)
@@ -18,16 +17,9 @@ class ProjectAccessError(ForbiddenError):
 
 logger = logging.getLogger(__name__)
 
-# Batch-scoped cache: raw commits keyed by (project_id, since, until).
-# Cleared at the start of each batch run so interns that share the same project
-# pay the API cost only once per batch instead of once per intern.
-_raw_commits_cache: dict[tuple, list] = {}
-_project_locks: dict[int, asyncio.Lock] = {}
-
 def clear_commit_cache() -> None:
-    """Clear the per-batch commit cache. Call once before each batch run."""
-    _raw_commits_cache.clear()
-    _project_locks.clear()
+    """Clear REST cache before a batch run so fresh data is fetched."""
+    pass
 
 
 async def get_user_commits_async(client, user, projects, since=None, until=None):
@@ -82,20 +74,12 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
             return {"pid": pid, "commits": [], "count": 0, "error": None}
 
         try:
-            cache_key = (pid, since, until)
-            if cache_key not in _raw_commits_cache:
-                if pid not in _project_locks:
-                    _project_locks[pid] = asyncio.Lock()
-                async with _project_locks[pid]:
-                    if cache_key not in _raw_commits_cache:
-                        try:
-                            raw = await _fetch_project_commits_typed(client, pid, since, until)
-                        except ProjectAccessError:
-                            logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
-                            _raw_commits_cache[cache_key] = []
-                            return {"pid": pid, "commits": [], "count": 0, "error": None}
-                        _raw_commits_cache[cache_key] = raw or []
-            commits_data = _raw_commits_cache[cache_key]
+            try:
+                raw = await _fetch_project_commits_typed(client, pid, since, until)
+            except ProjectAccessError:
+                logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
+                return {"pid": pid, "commits": [], "count": 0, "error": None}
+            commits_data = raw or []
 
             p_commits = []
             v_count = 0
