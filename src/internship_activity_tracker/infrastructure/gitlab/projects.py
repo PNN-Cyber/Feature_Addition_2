@@ -15,7 +15,7 @@ async def get_user_projects_graphql(client, username: str) -> dict:
     """
     gql = await client._ensure_graphql_client()
 
-    data = await gql.query(GQL_USER_PROJECTS, {"username": username})
+    data = await gql.execute(GQL_USER_PROJECTS, {"username": username})
     user_data = data.get("user") or {}
 
     def _normalize(node: dict) -> dict:
@@ -27,7 +27,7 @@ async def get_user_projects_graphql(client, username: str) -> dict:
             "web_url": node.get("webUrl"),
             "namespace": {
                 "path": ns.get("path"),
-                "kind": "user" if ns.get("path", "").lower() == username.lower() else "group",
+                "kind": "user" if (ns.get("path") or "").lower() == username.lower() else "group",
             },
         }
 

@@ -21,6 +21,28 @@ from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 logger = logging.getLogger(__name__)
 
 
+def _build_global_timelogs_query(start_str: str, end_str: str, username: str):
+    """Extend glabflow's global timelog query with issue and merge request parent fields."""
+    q = get_global_timelogs(start_date=start_str, end_date=end_str, username=username)
+    global_timelogs_f = q.fields[0]
+    nodes_f = next((field for field in global_timelogs_f.fields if field.name == "nodes"), None)
+    if nodes_f is None:
+        return q
+
+    issue_f = nodes_f.field("issue")
+    for field_name in ("id", "iid", "title", "state", "projectId"):
+        issue_f.field(field_name)
+
+    mr_f = nodes_f.field("mergeRequest")
+    for field_name in ("id", "iid", "title", "state"):
+        mr_f.field(field_name)
+    mr_project_f = mr_f.field("project")
+    mr_project_f.field("id")
+    mr_project_f.field("fullPath")
+
+    return q
+
+
 async def fetch_user_timelogs_graphql(
     gl_client,
     username: str,
@@ -38,7 +60,7 @@ async def fetch_user_timelogs_graphql(
 
     all_timelogs: list[dict[str, Any]] = []
 
-    q = get_global_timelogs(start_date=start_str, end_date=end_str, username=username)
+    q = _build_global_timelogs_query(start_str, end_str, username)
     variables: dict = {
         "start_date": start_str,
         "end_date": end_str,

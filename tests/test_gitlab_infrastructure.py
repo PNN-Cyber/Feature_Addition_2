@@ -229,6 +229,8 @@ class TestBuildMergeRequestQuery:
         assert "headPipeline" in q
         assert "commits" in q
         assert "timelogs" in q
+        assert "totalTimeSpent" in q
+        assert "timeStats" not in q
         assert "pageInfo" in q
 
     def test_assigned_query_contains_expected_fields(self) -> None:
@@ -240,6 +242,8 @@ class TestBuildMergeRequestQuery:
         assert "assignedMergeRequests" in q
         assert "headPipeline" in q
         assert "commits" in q
+        assert "totalTimeSpent" in q
+        assert "timeStats" not in q
         assert "timelogs" not in q  # Assigned MRs don't fetch embedded timelogs
         assert "pageInfo" in q
 
@@ -285,6 +289,26 @@ class TestCommitsClearCache:
 
         clear_commit_cache()
 
+    def test_clear_commit_cache_flushes_registered_caches(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            clear_commit_cache,
+            register_rest_cache,
+        )
+
+        class DummyCache:
+            def __init__(self) -> None:
+                self.cleared = False
+
+            def clear(self) -> None:
+                self.cleared = True
+
+        cache = DummyCache()
+        register_rest_cache(cache)
+
+        clear_commit_cache()
+
+        assert cache.cleared is True
+
 
 class TestBulkUserLookupShape:
     """Verify resolve_users_bulk_async fallback returns correct shape."""
@@ -298,6 +322,41 @@ class TestBulkUserLookupShape:
 
         result = asyncio.run(resolve_users_bulk_async(None, []))
         assert result == {}
+
+
+class TestUsersQueryBuilder:
+    def test_users_query_omits_unsupported_state_argument(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            _build_users_query,
+        )
+
+        query = str(_build_users_query())
+
+        assert "users(" in query
+        assert "state:" not in query
+        assert "[String!]" in query
+        assert "publicEmail" not in query
+
+
+class TestTimelogQueryBuilder:
+    def test_global_timelog_query_includes_issue_and_merge_request_fields(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.timelogs import (
+            _build_global_timelogs_query,
+        )
+
+        query = str(
+            _build_global_timelogs_query(
+                "2024-06-01",
+                "2024-06-30",
+                "jdoe",
+            )
+        )
+
+        assert "globalTimelogs" in query
+        assert "issue" in query
+        assert "mergeRequest" in query
+        assert "projectId" in query
+        assert "fullPath" in query
 
 
 class TestProfileServiceLookup:
@@ -321,3 +380,445 @@ class TestProfileServiceLookup:
         )
 
         assert service.get_user_profile(DummyClient(), "jdoe") == expected
+
+    def test_get_user_profile_falls_back_to_rest_when_graphql_lookup_raises(self, monkeypatch) -> None:
+        from internship_activity_tracker.services.profile import service
+
+        calls: list[tuple[str, dict | None]] = []
+
+        class DummyClient:
+            def _get(self, endpoint, params=None):
+                calls.append((endpoint, params))
+                if params == {"username": "jdoe"}:
+                    return [{"id": 7, "username": "jdoe"}]
+                raise AssertionError("unexpected REST fallback path")
+
+        def fake_lookup(_client, _username):
+            raise RuntimeError("GraphQL failed")
+
+        monkeypatch.setattr(
+            "internship_activity_tracker.infrastructure.gitlab.users.get_user_by_username",
+            fake_lookup,
+        )
+
+        assert service.get_user_profile(DummyClient(), "jdoe") == {"id": 7, "username": "jdoe"}
+        assert calls == [("/users", {"username": "jdoe"})]
+
+    def test_get_user_profile_uses_search_when_username_lookup_is_empty(self, monkeypatch) -> None:
+        from internship_activity_tracker.services.profile import service
+
+        calls: list[tuple[str, dict | None]] = []
+
+        class DummyClient:
+            def _get(self, endpoint, params=None):
+                calls.append((endpoint, params))
+                if params == {"username": "jdoe"}:
+                    return []
+                if params == {"search": "jdoe"}:
+                    return [{"id": 9, "username": "jdoe"}]
+                raise AssertionError("unexpected REST fallback path")
+
+        monkeypatch.setattr(
+            "internship_activity_tracker.infrastructure.gitlab.users.get_user_by_username",
+            lambda _client, _username: None,
+        )
+
+        assert service.get_user_profile(DummyClient(), "jdoe") == {"id": 9, "username": "jdoe"}
+        assert calls == [
+            ("/users", {"username": "jdoe"}),
+            ("/users", {"search": "jdoe"}),
+        ]
+
+
+class TestParseGidHardening:
+    def test_parse_gid_returns_none_for_unexpected_types(self) -> None:
+        assert parse_gid({"gid": "gid://gitlab/User/1"}) is None
+        assert parse_gid(12.34) is None
+
+
+class TestComplianceService:
+    def test_get_user_commits_uses_cached_payload(self) -> None:
+        from app.session_store import SessionData
+        from internship_activity_tracker.application import compliance_service
+
+        session = SessionData()
+        expected = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "commits": [{"short_id": "abc123"}],
+            "commit_stats": {"total": 1},
+        }
+        session.compliance_snapshot = {
+            "username": "jdoe",
+            "since": "2024-06-01",
+            "until": "2024-06-30",
+            "project_ids": (),
+            "commits_payload": expected,
+        }
+
+        result = compliance_service.get_user_commits(
+            object(),
+            "jdoe",
+            since="2024-06-01",
+            until="2024-06-30",
+            browser_session=session,
+        )
+
+        assert result == expected
+
+    def test_get_corpus_files_uses_existing_media_extraction(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        class DummyCorpusClient:
+            def __init__(self) -> None:
+                self.token = ""
+
+            def fetch_records(self, username, start_date=None, end_date=None):
+                assert username == "jdoe"
+                assert start_date == "2024-06-01"
+                assert end_date == "2024-06-30"
+                return [{"file_url": "https://example.com/a.mp3", "media_type": "audio"}]
+
+            def extract_all_media(self, records):
+                assert len(records) == 1
+                return {"audio": [{"url": "https://example.com/a.mp3"}], "image": [], "video": [], "file": []}
+
+        monkeypatch.setattr(compliance_service, "CorpusClient", DummyCorpusClient)
+
+        result = compliance_service.get_corpus_files(
+            "token-123",
+            "jdoe",
+            since="2024-06-01",
+            until="2024-06-30",
+        )
+
+        assert result == {
+            "audio": [{"url": "https://example.com/a.mp3"}],
+            "image": [],
+            "video": [],
+            "file": [],
+        }
+
+    def test_get_user_detail_includes_readme_and_corpus_files(self, monkeypatch) -> None:
+        from app.session_store import SessionData
+        from internship_activity_tracker.application import compliance_service
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"username": "jdoe"},
+                "projects": {"all": [{"id": 1}]},
+                "commits": [{"short_id": "abc123"}],
+                "commit_stats": {"total": 1},
+            },
+        }
+
+        monkeypatch.setattr(
+            compliance_service.batch_engine,
+            "process_single_user",
+            lambda *_args, **_kwargs: profile_result,
+        )
+        monkeypatch.setattr(
+            compliance_service.profile_service,
+            "check_profile_readme",
+            lambda _client, username: {"exists": True, "username": username},
+        )
+        monkeypatch.setattr(
+            compliance_service,
+            "get_corpus_files",
+            lambda token, username, since=None, until=None: {
+                "audio": [{"url": "https://example.com/a.mp3"}],
+                "image": [],
+                "video": [],
+                "file": [],
+            },
+        )
+
+        session = SessionData()
+        result = compliance_service.get_user_detail(
+            object(),
+            "jdoe",
+            since="2024-06-01",
+            until="2024-06-30",
+            browser_session=session,
+            corpus_token="token-123",
+            corpus_username="jdoe-corpus",
+        )
+
+        assert result["profile"]["data"]["profile_readme"] == {"exists": True, "username": "jdoe"}
+        assert result["profile"]["data"]["corpus_files"]["audio"] == [{"url": "https://example.com/a.mp3"}]
+        assert result["commits"]["commits"] == [{"short_id": "abc123"}]
+        assert session.compliance_snapshot["user_obj"] == {"username": "jdoe"}
+        assert session.compliance_snapshot["projects"] == {"all": [{"id": 1}]}
+        assert session.compliance_snapshot["commits_payload"]["commit_stats"] == {"total": 1}
+
+    def test_get_user_detail_skips_corpus_files_without_token(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"username": "jdoe"},
+                "projects": {"all": []},
+                "commits": [],
+                "commit_stats": {},
+            },
+        }
+
+        monkeypatch.setattr(
+            compliance_service.batch_engine,
+            "process_single_user",
+            lambda *_args, **_kwargs: profile_result,
+        )
+        monkeypatch.setattr(
+            compliance_service.profile_service,
+            "check_profile_readme",
+            lambda _client, _username: {"exists": False},
+        )
+
+        result = compliance_service.get_user_detail(object(), "jdoe")
+
+        assert result["profile"]["data"]["profile_readme"] == {"exists": False}
+        assert "corpus_files" not in result["profile"]["data"]
+
+
+class TestGetUserFromToken:
+    def test_current_user_query_only_requests_supported_fields(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.network import (
+            _build_current_user_query,
+        )
+
+        query = str(_build_current_user_query())
+
+        assert "currentUser" in query
+        assert "publicEmail" in query
+        assert "webUrl" in query
+        assert "publicPosition" not in query
+        assert "websiteUrl" not in query
+        assert "isAdmin" not in query
+
+    def test_graphql_uses_root_base_url(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import network
+
+        created_clients: list[object] = []
+
+        class FakeClient:
+            def __init__(self, *, base_url, token, auth_type, timeout, ssl):
+                self.base_url = base_url
+                self.token = token
+                self.auth_type = auth_type
+                self.timeout = timeout
+                self.ssl = ssl
+                created_clients.append(self)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return None
+
+        class FakeGraphQLClient:
+            def __init__(self, client):
+                self.client = client
+
+            async def execute(self, _query):
+                return {
+                    "currentUser": {
+                        "id": "gid://gitlab/User/42",
+                        "username": "jdoe",
+                        "name": "John Doe",
+                        "avatarUrl": "https://code.swecha.org/uploads/avatar.png",
+                        "webUrl": "https://code.swecha.org/jdoe",
+                        "publicEmail": "jdoe@example.com",
+                        "createdAt": "2024-01-01T00:00:00Z",
+                        "state": "active",
+                    }
+                }
+
+        monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
+        monkeypatch.setattr(network.glabflow, "Client", FakeClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+
+        result = network.get_user_from_token(
+            "https://code.swecha.org",
+            "oauth-token",
+            is_oauth=True,
+        )
+
+        assert result["username"] == "jdoe"
+        assert len(created_clients) == 1
+        assert created_clients[0].base_url == "https://code.swecha.org"
+        assert created_clients[0].auth_type == "bearer"
+
+    def test_graphql_failure_falls_back_to_rest(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import network
+
+        created_clients: list[object] = []
+
+        class FakeClient:
+            def __init__(self, *, base_url, token, auth_type, timeout, ssl):
+                self.base_url = base_url
+                self.token = token
+                self.auth_type = auth_type
+                self.timeout = timeout
+                self.ssl = ssl
+                created_clients.append(self)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return None
+
+            async def get(self, path):
+                assert path == "/user"
+                return {"id": 7, "username": "rest-user", "name": "REST User"}
+
+        class FakeGraphQLClient:
+            def __init__(self, client):
+                self.client = client
+
+            async def execute(self, _query):
+                raise RuntimeError("404 Not Found")
+
+        monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
+        monkeypatch.setattr(network.glabflow, "Client", FakeClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+
+        result = network.get_user_from_token("https://code.swecha.org", "pat-token")
+
+        assert result["username"] == "rest-user"
+        assert len(created_clients) == 2
+        assert created_clients[0].base_url == "https://code.swecha.org"
+        assert created_clients[1].base_url == "https://code.swecha.org/api/v4"
+        assert created_clients[1].auth_type == "token"
+
+
+class TestFetchUserTimelogsGraphql:
+    def test_normalizes_issue_and_merge_request_parent_fields(self) -> None:
+        import asyncio
+        from datetime import date
+
+        from internship_activity_tracker.infrastructure.gitlab.timelogs import (
+            fetch_user_timelogs_graphql,
+        )
+
+        class DummyGraphQLClient:
+            async def execute(self, _query, _variables):
+                return {
+                    "globalTimelogs": {
+                        "nodes": [
+                            {
+                                "duration": 1800,
+                                "createdAt": "2024-06-15T10:00:00Z",
+                                "spentAt": "2024-06-15T10:00:00Z",
+                                "summary": "Worked on issue and MR",
+                                "project": {"id": "gid://gitlab/Project/50"},
+                                "issue": {
+                                    "id": "gid://gitlab/Issue/11",
+                                    "iid": 3,
+                                    "title": "Issue title",
+                                    "state": "closed",
+                                    "projectId": "gid://gitlab/Project/50",
+                                },
+                                "mergeRequest": {
+                                    "id": "gid://gitlab/MergeRequest/12",
+                                    "iid": 4,
+                                    "title": "MR title",
+                                    "state": "merged",
+                                    "project": {
+                                        "id": "gid://gitlab/Project/50",
+                                        "fullPath": "group/project",
+                                    },
+                                },
+                            }
+                        ],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                }
+
+        class DummyClient:
+            async def _ensure_graphql_client(self):
+                return DummyGraphQLClient()
+
+        result = asyncio.run(
+            fetch_user_timelogs_graphql(
+                DummyClient(),
+                "jdoe",
+                date(2024, 6, 1),
+                date(2024, 6, 30),
+            )
+        )
+
+        assert len(result) == 1
+        row = result[0]
+        assert row["issue_id"] == 11
+        assert row["issue_iid"] == 3
+        assert row["merge_request_id"] == 12
+        assert row["merge_request_iid"] == 4
+        assert row["project_id"] == 50
+
+
+class TestGitLabClientGraphqlInit:
+    def test_ensure_graphql_client_uses_root_base_url(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import client as client_module
+
+        created_clients: list[object] = []
+
+        class FakeClient:
+            def __init__(self, *, base_url, token, auth_type, concurrency, timeout, ssl, **kwargs):
+                self.base_url = base_url
+                self.token = token
+                self.auth_type = auth_type
+                self.concurrency = concurrency
+                self.timeout = timeout
+                self.ssl = ssl
+                self.kwargs = kwargs
+                created_clients.append(self)
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return None
+
+        class FakeGraphQLClient:
+            def __init__(self, gl):
+                self.gl = gl
+
+        gitlab_client = client_module.GitLabClient(
+            "https://code.swecha.org",
+            "oauth-token",
+            is_oauth=True,
+        )
+
+        monkeypatch.setattr(client_module.glabflow, "Client", FakeClient)
+        monkeypatch.setattr(client_module, "GlabflowGraphQLClient", FakeGraphQLClient)
+
+        gql = asyncio.run(gitlab_client._ensure_graphql_client())
+        asyncio.run(gitlab_client._shutdown())
+
+        assert isinstance(gql, FakeGraphQLClient)
+        assert len(created_clients) == 1
+        assert created_clients[0].base_url == "https://code.swecha.org"
+        assert created_clients[0].auth_type == "bearer"
+
+
+class TestCorpusBaseUrl:
+    def test_defaults_to_production_corpus_host(self, monkeypatch) -> None:
+        from internship_activity_tracker.domain.auth import corpus_service
+
+        monkeypatch.delenv("CORPUS_BASE_URL", raising=False)
+
+        assert corpus_service._corpus_base_url() == "https://api.corpus.swecha.org"

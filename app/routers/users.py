@@ -26,9 +26,21 @@ _404 = {404: {"description": "User not found."}}
     responses=_401,
 )
 def list_users(
-    q: str | None = Query(default=None, description="Search term — matches against name or username.", example="alice"),
-    team_ids: str | None = Query(default=None, description="Comma-separated team IDs to filter by.", example="1,2"),
-    batch_ids: str | None = Query(default=None, description="Comma-separated batch IDs to filter by.", example="3"),
+    q: str | None = Query(
+        default=None,
+        description="Search term — matches against name or username.",
+        examples={"default": {"summary": "Example", "value": "alice"}},
+    ),
+    team_ids: str | None = Query(
+        default=None,
+        description="Comma-separated team IDs to filter by.",
+        examples={"default": {"summary": "Example", "value": "1,2"}},
+    ),
+    batch_ids: str | None = Query(
+        default=None,
+        description="Comma-separated batch IDs to filter by.",
+        examples={"default": {"summary": "Example", "value": "3"}},
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

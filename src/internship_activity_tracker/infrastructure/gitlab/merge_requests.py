@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from glabflow.graphql import get_user_assigned_merge_requests, get_user_authored_merge_requests
+from glabflow.graphql.builder import query as build_query
 
 from internship_activity_tracker.infrastructure.gitlab import users as gitlab_users
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
@@ -11,20 +11,52 @@ logger = logging.getLogger(__name__)
 
 
 def _build_mr_query(role: str) -> str:
-    """Build a user-scoped authored/assigned MR query using glabflow's shipped helpers extended with fields needed by _mr_node_to_dict."""
-    q = (
-        get_user_authored_merge_requests(state="all", limit=100, with_details=True)
+    """Build a conservative user-scoped MR query compatible with this GitLab GraphQL schema."""
+    connection_name = (
+        "authoredMergeRequests"
         if role == "Authored"
-        else get_user_assigned_merge_requests(state="all", limit=100, with_details=True)
+        else "assignedMergeRequests"
     )
-    user_f = q.fields[0]
-    mrs_f = user_f.fields[0]
-    nodes_f = next(f for f in mrs_f.fields if f.name == "nodes")
-    nodes_f.field("id")
-    nodes_f.field("description")
-    nodes_f.field("mergedAt")
-    nodes_f.field("closedAt")
-    project_f = next(f for f in nodes_f.fields if f.name == "project")
+    q = (
+        build_query(f"GetUser{role}MergeRequests")
+        .arg("username", "$username", "String!")
+        .arg("after", "$after", "String")
+        .arg("first", "$first", "Int")
+        .arg("state", "$state", "MergeRequestState")
+    )
+    user_f = q.field("user", args={"username": "$username"})
+    mrs_f = user_f.field(
+        connection_name,
+        args={
+            "after": "$after",
+            "first": "$first",
+            "state": "$state",
+        },
+    )
+    mrs_f.field("pageInfo", fields=["hasNextPage", "endCursor"])
+    nodes_f = mrs_f.field("nodes")
+    for field_name in (
+        "id",
+        "iid",
+        "title",
+        "description",
+        "state",
+        "webUrl",
+        "createdAt",
+        "mergedAt",
+        "closedAt",
+        "updatedAt",
+        "totalTimeSpent",
+        "upvotes",
+        "userNotesCount",
+    ):
+        nodes_f.field(field_name)
+    nodes_f.field("author", fields=["username", "name"])
+    if role == "Assigned":
+        assignees_f = nodes_f.field("assignees")
+        assignees_f.field("nodes", fields=["username", "name"])
+    nodes_f.field("headPipeline", fields=["status"])
+    project_f = nodes_f.field("project", fields=["fullPath", "name"])
     project_f.field("id")
     commits = nodes_f.field("commits", args={"first": 100})
     commits.field("nodes", fields=["title", "sha"])
@@ -106,7 +138,11 @@ async def get_user_mrs_graphql(
     async def _paginate_authored() -> None:
         after = None
         while True:
-            data = await gql.execute(authored_query, {"username": username, "after": after})
+            data = await gql.execute(
+                authored_query,
+                {"username": username, "after": after},
+                skip_complexity_check=True,
+            )
             conn = ((data.get("user") or {}).get("authoredMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
@@ -134,7 +170,11 @@ async def get_user_mrs_graphql(
     async def _paginate_assigned() -> None:
         after = None
         while True:
-            data = await gql.execute(assigned_query, {"username": username, "after": after})
+            data = await gql.execute(
+                assigned_query,
+                {"username": username, "after": after},
+                skip_complexity_check=True,
+            )
             conn = ((data.get("user") or {}).get("assignedMergeRequests")) or {}
             for node in conn.get("nodes") or []:
                 mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)

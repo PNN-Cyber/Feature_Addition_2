@@ -3,11 +3,35 @@ import logging
 
 import msgspec
 from glabflow._retry import default_retry
-from glabflow.graphql import get_users
+from glabflow.graphql.builder import query as build_query
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
+
+
+def _build_users_query(*, include_public_email: bool = False):
+    """Build a conservative users query compatible with stricter GitLab GraphQL schemas."""
+    q = (
+        build_query("GetUsers")
+        .arg("after", "$after", "String")
+        .arg("first", "$first", "Int")
+        .arg("usernames", "$usernames", "[String!]")
+    )
+    users_f = q.field(
+        "users",
+        args={
+            "after": "$after",
+            "first": "$first",
+            "usernames": "$usernames",
+        },
+    )
+    users_f.field("pageInfo", fields=["hasNextPage", "endCursor"])
+    node_fields = ["id", "username", "name", "avatarUrl", "webUrl", "createdAt", "state"]
+    if include_public_email:
+        node_fields.append("publicEmail")
+    users_f.field("nodes", fields=node_fields)
+    return q.build()
 
 
 def _gql_user_to_dict(node: dict) -> dict:
@@ -50,8 +74,8 @@ async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, di
     try:
         gql = await client._ensure_graphql_client()
         user_map: dict[str, dict] = {}
-        q = get_users(usernames=usernames)
-        variables: dict = {"usernames": usernames, "after": None}
+        q = _build_users_query(include_public_email=False)
+        variables: dict = {"usernames": usernames, "after": None, "first": 100}
         while True:
             data = await gql.execute(str(q), variables)
             conn = data.get("users") or {}
@@ -77,8 +101,8 @@ async def get_user_by_username_async(client, username):
     """
     try:
         gql = await client._ensure_graphql_client()
-        q = get_users(usernames=[username])
-        data = await gql.execute(str(q), {"usernames": [username]})
+        q = _build_users_query(include_public_email=False)
+        data = await gql.execute(str(q), {"usernames": [username], "after": None, "first": 100})
         nodes = (data.get("users") or {}).get("nodes") or []
         node = next((n for n in nodes if (n.get("username") or "").lower() == username.lower()), None)
         if node:
@@ -118,14 +142,8 @@ async def get_user_profile_combined_async(
     """
     try:
         gql = await client._ensure_graphql_client()
-        from glabflow.graphql.builder import query as build_query
-
-        q = (
-            build_query("GetUserProfileCombined")
-            .arg("username", "$username", "String!")
-            .field("user", args={"username": "$username"})
-        )
-        user_f = q.fields[0]
+        q = build_query("GetUserProfileCombined").arg("username", "$username", "String!")
+        user_f = q.field("user", args={"username": "$username"})
         for field in ("id", "username", "name", "avatarUrl", "webUrl", "publicEmail", "createdAt", "state"):
             user_f.field(field)
         cp = user_f.field("contributedProjects", args={"first": 100})
@@ -172,7 +190,8 @@ async def get_user_profile_combined_async(
             if p["id"] in seen_ids:
                 continue
             seen_ids.add(p["id"])
-            bucket = personal if (p.get("namespace") or {}).get("path", "").lower() == username.lower() else contributed
+            ns_path = ((p.get("namespace") or {}).get("path") or "").lower()
+            bucket = personal if ns_path == username.lower() else contributed
             bucket.append(p)
 
         for wrapper in (node.get("projectMemberships") or {}).get("nodes") or []:
@@ -183,7 +202,8 @@ async def get_user_profile_combined_async(
             if p["id"] in seen_ids:
                 continue
             seen_ids.add(p["id"])
-            bucket = personal if (p.get("namespace") or {}).get("path", "").lower() == username.lower() else contributed
+            ns_path = ((p.get("namespace") or {}).get("path") or "").lower()
+            bucket = personal if ns_path == username.lower() else contributed
             bucket.append(p)
 
         projects_dict = {"personal": personal, "contributed": contributed, "all": personal + contributed}
@@ -231,9 +251,13 @@ def get_user_by_username(client, username):
         try:
             from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 
-            q = get_users(usernames=[username])
+            q = _build_users_query(include_public_email=False)
             data = run_on_loop(
-                client._gql.execute(str(q), {"usernames": [username]}), timeout=15
+                client._gql.execute(
+                    str(q),
+                    {"usernames": [username], "after": None, "first": 100},
+                ),
+                timeout=15,
             )
             nodes = (data.get("users") or {}).get("nodes") or []
             node = next((n for n in nodes if (n.get("username") or "").lower() == username.lower()), None)

@@ -1,6 +1,7 @@
 import concurrent.futures
 import logging
 import threading
+import weakref
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
@@ -16,10 +17,44 @@ class ProjectAccessError(ForbiddenError):
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
 logger = logging.getLogger(__name__)
+_REGISTERED_REST_CACHES: set[weakref.ReferenceType] = set()
+
+
+def register_rest_cache(cache) -> None:
+    """Register a client rest cache so compatibility clear calls can flush it."""
+    try:
+        _REGISTERED_REST_CACHES.add(weakref.ref(cache))
+    except TypeError:
+        return
 
 def clear_commit_cache() -> None:
-    """Clear REST cache before a batch run so fresh data is fetched."""
-    pass
+    """Clear all registered per-client REST caches used by commit fetching."""
+    dead_refs = set()
+    for cache_ref in _REGISTERED_REST_CACHES:
+        cache = cache_ref()
+        if cache is None:
+            dead_refs.add(cache_ref)
+            continue
+        try:
+            cache.clear()
+        except Exception:
+            continue
+    _REGISTERED_REST_CACHES.difference_update(dead_refs)
+
+
+def _author_terms_for_user(user: dict) -> list[str]:
+    terms: list[str] = []
+    for raw in (
+        user.get("override_email"),
+        user.get("global_email"),
+        user.get("override_username"),
+        user.get("global_username"),
+        user.get("username"),
+    ):
+        value = str(raw or "").strip().lower()
+        if value and value not in terms:
+            terms.append(value)
+    return terms
 
 
 async def get_user_commits_async(client, user, projects, since=None, until=None):
@@ -53,6 +88,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
         global_username = (db_g_username or user.get("global_username") or "").lower()
         global_email = (db_g_email or user.get("global_email") or "").lower()
+    author_terms = _author_terms_for_user(user)
     ist = timezone(timedelta(hours=5, minutes=30))
 
     morn_start = datetime.strptime("09:00", "%H:%M").time()
@@ -69,13 +105,12 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     async def _fetch_project_commits(project):
         pid = project.get("id")
         pname = project.get("name_with_namespace")
-        search_term = global_email or global_username
-        if not search_term:
+        if not author_terms:
             return {"pid": pid, "commits": [], "count": 0, "error": None}
 
         try:
             try:
-                raw = await _fetch_project_commits_typed(client, pid, since, until)
+                raw = await _fetch_project_commits_typed(client, pid, author_terms, since, until)
             except ProjectAccessError:
                 logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
                 return {"pid": pid, "commits": [], "count": 0, "error": None}
@@ -177,23 +212,44 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
 
 @on_http_error(ProjectAccessError, status_code=(403, 404))
-async def _fetch_project_commits_typed(client, pid: int, since: str | None = None, until: str | None = None) -> list:
+async def _fetch_project_commits_typed(
+    client,
+    pid: int,
+    author_terms: list[str],
+    since: str | None = None,
+    until: str | None = None,
+) -> list:
     """Fetch commits via glabflow typed API (all branches). Returns list[Commit] structs."""
     gl = await client._ensure_rest_client()
-    params: dict = {"all": "true", "with_stats": "false"}
+    base_params: dict = {"all": "true", "with_stats": "false"}
     if since:
-        params["since"] = since
+        base_params["since"] = since
     if until:
-        params["until"] = until
+        base_params["until"] = until
 
-    @_commit_retry
-    async def _collect():
-        results = []
-        async for commit in gl.commits.stream_for_project(pid, **params):
-            results.append(commit)
-        return results
+    async def _collect_for_term(author_term: str) -> list:
+        params = {**base_params, "author": author_term}
 
-    return await _collect()
+        @_commit_retry
+        async def _collect():
+            results = []
+            async for commit in gl.commits.stream_for_project(pid, **params):
+                results.append(commit)
+            return results
+
+        return await _collect()
+
+    deduped: list = []
+    seen_ids: set[str] = set()
+    for author_term in author_terms:
+        results = await _collect_for_term(author_term)
+        for commit in results:
+            sha = getattr(commit, "id", None)
+            if not sha or sha in seen_ids:
+                continue
+            seen_ids.add(sha)
+            deduped.append(commit)
+    return deduped
 
 
 def get_user_commits(client, user, projects, since=None, until=None):
