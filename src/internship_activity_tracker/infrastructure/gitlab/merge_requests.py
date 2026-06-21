@@ -40,14 +40,11 @@ def _build_mr_query(role: str) -> str:
         build_query("GetUserMRs")
         .arg("username", "$username", "String!")
         .arg("after", "$after", "String")
-        .field("user", args={"username": "$username"})
-        .field(
-            merge_field,
-            args={"after": "$after", "first": 100},
-        )
-        .field("pageInfo", fields=["hasNextPage", "endCursor"])
     )
-    nodes = q.field("nodes")
+    user = q.field("user", args={"username": "$username"})
+    mrs = user.field(merge_field, args={"after": "$after", "first": 100})
+    mrs.field("pageInfo", fields=["hasNextPage", "endCursor"])
+    nodes = mrs.field("nodes")
     nodes.field("id")
     nodes.field("iid")
     nodes.field("title")
@@ -67,7 +64,7 @@ def _build_mr_query(role: str) -> str:
     commits = nodes.field("commits", args={"first": 100})
     commits.field("nodes", fields=["title", "sha"])
     nodes.field("project", fields=["id", "fullPath"])
-    return str(q)
+    return q.build()
 
 
 def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, dict]:
