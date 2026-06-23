@@ -23,7 +23,11 @@ cache:
 
 before_script:
   - python -V
-  - pip install --no-cache-dir uv
+  - |
+    if ! command -v uv &> /dev/null; then
+      curl -LsSf https://astral.sh/uv/install.sh | sh
+      export PATH="$HOME/.local/bin:$PATH"
+    fi
   - |
     for i in {1..3}; do
       uv sync --all-extras --frozen --no-progress && break || (echo "uv sync failed, retrying..." && sleep 5)
