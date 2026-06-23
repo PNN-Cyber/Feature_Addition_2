@@ -22,6 +22,7 @@ EXPOSE 8000
 
 # Add the virtual environment's bin to PATH
 ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONPATH="/app:/app/src"
 
 # Ensure stdout/stderr are unbuffered for live log output in docker logs
 ENV PYTHONUNBUFFERED=1

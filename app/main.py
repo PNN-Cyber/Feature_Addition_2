@@ -120,7 +120,7 @@ if _IS_DEV:
 @app.on_event("startup")
 def startup_event():
     db.init_db()
-    logger.info("SQLite database initialised at %s", db._DB_URL)
+    logger.info("Database configured at %s", db._DB_URL)
     gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
     gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
     gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
