@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from contextlib import suppress
 from datetime import date as _date
 from typing import Any
 
@@ -199,52 +200,57 @@ async def _get_gitlab_profile_async(
                 "data": {},
             }
 
+        async def _run_profile_stage(label: str, awaitable):
+            started_at = time.time()
+            try:
+                return await awaitable, time.time() - started_at, None
+            except Exception as exc:
+                return None, time.time() - started_at, exc
+
         t_parallel_start = time.time()
         mr_task = asyncio.create_task(
-            merge_requests.get_user_mrs_async(
-                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+            _run_profile_stage(
+                "mrs",
+                merge_requests.get_user_mrs_async(
+                    client, user_id, username=username, since=since, until=until, project_ids=project_ids
+                ),
             )
         )
         issue_task = asyncio.create_task(
-            issues.get_user_issues_async(
-                client, user_id, username=username, since=since, until=until, project_ids=project_ids
-            )
-        )
-        timelog_task = asyncio.create_task(
-            _fetch_timelogs_for_profile(
-                client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])
+            _run_profile_stage(
+                "issues",
+                issues.get_user_issues_async(
+                    client, user_id, username=username, since=since, until=until, project_ids=project_ids
+                ),
             )
         )
 
-        mr_result, issue_result, timelog_result = await asyncio.gather(
+        (mr_result, mr_duration, mr_exc), (issue_result, issue_duration, issue_exc) = await asyncio.gather(
             mr_task,
             issue_task,
-            timelog_task,
-            return_exceptions=True,
         )
 
-        if isinstance(mr_result, Exception):
-            logger.warning("[Compliance/%s] MR fetch failed, using empty fallback", username, exc_info=mr_result)
+        logger.info("[Compliance/%s] profile_mrs time=%.2fs", username, mr_duration)
+        logger.info("[Compliance/%s] profile_issues time=%.2fs", username, issue_duration)
+
+        if mr_exc is not None:
+            logger.warning("[Compliance/%s] MR fetch failed, using empty fallback", username, exc_info=mr_exc)
             user_mrs, mr_stats = [], {"total": 0, "merged": 0, "opened": 0, "assigned": 0}
         else:
             user_mrs, mr_stats = mr_result
 
-        if isinstance(issue_result, Exception):
-            logger.warning("[Compliance/%s] issue fetch failed, using empty fallback", username, exc_info=issue_result)
+        if issue_exc is not None:
+            logger.warning("[Compliance/%s] issue fetch failed, using empty fallback", username, exc_info=issue_exc)
             user_issues, issue_stats = [], {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
         else:
             user_issues, issue_stats = issue_result
 
-        if isinstance(timelog_result, Exception):
-            logger.warning("[Compliance/%s] timelog fetch failed, using empty fallback", username, exc_info=timelog_result)
-            raw_timelogs = []
-        else:
-            raw_timelogs = timelog_result
         t_parallel_done = time.time()
         logger.info("[Compliance/%s] profile_parallel time=%.2fs", username, t_parallel_done - t_parallel_start)
 
         # Attach timelog entries to each MR and issue by integer id
         t_attach_start = time.time()
+        raw_timelogs: list[dict[str, Any]] = []
         _attach_timelogs(user_mrs, user_issues, raw_timelogs)
         t_attach_done = time.time()
         logger.info("[Compliance/%s] profile_attach_timelogs time=%.2fs", username, t_attach_done - t_attach_start)
@@ -337,6 +343,14 @@ def _empty_corpus_files() -> dict[str, list[dict[str, Any]]]:
     return {"audio": [], "image": [], "video": [], "file": []}
 
 
+async def _cancel_background_task(task: asyncio.Task | None) -> None:
+    if task is None:
+        return
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
+
+
 def _candidate_commit_projects(
     all_projects: list[dict[str, Any]],
     *,
@@ -397,6 +411,31 @@ async def _get_user_detail_async(
     username = username.strip()
     t0 = time.time()
 
+    async def _fetch_corpus_payload() -> tuple[dict[str, list[dict[str, Any]]], float]:
+        started_at = time.time()
+        if not corpus_token:
+            return _empty_corpus_files(), 0.0
+        resolved_corpus_username = (corpus_username or "").strip() or username
+        try:
+            payload = await asyncio.wait_for(
+                asyncio.to_thread(
+                    get_corpus_files,
+                    corpus_token,
+                    resolved_corpus_username,
+                    since=since,
+                    until=until,
+                ),
+                timeout=20,
+            )
+            return payload, time.time() - started_at
+        except TimeoutError:
+            logger.warning("[Compliance/%s] corpus_files timed out, using empty fallback", username)
+        except Exception:
+            logger.warning("[Compliance/%s] corpus_files failed, using empty fallback", username, exc_info=True)
+        return _empty_corpus_files(), time.time() - started_at
+
+    corpus_task = asyncio.create_task(_fetch_corpus_payload()) if corpus_token else None
+
     profile = await _get_gitlab_profile_async(
         client, username,
         browser_session=browser_session,
@@ -407,6 +446,7 @@ async def _get_user_detail_async(
     logger.info("[Compliance/%s] phase=profile time=%.2fs status=%s", username, t1 - t0, profile.get("status"))
 
     profile_data = profile.setdefault("data", {})
+    corpus_duration = 0.0
 
     if profile.get("status") == "Success":
         user_obj = profile_data.get("user") or {}
@@ -437,6 +477,17 @@ async def _get_user_detail_async(
 
         candidate_project_count = len(commit_projects)
         fallback_used = False
+        async def _fetch_timelogs_payload() -> tuple[list[dict[str, Any]], float]:
+            started_at = time.time()
+            try:
+                timelogs = await _fetch_timelogs_for_profile(
+                    client, username, since, until, user_id=user_obj.get("id"), all_projs=all_projs_list
+                )
+                return timelogs, time.time() - started_at
+            except Exception:
+                logger.warning("[Compliance/%s] timelog fetch failed, using empty fallback", username, exc_info=True)
+                return [], time.time() - started_at
+
         async def _fetch_commits_payload() -> tuple[list[dict[str, Any]], dict[str, Any], float]:
             nonlocal fallback_used
             started_at = time.time()
@@ -471,33 +522,10 @@ async def _get_user_detail_async(
                 logger.warning("[Compliance/%s] profile_readme failed, using fallback", username, exc_info=True)
             return {"exists": False}, time.time() - started_at
 
-        async def _fetch_corpus_payload() -> tuple[dict[str, list[dict[str, Any]]], float]:
-            started_at = time.time()
-            if not corpus_token:
-                return _empty_corpus_files(), 0.0
-            resolved_corpus_username = (corpus_username or "").strip() or username
-            try:
-                payload = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        get_corpus_files,
-                        corpus_token,
-                        resolved_corpus_username,
-                        since=since,
-                        until=until,
-                    ),
-                    timeout=20,
-                )
-                return payload, time.time() - started_at
-            except TimeoutError:
-                logger.warning("[Compliance/%s] corpus_files timed out, using empty fallback", username)
-            except Exception:
-                logger.warning("[Compliance/%s] corpus_files failed, using empty fallback", username, exc_info=True)
-            return _empty_corpus_files(), time.time() - started_at
-
         t2 = time.time()
+        timelog_task = asyncio.create_task(_fetch_timelogs_payload())
         commits_task = asyncio.create_task(_fetch_commits_payload())
         readme_task = asyncio.create_task(_fetch_readme_payload())
-        corpus_task = asyncio.create_task(_fetch_corpus_payload())
 
         # Phase 3: Quality evaluation
         authored_issues = [i for i in user_issues if i.get("role") == "Author"]
@@ -521,6 +549,13 @@ async def _get_user_detail_async(
 
         total_time_spent = 0
         try:
+            raw_timelogs, timelog_duration = await timelog_task
+            logger.info("[Compliance/%s] profile_timelogs time=%.2fs", username, timelog_duration)
+            profile_data["timelogs"] = raw_timelogs
+            t_attach_start = time.time()
+            _attach_timelogs(user_mrs, user_issues, raw_timelogs)
+            t_attach_done = time.time()
+            logger.info("[Compliance/%s] phase=timelog_attach time=%.2fs", username, t_attach_done - t_attach_start)
             daily_times, daily_categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(
                 raw_timelogs, user_issues, user_mrs
             )
@@ -584,13 +619,18 @@ async def _get_user_detail_async(
         profile_data["mr_quality"] = mr_quality
         profile_data["total_time_spent_seconds"] = total_time_spent
         t4 = time.time()
-        (all_commits, commit_stats, commit_duration), (readme_payload, readme_duration), (corpus_files_payload, corpus_duration) = await asyncio.gather(
+        commit_result, readme_result = await asyncio.gather(
             commits_task,
             readme_task,
-            corpus_task,
         )
+        if corpus_task is not None:
+            corpus_files_payload, corpus_duration = await corpus_task
+        else:
+            corpus_files_payload, corpus_duration = _empty_corpus_files(), 0.0
+        all_commits, commit_stats, commit_duration = commit_result
+        readme_payload, readme_duration = readme_result
         t5 = time.time()
-        logger.info("[Compliance/%s] phase=overlap time=%.2fs", username, t5 - t4)
+        logger.info("[Compliance/%s] phase=overlap time=%.2fs", username, t5 - t2)
         logger.info(
             "[Compliance/%s] phase=commits time=%.2fs commits=%d candidate_projects=%d full_projects=%d fallback=%s",
             username,
@@ -620,10 +660,21 @@ async def _get_user_detail_async(
         t8 = time.time()
         logger.info("[Compliance/%s] phase=snapshot time=%.2fs", username, t8 - t5)
     else:
+        await _cancel_background_task(corpus_task)
         commits_payload = _build_commits_payload_from_profile(profile, username)
         t8 = time.time()
 
     logger.info("[Compliance/%s] total_time=%.2fs", username, t8 - t0)
+    logger.info(
+        "[Compliance/%s] summary profile=%.2fs commits=%.2fs corpus=%.2fs total=%.2fs graphql_init=%.2fs rest_init=%.2fs",
+        username,
+        t1 - t0,
+        commits_payload.get("commit_stats", {}).get("fetch_time_seconds", 0.0),
+        corpus_duration,
+        t8 - t0,
+        getattr(client, "_last_graphql_init_total_seconds", 0.0),
+        getattr(client, "_last_rest_init_total_seconds", 0.0),
+    )
 
     return {
         "profile": profile,

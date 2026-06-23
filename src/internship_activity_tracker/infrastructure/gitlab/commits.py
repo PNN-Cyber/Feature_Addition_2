@@ -32,7 +32,7 @@ def _slot_for_time(t) -> str:
     return "Other"
 
 # Bounded concurrency for per-project commit fetches — easy to tune.
-COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "6")))
+COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "8")))
 
 
 class ProjectAccessError(ForbiddenError):
@@ -486,7 +486,22 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 }
             )
 
-    return all_commits, stats
+    project_commit_counts: dict[int | str, int] = {
+        r["pid"]: r["count"] for r in results if r["pid"] is not None
+    }
+    logger.info(
+        "[commits] %s: projects=%d hits=%d queries=%d fallback=%d commits=%d time=%.2fs",
+        user.get("username", "?"),
+        counters["projects_scanned"],
+        counters["projects_with_hits"],
+        counters["author_queries"],
+        counters["fallback_queries"],
+        stats["total"],
+        fanout_elapsed,
+    )
+    stats["fetch_time_seconds"] = round(fanout_elapsed, 2)
+
+    return all_commits, project_commit_counts, stats
 
 
 @on_http_error(ProjectAccessError, status_code=(403, 404))

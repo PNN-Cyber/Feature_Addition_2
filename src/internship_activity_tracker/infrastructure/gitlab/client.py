@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -76,6 +77,8 @@ class GitLabClient:
         self._graphql_init_lock = asyncio.Lock()
         self._rest_init_error: str | None = None
         self._graphql_init_error: str | None = None
+        self._last_rest_init_total_seconds = 0.0
+        self._last_graphql_init_total_seconds = 0.0
         self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
         commits.register_rest_cache(self._rest_cache)
 
@@ -100,6 +103,7 @@ class GitLabClient:
 
             logger.info("GitLabClient REST init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
             try:
+                started_at = time.monotonic()
                 ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
                 gl = glabflow.Client(
                     base_url=self.api_base,
@@ -116,7 +120,12 @@ class GitLabClient:
                 await gl.__aenter__()
                 self._gl = gl
                 self._sem = asyncio.Semaphore(25)
-                logger.info("GitLabClient REST init complete base_url=%s", self.base_url)
+                self._last_rest_init_total_seconds = time.monotonic() - started_at
+                logger.info(
+                    "GitLabClient REST init complete base_url=%s total=%.2fs",
+                    self.base_url,
+                    self._last_rest_init_total_seconds,
+                )
                 return gl
             except Exception as e:
                 self._rest_init_error = str(e) or type(e).__name__
@@ -129,16 +138,26 @@ class GitLabClient:
         if gql is not None:
             return gql
 
+        wait_started_at = time.monotonic()
         async with self._graphql_init_lock:
+            lock_wait = time.monotonic() - wait_started_at
             gql = self._gql
             if gql is not None:
+                if lock_wait > 0.01:
+                    logger.info(
+                        "GitLabClient GraphQL init reused after lock wait base_url=%s wait=%.2fs",
+                        self.base_url,
+                        lock_wait,
+                    )
                 return gql
             if self._graphql_init_error:
                 raise RuntimeError(self._graphql_init_error)
 
             logger.info("GitLabClient GraphQL init start base_url=%s oauth=%s", self.base_url, self.is_oauth)
             try:
+                started_at = time.monotonic()
                 ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
+                construct_started_at = time.monotonic()
                 gql_gl = glabflow.Client(
                     base_url=self.base_url,
                     token=self.token,
@@ -147,18 +166,30 @@ class GitLabClient:
                     timeout=30.0,
                     ssl=ssl_verify,
                 )
+                construct_elapsed = time.monotonic() - construct_started_at
+                enter_started_at = time.monotonic()
                 await gql_gl.__aenter__()
+                enter_elapsed = time.monotonic() - enter_started_at
                 self._gql_gl = gql_gl
                 gql = GlabflowGraphQLClient(gql_gl)
                 self._gql = gql
-                logger.info("GitLabClient GraphQL init complete base_url=%s", self.base_url)
+                self._last_graphql_init_total_seconds = time.monotonic() - started_at
+                logger.info(
+                    "GitLabClient GraphQL init complete base_url=%s wait=%.2fs construct=%.2fs enter=%.2fs total=%.2fs",
+                    self.base_url,
+                    lock_wait,
+                    construct_elapsed,
+                    enter_elapsed,
+                    self._last_graphql_init_total_seconds,
+                )
                 return gql
             except Exception as e:
                 self._graphql_init_error = str(e) or type(e).__name__
                 self.error_msg = self._graphql_init_error
                 logger.error(
-                    "GitLabClient GraphQL init failed base_url=%s error=%s",
+                    "GitLabClient GraphQL init failed base_url=%s wait=%.2fs error=%s",
                     self.base_url,
+                    lock_wait,
                     self._graphql_init_error,
                 )
                 raise RuntimeError(f"GitLab GraphQL client initialization failed: {self._graphql_init_error}") from e

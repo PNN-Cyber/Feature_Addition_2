@@ -508,6 +508,38 @@ class TestParseGidHardening:
 
 
 class TestComplianceService:
+    def test_get_gitlab_profile_keeps_timelogs_out_of_core_profile(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        class _MockClient:
+            pass
+
+        async def _mock_combined(*args, **kwargs):
+            return (
+                {"id": 42, "username": "jdoe"},
+                {"all": [{"id": 1}]},
+                [],
+            )
+
+        async def _mock_mrs(*args, **kwargs):
+            return [], {"total": 0, "merged": 0, "opened": 0, "assigned": 0}
+
+        async def _mock_issues(*args, **kwargs):
+            return [], {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
+
+        async def _unexpected_timelogs(*args, **kwargs):
+            raise AssertionError("timelog fetch should not run inside core profile assembly")
+
+        monkeypatch.setattr(compliance_service.users, "get_user_profile_combined_async", _mock_combined)
+        monkeypatch.setattr(compliance_service.merge_requests, "get_user_mrs_async", _mock_mrs)
+        monkeypatch.setattr(compliance_service.issues, "get_user_issues_async", _mock_issues)
+        monkeypatch.setattr(compliance_service, "_fetch_timelogs_for_profile", _unexpected_timelogs)
+
+        result = compliance_service.get_gitlab_profile(_MockClient(), "jdoe")
+
+        assert result["status"] == "Success"
+        assert result["data"]["timelogs"] == []
+
     def test_candidate_commit_projects_prefers_activity_projects(self) -> None:
         from internship_activity_tracker.application import compliance_service
 
@@ -730,6 +762,73 @@ class TestComplianceService:
         assert corpus_called.is_set() is True
         assert result["commits"]["commits"] == [{"short_id": "abc123"}]
 
+    def test_get_user_detail_attaches_supplemental_timelogs(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        class _MockClient:
+            def batch_evaluate_issues_efficiently(self, issues):
+                return []
+
+            def batch_evaluate_mrs_efficiently(self, mrs):
+                return []
+
+            _last_graphql_init_total_seconds = 0.0
+            _last_rest_init_total_seconds = 0.0
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"id": 42, "username": "jdoe"},
+                "projects": {"all": [{"id": 1}]},
+                "mrs": [],
+                "mr_stats": {"total": 0, "merged": 0, "opened": 0, "assigned": 0},
+                "issues": [{"id": 10, "iid": 10, "title": "Issue", "project_id": 1, "time_stats": {"total_time_spent": 0}}],
+                "issue_stats": {"total": 1, "opened": 1, "closed": 0, "assigned": 0},
+                "timelogs": [],
+            },
+        }
+
+        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+            import copy
+
+            return copy.deepcopy(profile_result)
+
+        async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
+            return [], {}, {"total": 0}
+
+        async def _mock_timelogs(*args, **kwargs):
+            return [{"issue_id": 10, "project_id": 1, "time_spent": 120, "spent_at": "2024-06-01"}]
+
+        monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
+        monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
+        monkeypatch.setattr(compliance_service, "_fetch_timelogs_for_profile", _mock_timelogs)
+        monkeypatch.setattr(
+            compliance_service,
+            "aggregate_daily_time_categorized",
+            lambda raw_timelogs, user_issues, user_mrs: ({"2024-06-01": 120}, {"2024-06-01": {"issues_open": 120}}, {}, {}, None),
+        )
+        monkeypatch.setattr(
+            compliance_service,
+            "build_daily_time_from_time_stats",
+            lambda *args, **kwargs: (kwargs["existing_daily_times"], kwargs["existing_categorized"]),
+        )
+        monkeypatch.setattr(
+            compliance_service.profile_service,
+            "check_profile_readme",
+            lambda _client, username: {"exists": True, "username": username},
+        )
+
+        result = compliance_service.get_user_detail(_MockClient(), "jdoe")
+
+        assert result["profile"]["data"]["timelogs"] == [
+            {"issue_id": 10, "project_id": 1, "time_spent": 120, "spent_at": "2024-06-01"}
+        ]
+        assert result["profile"]["data"]["issues"][0]["timelogs"] == [
+            {"time_spent": 120, "spent_at": "2024-06-01", "summary": None}
+        ]
+
     def test_get_user_detail_skips_corpus_files_without_token(self, monkeypatch) -> None:
         from internship_activity_tracker.application import compliance_service
 
@@ -893,7 +992,8 @@ class TestComplianceService:
         result = asyncio.run(compliance_service._get_gitlab_profile_async(object(), "jdoe"))
 
         assert result["status"] == "Success"
-        assert result["data"]["mrs"][0]["timelogs"] == [{"time_spent": 120, "spent_at": "2024-06-01T10:00:00Z", "summary": None}]
+        assert result["data"]["mrs"][0]["timelogs"] == []
+        assert result["data"]["timelogs"] == []
         assert result["data"]["issues"] == []
         assert result["data"]["issue_stats"] == {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
 
@@ -1281,6 +1381,171 @@ class TestGitLabClientGraphqlInit:
         assert len(created_clients) == 1
         assert created_clients[0].base_url == "https://code.swecha.org"
         assert created_clients[0].auth_type == "bearer"
+
+
+class TestGitLabIssuesFallback:
+    def test_graphql_issue_timeout_falls_back_to_rest(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import issues as issues_module
+
+        class FakeIssue:
+            def __init__(self, issue_id: int, project_id: int, role_name: str):
+                self.id = issue_id
+                self.iid = issue_id
+                self.title = role_name
+                self.description = ""
+                self.project_id = project_id
+                self.web_url = "https://example.com/issue"
+                self.state = "opened"
+                self.created_at = "2024-06-01T00:00:00Z"
+                self.closed_at = None
+                self.labels = []
+                self.milestone = None
+                self.total_time_spent = 0
+
+        class FakeClient:
+            async def _ensure_rest_client(self):
+                return object()
+
+        async def slow_graphql(*args, **kwargs):
+            await asyncio.sleep(0.05)
+            return [], {}
+
+        async def authored(*args, **kwargs):
+            return [FakeIssue(1, 101, "authored")]
+
+        async def assigned(*args, **kwargs):
+            return [FakeIssue(2, 102, "assigned")]
+
+        monkeypatch.setattr(issues_module, "ISSUES_GRAPHQL_TIMEOUT_SECONDS", 0.01)
+        monkeypatch.setattr(issues_module, "get_user_issues_graphql", slow_graphql)
+        monkeypatch.setattr(issues_module, "_stream_authored_issues", authored)
+        monkeypatch.setattr(issues_module, "_stream_assigned_issues", assigned)
+
+        result, stats = asyncio.run(
+            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
+        )
+
+        assert len(result) == 2
+        assert stats == {"total": 2, "opened": 2, "closed": 0, "assigned": 1}
+
+    def test_graphql_issue_disconnect_falls_back_to_rest(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import issues as issues_module
+
+        class FakeIssue:
+            def __init__(self, issue_id: int):
+                self.id = issue_id
+                self.iid = issue_id
+                self.title = "fallback"
+                self.description = ""
+                self.project_id = 101
+                self.web_url = "https://example.com/issue"
+                self.state = "closed"
+                self.created_at = "2024-06-01T00:00:00Z"
+                self.closed_at = "2024-06-02T00:00:00Z"
+                self.labels = []
+                self.milestone = None
+                self.total_time_spent = 0
+
+        class FakeClient:
+            async def _ensure_rest_client(self):
+                return object()
+
+        async def boom_graphql(*args, **kwargs):
+            raise RuntimeError("Server disconnected")
+
+        async def authored(*args, **kwargs):
+            return [FakeIssue(1)]
+
+        async def assigned(*args, **kwargs):
+            return []
+
+        monkeypatch.setattr(issues_module, "get_user_issues_graphql", boom_graphql)
+        monkeypatch.setattr(issues_module, "_stream_authored_issues", authored)
+        monkeypatch.setattr(issues_module, "_stream_assigned_issues", assigned)
+
+        result, stats = asyncio.run(
+            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
+        )
+
+        assert len(result) == 1
+        assert stats == {"total": 1, "opened": 0, "closed": 1, "assigned": 0}
+
+    def test_graphql_issue_success_bypasses_rest(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import issues as issues_module
+
+        class FakeClient:
+            async def _ensure_rest_client(self):
+                raise AssertionError("REST fallback should not be used")
+
+        async def graphql_ok(*args, **kwargs):
+            return ([{"id": 1, "project_id": 101, "role": "Author"}], {"total": 1, "opened": 1, "closed": 0, "assigned": 0})
+
+        monkeypatch.setattr(issues_module, "get_user_issues_graphql", graphql_ok)
+
+        result, stats = asyncio.run(
+            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
+        )
+
+        assert result == [{"id": 1, "project_id": 101, "role": "Author"}]
+        assert stats == {"total": 1, "opened": 1, "closed": 0, "assigned": 0}
+
+
+class TestCandidateCommitProjects:
+    def test_uses_related_projects_when_available(self) -> None:
+        from internship_activity_tracker.application.compliance_service import _candidate_commit_projects
+
+        all_projects = [
+            {"id": 101, "name": "alpha"},
+            {"id": 102, "name": "beta"},
+            {"id": 103, "name": "gamma"},
+        ]
+
+        selected, missing, explicit = _candidate_commit_projects(
+            all_projects,
+            user_mrs=[{"project_id": 102}, {"project_id": 101}],
+            user_issues=[{"project_id": 102}],
+            raw_timelogs=[{"project_id": 103}],
+        )
+
+        assert [project["id"] for project in selected] == [102, 101, 103]
+        assert missing == []
+        assert explicit is False
+
+    def test_uses_full_project_list_when_no_related_projects_exist(self) -> None:
+        from internship_activity_tracker.application.compliance_service import _candidate_commit_projects
+
+        all_projects = [{"id": 101}, {"id": 102}]
+
+        selected, missing, explicit = _candidate_commit_projects(
+            all_projects,
+            user_mrs=[],
+            user_issues=[],
+            raw_timelogs=[],
+        )
+
+        assert selected == all_projects
+        assert missing == []
+        assert explicit is False
+
+    def test_explicit_project_scope_never_expands(self) -> None:
+        from internship_activity_tracker.application.compliance_service import _candidate_commit_projects
+
+        all_projects = [{"id": 101}, {"id": 102}]
+
+        selected, missing, explicit = _candidate_commit_projects(
+            all_projects,
+            project_ids=[102, 999],
+        )
+
+        assert selected == [{"id": 102}]
+        assert missing == [{"id": 999}]
+        assert explicit is True
 
 
 class TestIdentityBuckets:
