@@ -264,18 +264,12 @@ async def fetch_user_timelogs_from_projects_async(
             count += 1
         return count
 
+    global_succeeded = False
     try:
         global_logs = await gl_client._async_get("/timelogs", params=params)
         count = _add_logs(global_logs)
         logger.info(f"[Timelogs/Async] Global /timelogs → {count} logs for user_id={user_id}")
-        if count == 0:
-            logger.info(
-                "[Timelogs/Async] Skipping project timelog fanout for user_id=%s projects=%d because global query was authoritative-empty",
-                user_id,
-                len([p for p in projects if p.get("id")]),
-            )
-            logger.info(f"[Timelogs/Async] Total unique timelogs: {len(all_timelogs)}")
-            return all_timelogs
+        global_succeeded = True
     except Exception as exc:
         logger.warning(f"[Timelogs/Async] Global /timelogs failed ({type(exc).__name__}: {exc})")
 
@@ -285,6 +279,8 @@ async def fetch_user_timelogs_from_projects_async(
         except Exception:
             return []
 
+    # Always run per-project fanout — the global endpoint may return empty on
+    # non-admin tokens even when per-project endpoints have data.
     p_ids = [p.get("id") for p in projects if p.get("id")]
     if p_ids:
         project_requests = len(p_ids)
@@ -294,9 +290,10 @@ async def fetch_user_timelogs_from_projects_async(
             _add_logs(proj_logs)
 
     logger.info(
-        "[Timelogs/Async] Project fanout executed user_id=%s project_requests=%d",
+        "[Timelogs/Async] Project fanout executed user_id=%s project_requests=%d global_ok=%s",
         user_id,
         project_requests,
+        global_succeeded,
     )
     logger.info(f"[Timelogs/Async] Total unique timelogs: {len(all_timelogs)}")
     return all_timelogs

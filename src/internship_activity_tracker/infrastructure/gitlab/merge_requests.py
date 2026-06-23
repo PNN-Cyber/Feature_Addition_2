@@ -57,10 +57,9 @@ def _build_mr_query(role: str) -> str:
     # pyrefly: ignore [bad-argument-type]
     commits = nodes_f.field("commits", args={"first": 100})
     commits.field("nodes", fields=["title", "sha"])
-    if role == "Authored":
-        # pyrefly: ignore [bad-argument-type]
-        timelogs = nodes_f.field("timelogs", args={"first": 100})
-        timelogs.field("nodes", fields=["timeSpent", "spentAt"])
+    # pyrefly: ignore [bad-argument-type]
+    timelogs = nodes_f.field("timelogs", args={"first": 100})
+    timelogs.field("nodes", fields=["timeSpent", "spentAt"])
     return q.build()
 
 

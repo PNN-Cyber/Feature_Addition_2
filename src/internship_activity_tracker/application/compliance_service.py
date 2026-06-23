@@ -194,18 +194,25 @@ def _attach_timelogs(mrs: list[dict], issues_list: list[dict], timelogs: list[di
         if issue_id:
             issue_logs.setdefault(int(issue_id), []).append(entry)
 
+    def _tl_key(t: dict) -> tuple:
+        # Normalize spent_at to date-only prefix so GraphQL ISO datetimes
+        # ("2025-06-01T10:00:00.000Z") and REST date strings ("2025-06-01") match.
+        return (t.get("time_spent") or 0, str(t.get("spent_at") or "")[:10])
+
     for mr in mrs:
         mid = int(mr.get("id") or 0)
-        embedded = mr.get("timelogs") or []  # already extracted from glabflow-native MR query
-        from_flat = mr_logs.get(mid, [])
-        if embedded and from_flat:
-            seen = {(t["time_spent"], t["spent_at"]) for t in embedded}
-            extra = [t for t in from_flat if (t["time_spent"], t["spent_at"]) not in seen]
-            mr["timelogs"] = embedded + extra
-        else:
-            mr["timelogs"] = embedded or from_flat
+        embedded = mr.get("timelogs") or []  # fetched directly from GraphQL per-MR
+        mr["timelogs"] = embedded or mr_logs.get(mid, [])
     for issue in issues_list:
-        issue["timelogs"] = issue_logs.get(int(issue.get("id") or 0), [])
+        iid = int(issue.get("id") or 0)
+        embedded = issue.get("timelogs") or []
+        from_flat = issue_logs.get(iid, [])
+        if embedded and from_flat:
+            seen = {_tl_key(t) for t in embedded}
+            extra = [t for t in from_flat if _tl_key(t) not in seen]
+            issue["timelogs"] = embedded + extra
+        else:
+            issue["timelogs"] = embedded or from_flat
 
 
 async def _get_gitlab_profile_async(
