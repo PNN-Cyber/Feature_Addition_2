@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -52,7 +53,7 @@ def test_parse_form_list_handles_invalid_json() -> None:
     assert _parse_form_list(form, "category_ids") == ["[not-json"]
 
 
-def test_finalize_upload_sends_lists_as_repeated_keys() -> None:
+def test_finalize_upload_json_encodes_lists() -> None:
     client = CorpusClient(base_url="https://example.com")
     client.token = "token"
 
@@ -86,10 +87,10 @@ def test_finalize_upload_sends_lists_as_repeated_keys() -> None:
         call_args = mock_post.call_args
         assert call_args is not None
         data = call_args.kwargs["data"]
-        assert data["category_ids"] == ["cat1", "cat2"]
-        assert data["tags"] == ["user1", "user2"]
-        assert data["tagged_usernames"] == ["user1"]
-        assert data["hashtags"] == ["#standup"]
+        assert data["category_ids"] == '["cat1", "cat2"]'
+        assert data["tags"] == '["user1", "user2"]'
+        assert data["tagged_usernames"] == '["user1"]'
+        assert data["hashtags"] == '["#standup"]'
         assert data["title"] == "Test"
 
 
@@ -154,8 +155,8 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
         instance._resolve_user_to_uuid.assert_called_once_with("alice")
 
         forwarded = instance.finalize_upload.call_args[0][0]
-        assert forwarded["category_ids"] == ["cat1", "cat2"]
-        assert forwarded["tags"] == ["alice", "#standup"]
-        assert forwarded["tagged_usernames"] == ["alice", "standup"]
-        assert forwarded["hashtags"] == ["#standup"]
+        assert forwarded["category_ids"] == json.dumps(["cat1", "cat2"])
+        assert forwarded["tags"] == json.dumps(["alice", "#standup"])
+        assert "tagged_usernames" not in forwarded
+        assert "hashtags" not in forwarded
         assert forwarded["user_id"] == "resolved-uuid"

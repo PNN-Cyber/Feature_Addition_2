@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from typing import Any
 
 import requests
@@ -179,30 +178,6 @@ async def finalize_upload(
 
     parsed_category_ids = _parse_form_list(form, "category_ids")
     parsed_tags = _parse_form_list(form, "tags")
-    parsed_tagged_usernames = _parse_form_list(form, "tagged_usernames")
-    parsed_hashtags = _parse_form_list(form, "hashtags")
-
-    # Map parsed_tags to tagged_usernames or hashtags based on content
-    for tag in parsed_tags:
-        tag_str = tag.strip()
-        if not tag_str:
-            continue
-        if tag_str.startswith("#"):
-            if tag_str not in parsed_hashtags:
-                parsed_hashtags.append(tag_str)
-            username = tag_str[1:].strip().lower()
-            if username and re.match(r"^[a-zA-Z0-9._-]+$", username):
-                if username not in parsed_tagged_usernames:
-                    parsed_tagged_usernames.append(username)
-        else:
-            if re.match(r"^[a-zA-Z0-9._-]+$", tag_str):
-                username = tag_str.lower()
-                if username not in parsed_tagged_usernames:
-                    parsed_tagged_usernames.append(username)
-            else:
-                hashtag = f"#{tag_str}"
-                if hashtag not in parsed_hashtags:
-                    parsed_hashtags.append(hashtag)
 
     try:
         resolved_user_id = client._resolve_user_to_uuid(user_id)
@@ -215,10 +190,8 @@ async def finalize_upload(
                 "upload_uuid": upload_uuid,
                 "title": title,
                 "description": description,
-                "category_ids": parsed_category_ids,
-                "tags": parsed_tags,
-                "tagged_usernames": parsed_tagged_usernames,
-                "hashtags": parsed_hashtags,
+                "category_ids": json.dumps(parsed_category_ids),
+                "tags": json.dumps(parsed_tags) if parsed_tags else None,
                 "user_id": resolved_user_id,
                 "media_type": media_type,
                 "latitude": latitude,
