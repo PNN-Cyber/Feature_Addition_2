@@ -558,11 +558,12 @@ class CorpusClient:
             list of dicts: {url, filename, media_type, created_at, published_date}
         """
         import os as _os
+
         t0 = time.monotonic()
         IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
         VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v"}
         AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".aac", ".flac", ".m4a", ".opus", ".weba"}
-        TEXT_EXTS  = {".txt", ".pdf", ".doc", ".docx", ".odt", ".rtf", ".csv", ".xls", ".xlsx"}
+        TEXT_EXTS = {".txt", ".pdf", ".doc", ".docx", ".odt", ".rtf", ".csv", ".xls", ".xlsx"}
 
         buckets: dict[str, list[dict[str, Any]]] = {
             "audio": [],
