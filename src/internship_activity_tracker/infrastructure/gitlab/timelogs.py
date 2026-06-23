@@ -2,10 +2,13 @@
 Timelog fetching strategies for GitLab Weekly Performance Tracker.
 
 Strategy order (most reliable first):
-  1. glabflow-native global timelogs GraphQL query
-  2. Global  GET /timelogs?user_id=...  — catches all projects
-  3. Per-project GET /projects/:id/timelogs — supplements in case global is restricted
-  4. Issue/MR time_stats fallback — used when timelog endpoints return nothing
+  1. Global  GET /timelogs?user_id=...  — catches all projects
+  2. Per-project GET /projects/:id/timelogs — supplements in case global is restricted
+  3. Issue/MR time_stats fallback — used when timelog endpoints return nothing
+
+NOTE: glabflow's ``globalTimelogs`` GraphQL query (strategy 0) is disabled
+because ``code.swecha.org`` does not expose that field.  See
+``fetch_user_timelogs_graphql()`` for details.
 """
 
 import asyncio
@@ -14,37 +17,11 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from glabflow.graphql import get_global_timelogs
-
-from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
-
 logger = logging.getLogger(__name__)
 
 # Circuit-breaker: set to False on first schema error so subsequent calls skip
 # the GQL attempt immediately instead of paying a full round-trip per request.
 _gql_timelogs_available: bool = True
-
-
-def _build_global_timelogs_query(start_str: str, end_str: str, username: str):
-    """Extend glabflow's global timelog query with issue and merge request parent fields."""
-    q = get_global_timelogs(start_date=start_str, end_date=end_str, username=username)
-    global_timelogs_f = q.fields[0]
-    nodes_f = next((field for field in global_timelogs_f.fields if field.name == "nodes"), None)
-    if nodes_f is None:
-        return q
-
-    issue_f = nodes_f.field("issue")
-    for field_name in ("id", "iid", "title", "state", "projectId"):
-        issue_f.field(field_name)
-
-    mr_f = nodes_f.field("mergeRequest")
-    for field_name in ("id", "iid", "title", "state"):
-        mr_f.field(field_name)
-    mr_project_f = mr_f.field("project")
-    mr_project_f.field("id")
-    mr_project_f.field("fullPath")
-
-    return q
 
 
 async def fetch_user_timelogs_graphql(

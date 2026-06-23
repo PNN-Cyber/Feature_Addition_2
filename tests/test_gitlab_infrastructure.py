@@ -338,25 +338,30 @@ class TestUsersQueryBuilder:
         assert "publicEmail" not in query
 
 
-class TestTimelogQueryBuilder:
-    def test_global_timelog_query_includes_issue_and_merge_request_fields(self) -> None:
+class TestFetchUserTimelogsGraphql:
+    async def test_returns_empty_list_immediately(self) -> None:
+        """The graphQL timelog path is disabled because the GitLab instance
+        (code.swecha.org) does not expose the ``globalTimelogs`` field.
+        This test confirms the function returns [] immediately without
+        making any network calls."""
+        from datetime import date
+
         from internship_activity_tracker.infrastructure.gitlab.timelogs import (
-            _build_global_timelogs_query,
+            fetch_user_timelogs_graphql,
         )
 
-        query = str(
-            _build_global_timelogs_query(
-                "2024-06-01",
-                "2024-06-30",
-                "jdoe",
-            )
+        class DummyClient:
+            async def _ensure_graphql_client(self):
+                raise RuntimeError("_ensure_graphql_client should not be called")
+
+        result = await fetch_user_timelogs_graphql(
+            DummyClient(),
+            "jdoe",
+            date(2024, 6, 1),
+            date(2024, 6, 30),
         )
 
-        assert "globalTimelogs" in query
-        assert "issue" in query
-        assert "mergeRequest" in query
-        assert "projectId" in query
-        assert "fullPath" in query
+        assert result == []
 
 
 class TestProfileServiceLookup:
@@ -701,71 +706,6 @@ class TestGetUserFromToken:
         assert created_clients[0].base_url == "https://code.swecha.org"
         assert created_clients[1].base_url == "https://code.swecha.org/api/v4"
         assert created_clients[1].auth_type == "token"
-
-
-class TestFetchUserTimelogsGraphql:
-    def test_normalizes_issue_and_merge_request_parent_fields(self) -> None:
-        import asyncio
-        from datetime import date
-
-        from internship_activity_tracker.infrastructure.gitlab.timelogs import (
-            fetch_user_timelogs_graphql,
-        )
-
-        class DummyGraphQLClient:
-            async def execute(self, _query, _variables):
-                return {
-                    "globalTimelogs": {
-                        "nodes": [
-                            {
-                                "duration": 1800,
-                                "createdAt": "2024-06-15T10:00:00Z",
-                                "spentAt": "2024-06-15T10:00:00Z",
-                                "summary": "Worked on issue and MR",
-                                "project": {"id": "gid://gitlab/Project/50"},
-                                "issue": {
-                                    "id": "gid://gitlab/Issue/11",
-                                    "iid": 3,
-                                    "title": "Issue title",
-                                    "state": "closed",
-                                    "projectId": "gid://gitlab/Project/50",
-                                },
-                                "mergeRequest": {
-                                    "id": "gid://gitlab/MergeRequest/12",
-                                    "iid": 4,
-                                    "title": "MR title",
-                                    "state": "merged",
-                                    "project": {
-                                        "id": "gid://gitlab/Project/50",
-                                        "fullPath": "group/project",
-                                    },
-                                },
-                            }
-                        ],
-                        "pageInfo": {"hasNextPage": False, "endCursor": None},
-                    }
-                }
-
-        class DummyClient:
-            async def _ensure_graphql_client(self):
-                return DummyGraphQLClient()
-
-        result = asyncio.run(
-            fetch_user_timelogs_graphql(
-                DummyClient(),
-                "jdoe",
-                date(2024, 6, 1),
-                date(2024, 6, 30),
-            )
-        )
-
-        assert len(result) == 1
-        row = result[0]
-        assert row["issue_id"] == 11
-        assert row["issue_iid"] == 3
-        assert row["merge_request_id"] == 12
-        assert row["merge_request_iid"] == 4
-        assert row["project_id"] == 50
 
 
 class TestGitLabClientGraphqlInit:
