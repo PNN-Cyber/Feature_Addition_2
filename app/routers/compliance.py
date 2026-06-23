@@ -135,8 +135,10 @@ def get_user_corpus_files(
 ):
     _ = current_user
     row = db.scalar(select(User).where(User.gitlab_username == username))
-    if row is None or not row.corpus_username:
-        return {"corpus_username": None, "total": 0, "audio": [], "video": [], "image": [], "file": []}
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"User '{username}' not found in local DB.")
+    if not row.corpus_username:
+        raise HTTPException(status_code=404, detail=f"User '{username}' has no corpus_username configured.")
 
     corpus_username = row.corpus_username
     client = CorpusClient()

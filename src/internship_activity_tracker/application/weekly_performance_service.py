@@ -163,15 +163,20 @@ def get_batch_weekly_activity(session, actor, client, interns: list, *, start_da
     for intern in filtered_interns:
         global_email = intern.global_email
         global_username = intern.global_username
-        if not (global_email or global_username):
+        corpus_username = intern.corpus_username or ""
+        if not (global_email and global_username and corpus_username):
             user = user_service.get_user_by_username(session, intern.gitlab_username)
             if user:
-                global_email = (user.get("global_email") or "").strip() or None
-                global_username = (user.get("global_username") or "").strip() or None
+                if not global_email:
+                    global_email = (user.get("global_email") or "").strip() or None
+                if not global_username:
+                    global_username = (user.get("global_username") or "").strip() or None
+                if not corpus_username:
+                    corpus_username = (user.get("corpus_username") or "").strip()
         intern_rows.append(
             {
                 "gitlab_username": intern.gitlab_username,
-                "corpus_username": intern.corpus_username or "",
+                "corpus_username": corpus_username,
                 "name": intern.name or intern.gitlab_username,
                 "global_username": global_username,
                 "global_email": global_email,
@@ -188,10 +193,7 @@ def get_batch_weekly_activity(session, actor, client, interns: list, *, start_da
 
     # Augment with corpus data (active_hours + events_by_hour) if a token is available
     if corpus_token:
-        corpus_username_map = {
-            intern.gitlab_username: (intern.corpus_username or "")
-            for intern in filtered_interns
-        }
+        corpus_username_map = {row["gitlab_username"]: row["corpus_username"] for row in intern_rows}
         corpus_client = CorpusClient()
         corpus_client.token = corpus_token
         for response in responses:
