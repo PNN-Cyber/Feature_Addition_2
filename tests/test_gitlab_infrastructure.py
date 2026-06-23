@@ -508,6 +508,42 @@ class TestParseGidHardening:
 
 
 class TestComplianceService:
+    def test_candidate_commit_projects_prefers_activity_projects(self) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        all_projects = [
+            {"id": 1, "name_with_namespace": "a"},
+            {"id": 2, "name_with_namespace": "b"},
+            {"id": 3, "name_with_namespace": "c"},
+        ]
+        projects, missing, explicit = compliance_service._candidate_commit_projects(
+            all_projects,
+            user_mrs=[{"project_id": 2}, {"project_id": 2}],
+            user_issues=[{"project_id": 1}],
+            raw_timelogs=[{"project_id": 3}, {"project_id": 1}],
+        )
+
+        assert [p["id"] for p in projects] == [2, 1, 3]
+        assert missing == []
+        assert explicit is False
+
+    def test_candidate_commit_projects_respects_explicit_project_ids(self) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        all_projects = [
+            {"id": 1, "name_with_namespace": "a"},
+            {"id": 2, "name_with_namespace": "b"},
+        ]
+        projects, missing, explicit = compliance_service._candidate_commit_projects(
+            all_projects,
+            project_ids=[2, 3],
+            user_mrs=[{"project_id": 1}],
+        )
+
+        assert [p["id"] for p in projects] == [2]
+        assert missing == [{"id": 3}]
+        assert explicit is True
+
     def test_get_user_commits_uses_cached_payload(self) -> None:
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
@@ -676,6 +712,99 @@ class TestComplianceService:
 
         assert result["profile"]["data"]["profile_readme"] == {"exists": False}
         assert "corpus_files" not in result["profile"]["data"]
+
+    def test_get_user_detail_uses_candidate_projects_without_fallback_when_commits_found(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        class _MockClient:
+            def batch_evaluate_issues_efficiently(self, issues):
+                return []
+            def batch_evaluate_mrs_efficiently(self, mrs):
+                return []
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"username": "jdoe"},
+                "projects": {"all": [{"id": 1}, {"id": 2}, {"id": 3}]},
+                "mrs": [{"project_id": 2, "role": "Authored"}],
+                "issues": [{"project_id": 1, "role": "Author"}],
+                "timelogs": [],
+            },
+        }
+
+        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+            import copy
+            return copy.deepcopy(profile_result)
+
+        calls: list[list[int]] = []
+
+        async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
+            calls.append([p.get("id") for p in projects])
+            return ([{"short_id": "abc123"}], {"proj1": 1}, {"total": 1})
+
+        monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
+        monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
+        monkeypatch.setattr(
+            compliance_service.profile_service,
+            "check_profile_readme",
+            lambda _client, _username: {"exists": False},
+        )
+
+        result = compliance_service.get_user_detail(_MockClient(), "jdoe")
+
+        assert result["commits"]["commits"] == [{"short_id": "abc123"}]
+        assert calls == [[2, 1]]
+
+    def test_get_user_detail_falls_back_to_full_projects_when_candidate_scan_is_empty(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import compliance_service
+
+        class _MockClient:
+            def batch_evaluate_issues_efficiently(self, issues):
+                return []
+            def batch_evaluate_mrs_efficiently(self, mrs):
+                return []
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"username": "jdoe"},
+                "projects": {"all": [{"id": 1}, {"id": 2}, {"id": 3}]},
+                "mrs": [{"project_id": 2, "role": "Authored"}],
+                "issues": [{"project_id": 1, "role": "Author"}],
+                "timelogs": [],
+            },
+        }
+
+        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+            import copy
+            return copy.deepcopy(profile_result)
+
+        calls: list[list[int]] = []
+
+        async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
+            project_ids = [p.get("id") for p in projects]
+            calls.append(project_ids)
+            if project_ids == [2, 1]:
+                return ([], {}, {"total": 0})
+            return ([{"short_id": "fallback"}], {"proj3": 1}, {"total": 1})
+
+        monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
+        monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
+        monkeypatch.setattr(
+            compliance_service.profile_service,
+            "check_profile_readme",
+            lambda _client, _username: {"exists": False},
+        )
+
+        result = compliance_service.get_user_detail(_MockClient(), "jdoe")
+
+        assert result["commits"]["commits"] == [{"short_id": "fallback"}]
+        assert calls == [[2, 1], [1, 2, 3]]
 
     # --- tail-phase failure handling ---
 

@@ -308,6 +308,53 @@ def _extract_commits_from_result(profile_result: dict, username: str) -> dict:
     }
 
 
+def _candidate_commit_projects(
+    all_projects: list[dict[str, Any]],
+    *,
+    project_ids: list[int] | None = None,
+    user_mrs: list[dict[str, Any]] | None = None,
+    user_issues: list[dict[str, Any]] | None = None,
+    raw_timelogs: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    all_projects = list(all_projects or [])
+    projects_by_id = {
+        project.get("id"): project
+        for project in all_projects
+        if project.get("id") is not None
+    }
+
+    if project_ids is not None:
+        pid_set = set(project_ids)
+        selected = [p for p in all_projects if p.get("id") in pid_set]
+        existing_ids = {p.get("id") for p in selected}
+        missing_ids = [pid for pid in project_ids if pid not in existing_ids]
+        return selected, [{"id": pid} for pid in missing_ids], True
+
+    candidate_ids: list[int] = []
+
+    def _add_pid(value: Any) -> None:
+        if isinstance(value, int) and value not in candidate_ids:
+            candidate_ids.append(value)
+
+    for mr in user_mrs or []:
+        _add_pid(mr.get("project_id"))
+    for issue in user_issues or []:
+        _add_pid(issue.get("project_id"))
+    for timelog in raw_timelogs or []:
+        _add_pid(timelog.get("project_id"))
+
+    if not candidate_ids:
+        return all_projects, [], False
+
+    candidate_projects = [
+        projects_by_id[pid]
+        for pid in candidate_ids
+        if pid in projects_by_id
+    ]
+    missing_ids = [pid for pid in candidate_ids if pid not in projects_by_id]
+    return candidate_projects, [{"id": pid} for pid in missing_ids], False
+
+
 async def _get_user_detail_async(
     client,
     username: str,
@@ -341,27 +388,50 @@ async def _get_user_detail_async(
 
         # Phase 2: Commits
         all_projs_list = list(projs.get("all", []))
-        if project_ids is not None:
-            pid_set = set(project_ids)
-            all_projs_list = [p for p in all_projs_list if p.get("id") in pid_set]
-            existing_ids = {p.get("id") for p in all_projs_list}
-            missing_ids = [pid for pid in project_ids if pid not in existing_ids]
-            if missing_ids:
-                extras = await asyncio.gather(*[
-                    client._async_get(f"/projects/{pid}", params={"simple": "true"})
-                    for pid in missing_ids
-                ], return_exceptions=True)
-                for p in extras:
-                    if isinstance(p, Exception) or not isinstance(p, dict):
-                        continue
-                    if "id" in p:
-                        all_projs_list.append(p)
-
-        all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
-            client, user_obj, all_projs_list, since=since, until=until
+        commit_projects, missing_project_refs, explicit_scope = _candidate_commit_projects(
+            all_projs_list,
+            project_ids=project_ids,
+            user_mrs=user_mrs,
+            user_issues=user_issues,
+            raw_timelogs=raw_timelogs,
         )
+        if missing_project_refs:
+            extras = await asyncio.gather(*[
+                client._async_get(f"/projects/{project_ref['id']}", params={"simple": "true"})
+                for project_ref in missing_project_refs
+            ], return_exceptions=True)
+            for p in extras:
+                if isinstance(p, Exception) or not isinstance(p, dict):
+                    continue
+                if "id" in p:
+                    commit_projects.append(p)
+
+        candidate_project_count = len(commit_projects)
+        fallback_used = False
+        all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
+            client, user_obj, commit_projects, since=since, until=until
+        )
+        if not explicit_scope and not all_commits and candidate_project_count < len(all_projs_list):
+            fallback_used = True
+            logger.info(
+                "[Compliance/%s] commit_project_fallback candidate_projects=%d full_projects=%d",
+                username,
+                candidate_project_count,
+                len(all_projs_list),
+            )
+            all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
+                client, user_obj, all_projs_list, since=since, until=until
+            )
         t2 = time.time()
-        logger.info("[Compliance/%s] phase=commits time=%.2fs commits=%d", username, t2 - t1, len(all_commits))
+        logger.info(
+            "[Compliance/%s] phase=commits time=%.2fs commits=%d candidate_projects=%d full_projects=%d fallback=%s",
+            username,
+            t2 - t1,
+            len(all_commits),
+            candidate_project_count,
+            len(all_projs_list),
+            fallback_used,
+        )
 
         # Phase 3: Quality evaluation
         authored_issues = [i for i in user_issues if i.get("role") == "Author"]
