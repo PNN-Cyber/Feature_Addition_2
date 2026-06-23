@@ -23,4 +23,12 @@ EXPOSE 8000
 # Add the virtual environment's bin to PATH
 ENV PATH="/app/.venv/bin:$PATH"
 
+# Ensure stdout/stderr are unbuffered for live log output in docker logs
+ENV PYTHONUNBUFFERED=1
+
+# Run as non-root for security
+RUN groupadd -r app && useradd -r -g app -d /app app && \
+    mkdir -p /data && chown -R app:app /app /data
+USER app
+
 ENTRYPOINT ["./entrypoint.sh"]
