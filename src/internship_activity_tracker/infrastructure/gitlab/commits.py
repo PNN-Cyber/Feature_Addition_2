@@ -111,7 +111,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
         try:
             try:
-                raw = await _fetch_project_commits_typed(client, pid, author_terms, since, until)
+                raw = await _fetch_project_commits_rest(client, pid, author_terms, since, until)
             except ProjectAccessError:
                 logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
                 return {"pid": pid, "commits": [], "count": 0, "error": None}
@@ -212,14 +212,17 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     return all_commits, project_commit_counts, stats
 
 
+@on_http_error(ProjectAccessError, status_code=(403, 404))
 async def _fetch_project_commits_rest(
     client,
     pid: int,
+    author_terms: list[str],
     since: str | None = None,
     until: str | None = None,
-) -> list[dict]:
+) -> list:
     """Fetch commits via REST API (all branches)."""
-    api_params: dict = {"all": "true", "with_stats": "false"}
+    gl = await client._ensure_rest_client()
+    base_params: dict = {"all": "true", "with_stats": "false"}
     if since:
         base_params["since"] = since
     if until:

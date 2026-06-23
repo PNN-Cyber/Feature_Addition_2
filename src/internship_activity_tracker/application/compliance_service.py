@@ -4,16 +4,15 @@ import asyncio
 from datetime import date as _date
 from typing import Any
 
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
 )
 from internship_activity_tracker.infrastructure.gitlab import (
-    groups,
     issues,
     merge_requests,
     users,
 )
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     fetch_user_timelogs_from_projects_async,

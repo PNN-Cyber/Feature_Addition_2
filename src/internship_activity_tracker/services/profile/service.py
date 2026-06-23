@@ -1,5 +1,5 @@
-from datetime import datetime, time
 import logging
+from datetime import datetime, time
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)

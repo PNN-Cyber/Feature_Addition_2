@@ -11,7 +11,11 @@ for candidate in (ROOT, SRC):
     if value not in sys.path:
         sys.path.insert(0, value)
 
-from internship_activity_tracker.application.seed_service import DEFAULT_BATCH_NAME, seed_frontend_csvs  # noqa: E402
+from internship_activity_tracker.application.seed_service import (  # noqa: E402
+    DEFAULT_BATCH_NAME,
+    seed_frontend_csvs,
+    seed_intern_roster,
+)
 from internship_activity_tracker.infrastructure.database import get_session, init_db  # noqa: E402
 
 # ── ICFAI 2026 intern roster ──────────────────────────────────────────────────

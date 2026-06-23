@@ -3,8 +3,8 @@ import logging
 
 import msgspec
 from glabflow._retry import default_retry
-
 from glabflow.graphql.builder import query as build_query
+
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)

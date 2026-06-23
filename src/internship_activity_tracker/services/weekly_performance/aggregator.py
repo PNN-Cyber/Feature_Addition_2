@@ -31,7 +31,6 @@ from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     aggregate_daily_time_categorized,
     build_daily_time_from_time_stats,
     fetch_user_timelogs_from_projects_async,
-    fetch_user_timelogs_graphql,
 )
 from internship_activity_tracker.services.weekly_performance.models import (
     DailyData,
