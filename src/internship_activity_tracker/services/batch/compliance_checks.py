@@ -152,7 +152,9 @@ def check_vscode_settings(gl_client, project_id, branch="main"):
     """
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60)
+        items = gl_client._get(
+            f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60
+        )
         return (
             any(item.get("name", "").lower() == "settings.json" for item in items) if isinstance(items, list) else False
         )
@@ -163,7 +165,9 @@ def check_vscode_settings(gl_client, project_id, branch="main"):
 def check_vscode_file_exists(gl_client, project_id, filename, branch="main"):
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60)
+        items = gl_client._get(
+            f"/projects/{final_pid}/repository/tree", params={"path": ".vscode", "ref": branch}, request_timeout=60
+        )
         return (
             any(item.get("name", "").lower() == filename.lower() for item in items)
             if isinstance(items, list)
@@ -204,7 +208,9 @@ def check_extensions_json_for_ruff(gl_client, project_id, branch="main", read_fi
 def list_markdown_files_in_folder(gl_client, project_id, folder_path, branch="main"):
     try:
         final_pid = str(project_id).replace("/", "%2F")
-        items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": folder_path, "ref": branch}, request_timeout=60)
+        items = gl_client._get(
+            f"/projects/{final_pid}/repository/tree", params={"path": folder_path, "ref": branch}, request_timeout=60
+        )
         return (
             [item.get("name") for item in items if str(item.get("name", "")).lower().endswith(".md")]
             if isinstance(items, list)
@@ -224,7 +230,9 @@ def check_templates_presence(gl_client, project_id, branch="main"):
     final_pid = str(project_id).replace("/", "%2F")
     for key, path in [("issue", ".gitlab/issue_templates"), ("merge_request", ".gitlab/merge_request_templates")]:
         try:
-            items = gl_client._get(f"/projects/{final_pid}/repository/tree", params={"path": path, "ref": branch}, request_timeout=60)
+            items = gl_client._get(
+                f"/projects/{final_pid}/repository/tree", params={"path": path, "ref": branch}, request_timeout=60
+            )
             if isinstance(items, list):
                 md_files = [item.get("name") for item in items if str(item.get("name", "")).lower().endswith(".md")]
                 if md_files:
@@ -324,14 +332,20 @@ def check_project_compliance(gl_client, project_id, branch=None, read_file_fn=No
             }
         )
         if report["README.md"]:
+            # pyrefly: ignore [bad-argument-type]
             content = read_file_fn(gl_client, pid, "README.md", branch) or read_file_fn(
-                gl_client, pid, "README", branch
+                gl_client,
+                pid,  # pyrefly: ignore [bad-argument-type]
+                "README",
+                branch,  # pyrefly: ignore [bad-argument-type]
             )
             if not content or not content.strip():
+                # pyrefly: ignore [no-matching-overload]
                 report.update({"readme_status": "empty", "readme_sections": [], "readme_needs_improvement": True})
             else:
                 lc = content.lower()
                 found = [s for s in ["installation", "usage", "setup", "license", "contributing", "example"] if s in lc]
+                # pyrefly: ignore [no-matching-overload]
                 report.update(
                     {
                         "readme_status": "present",
@@ -340,8 +354,10 @@ def check_project_compliance(gl_client, project_id, branch=None, read_file_fn=No
                     }
                 )
         else:
+            # pyrefly: ignore [no-matching-overload]
             report.update({"readme_status": "missing", "readme_sections": [], "readme_needs_improvement": True})
         l_status = check_license_content(gl_client, pid, branch, read_file_fn) if report["LICENSE"] else "not_found"
+        # pyrefly: ignore [no-matching-overload]
         report.update(
             {
                 "license_valid": l_status == "valid",
@@ -354,8 +370,10 @@ def check_project_compliance(gl_client, project_id, branch=None, read_file_fn=No
         report["vscode_settings"] = check_vscode_settings(gl_client, pid, branch)
         report["vscode_config_exists"] = report["vscode_settings"]
         report["vscode_ruff_in_extensions"] = check_extensions_json_for_ruff(gl_client, pid, branch, read_file_fn)
+        # pyrefly: ignore [no-matching-overload]
         report.update(check_templates_presence(gl_client, pid, branch))
         report.update({"description_present": bool(p_desc and str(p_desc).strip()), "tags_present": len(p_tags) > 0})
     except Exception as e:
+        # pyrefly: ignore [unsupported-operation]
         report["error"] = f"Error during compliance check: {e}"
     return report

@@ -5,7 +5,6 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
-from internship_activity_tracker.application.serializers import team_to_dict
 from internship_activity_tracker.application.user_service import get_member_by_username as _get_member_by_username
 from internship_activity_tracker.infrastructure.database import get_session
 from internship_activity_tracker.infrastructure.models import Team

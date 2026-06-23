@@ -6,24 +6,24 @@ from typing import Generator
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
-_ADMIN_CORPUS_USERNAMES: set[str] = {
-    u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",")
-    if u.strip()
-}
-
+# pyrefly: ignore [missing-import]
 from app.session_store import SessionData, get_session
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
     sync_user_from_corpus,
     validate_gitlab_access_token,
 )
-from internship_activity_tracker.application.exceptions import AppError, UnauthorizedError
+from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.application.user_service import get_user_by_corpus_username
 from internship_activity_tracker.domain.auth.corpus_service import fetch_profile
 from internship_activity_tracker.infrastructure.database import get_session as get_db_session
 from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 from internship_activity_tracker.infrastructure.models import User
+
+_IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
+_ADMIN_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -78,7 +78,9 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
 
-def get_corpus_token(request: Request, authorization: str | None = Header(default=None, include_in_schema=False)) -> str:
+def get_corpus_token(
+    request: Request, authorization: str | None = Header(default=None, include_in_schema=False)
+) -> str:
     browser_session = get_session(request)
     if browser_session and browser_session.corpus_token:
         return browser_session.corpus_token
@@ -87,7 +89,9 @@ def get_corpus_token(request: Request, authorization: str | None = Header(defaul
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corpus token not found.")
 
 
-def get_optional_corpus_token(request: Request, authorization: str | None = Header(default=None, include_in_schema=False)) -> str | None:
+def get_optional_corpus_token(
+    request: Request, authorization: str | None = Header(default=None, include_in_schema=False)
+) -> str | None:
     """Like get_corpus_token but returns None instead of raising 401 when no token is present."""
     browser_session = get_session(request)
     if browser_session and browser_session.corpus_token:
@@ -170,6 +174,7 @@ def get_allowed_gitlab_usernames(
     if user.role == "admin":
         return None
     from sqlalchemy import select
+
     from internship_activity_tracker.infrastructure.models import User as DbUser
 
     if user.role == "mentor":

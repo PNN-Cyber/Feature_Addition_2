@@ -8,6 +8,7 @@ authors = [
 license = { text = "GNU Affero General Public License v3.0" }
 requires-python = ">=3.13"
 dependencies = [
+  "alembic>=1.16.5",
   "Authlib>=1.3.2",
   "xlsxwriter",
   "glabflow==0.1.0a8",
@@ -24,21 +25,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "python-dateutil>=2.9.0",
   "pandas>=2.3.0",
-]
-
-[project.optional-dependencies]
-dev = [
-  "ruff",
-  "mypy",
-  "types-python-dateutil",
-  "pytest>=9.0.3",
-  "pytest-asyncio",
-  "pytest-cov",
-  "pre-commit",
-  "openpyxl",
-  "vulture",
-  "Babel",
-  "nest-asyncio"
+  "psycopg[binary]>=3.2.10",
 ]
 
 [tool.hatch.build]
@@ -54,8 +41,11 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "C", "B"]
 ignore = ["E501", "C901", "E701", "N806", "B904", "N999", "B008"]
-# exclude = ["tests/*"]
 
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
 
 [tool.pytest.ini_options]
 minversion = "7.0"
@@ -74,9 +64,12 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "mypy>=1.18.2",
+    "ruff>=0.11.0",
+    "pre-commit>=4.0.0",
+    "pyrefly>=1.1.1",
     "nest-asyncio>=1.6.0",
     "openpyxl>=3.1.5",
+    "pytest>=9.0.3",
     "pytest-asyncio>=1.3.0",
     "pytest-cov>=7.1.0",
     "types-python-dateutil>=2.9.0.20250516",
@@ -84,6 +77,7 @@ dev = [
     "types-requests>=2.32.0.20241016",
     "vulture>=2.14",
     "interrogate>=1.7.0",
+    "Babel>=2.16.0",
 ]
 
 [tool.vulture]
@@ -134,4 +128,10 @@ omit = [
     "**/roster_service.py",
     "**/aggregator.py",
     "**/admin.py",
+]
+
+[tool.pyrefly]
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
 ]

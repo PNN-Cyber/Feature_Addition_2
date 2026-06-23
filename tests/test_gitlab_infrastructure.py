@@ -6,8 +6,9 @@ commits) preserve the same output shapes expected by downstream consumers.
 
 from __future__ import annotations
 
-import pytest
 from typing import Any
+
+import pytest
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.users import _gql_user_to_dict
@@ -99,9 +100,7 @@ class TestAggregateDailyTimeCategorized:
                 "project_id": 1,
             }
         ]
-        mrs = [
-            {"id": 100, "iid": 5, "state": "merged", "project_id": 1}
-        ]
+        mrs = [{"id": 100, "iid": 5, "state": "merged", "project_id": 1}]
         totals, categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(timelogs, [], mrs)
 
         assert totals.get("2024-06-01") == 3600
@@ -123,9 +122,7 @@ class TestAggregateDailyTimeCategorized:
                 "project_id": 1,
             }
         ]
-        issues = [
-            {"id": 200, "iid": 10, "state": "closed", "project_id": 1}
-        ]
+        issues = [{"id": 200, "iid": 10, "state": "closed", "project_id": 1}]
         totals, categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(timelogs, issues, [])
 
         assert totals.get("2024-06-01") == 1800
@@ -152,7 +149,11 @@ class TestBuildDailyTimeFromTimeStats:
             }
         ]
         daily_times, categorized = build_daily_time_from_time_stats(
-            issues, [], None, "2024-06-01", "2024-06-01",
+            issues,
+            [],
+            None,
+            "2024-06-01",
+            "2024-06-01",
             issue_formal_totals={10: 3600},
         )
         assert daily_times.get("2024-06-01") == 3600
@@ -357,7 +358,9 @@ class TestTimelogFallbackCallers:
         )
 
         assert rest_called["value"] is True
+        # pyrefly: ignore [unsupported-operation]
         assert result["status"] == "Success"
+        # pyrefly: ignore [unsupported-operation]
         assert result["data"]["total_time_spent_seconds"] == 2400
 
 
@@ -549,11 +552,11 @@ class TestFetchUserTimelogsGraphql:
         making any network calls."""
         from datetime import date
 
+        import internship_activity_tracker.infrastructure.gitlab.timelogs as _tl_mod
         from internship_activity_tracker.infrastructure.gitlab.timelogs import (
             fetch_user_timelogs_graphql,
         )
 
-        import internship_activity_tracker.infrastructure.gitlab.timelogs as _tl_mod
         _tl_mod._gql_timelogs_available = False
 
         class DummyClient:
@@ -642,7 +645,9 @@ class TestProfileServiceLookup:
 
 class TestParseGidHardening:
     def test_parse_gid_returns_none_for_unexpected_types(self) -> None:
+        # pyrefly: ignore [bad-argument-type]
         assert parse_gid({"gid": "gid://gitlab/User/1"}) is None
+        # pyrefly: ignore [bad-argument-type]
         assert parse_gid(12.34) is None
 
 
@@ -716,6 +721,7 @@ class TestComplianceService:
         assert explicit is True
 
     def test_get_user_commits_uses_cached_payload(self) -> None:
+        # pyrefly: ignore [missing-import]
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
 
@@ -779,12 +785,14 @@ class TestComplianceService:
         }
 
     def test_get_user_detail_includes_readme_and_corpus_files(self, monkeypatch) -> None:
+        # pyrefly: ignore [missing-import]
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
 
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -798,8 +806,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
@@ -850,6 +861,7 @@ class TestComplianceService:
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -863,8 +875,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         readme_called = threading.Event()
@@ -923,13 +938,17 @@ class TestComplianceService:
                 "projects": {"all": [{"id": 1}]},
                 "mrs": [],
                 "mr_stats": {"total": 0, "merged": 0, "opened": 0, "assigned": 0},
-                "issues": [{"id": 10, "iid": 10, "title": "Issue", "project_id": 1, "time_stats": {"total_time_spent": 0}}],
+                "issues": [
+                    {"id": 10, "iid": 10, "title": "Issue", "project_id": 1, "time_stats": {"total_time_spent": 0}}
+                ],
                 "issue_stats": {"total": 1, "opened": 1, "closed": 0, "assigned": 0},
                 "timelogs": [],
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
 
             return copy.deepcopy(profile_result)
@@ -946,7 +965,13 @@ class TestComplianceService:
         monkeypatch.setattr(
             compliance_service,
             "aggregate_daily_time_categorized",
-            lambda raw_timelogs, user_issues, user_mrs: ({"2024-06-01": 120}, {"2024-06-01": {"issues_open": 120}}, {}, {}, None),
+            lambda raw_timelogs, user_issues, user_mrs: (
+                {"2024-06-01": 120},
+                {"2024-06-01": {"issues_open": 120}},
+                {},
+                {},
+                None,
+            ),
         )
         monkeypatch.setattr(
             compliance_service,
@@ -974,6 +999,7 @@ class TestComplianceService:
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -987,8 +1013,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
@@ -1013,6 +1042,7 @@ class TestComplianceService:
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -1029,8 +1059,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         calls: list[list[int]] = []
@@ -1058,6 +1091,7 @@ class TestComplianceService:
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -1074,8 +1108,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         calls: list[list[int]] = []
@@ -1139,12 +1176,14 @@ class TestComplianceService:
     # --- tail-phase failure handling ---
 
     def test_get_user_detail_readme_raise_still_returns_payload(self, monkeypatch) -> None:
+        # pyrefly: ignore [missing-import]
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
 
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -1158,8 +1197,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
@@ -1180,12 +1222,14 @@ class TestComplianceService:
         assert result["commits"]["commits"] == [{"short_id": "abc123"}]
 
     def test_get_user_detail_corpus_raise_still_returns_payload(self, monkeypatch) -> None:
+        # pyrefly: ignore [missing-import]
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
 
         class _MockClient:
             def batch_evaluate_issues_efficiently(self, issues):
                 return []
+
             def batch_evaluate_mrs_efficiently(self, mrs):
                 return []
 
@@ -1199,8 +1243,11 @@ class TestComplianceService:
             },
         }
 
-        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+        async def _mock_get_gitlab_profile(
+            client, username, browser_session=None, since=None, until=None, project_ids=None
+        ):
             import copy
+
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
@@ -1221,7 +1268,10 @@ class TestComplianceService:
 
         session = SessionData()
         result = compliance_service.get_user_detail(
-            _MockClient(), "jdoe", browser_session=session, corpus_token="tok",
+            _MockClient(),
+            "jdoe",
+            browser_session=session,
+            corpus_token="tok",
         )
 
         assert result["profile"]["data"]["profile_readme"] == {"exists": True}
@@ -1234,7 +1284,10 @@ class TestGitLabOAuthFlow:
         from starlette.requests import Request
         from starlette.responses import Response
 
+        # pyrefly: ignore [missing-import]
         from app.routers import auth
+
+        # pyrefly: ignore [missing-import]
         from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
@@ -1256,8 +1309,11 @@ class TestGitLabOAuthFlow:
         from starlette.requests import Request
         from starlette.responses import Response
 
+        # pyrefly: ignore [missing-import]
         from app.routers import auth
-        from app.session_store import SESSION_COOKIE_NAME, _SESSIONS
+
+        # pyrefly: ignore [missing-import]
+        from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
         sid = "session-1"
@@ -1282,7 +1338,9 @@ class TestGitLabOAuthFlow:
         monkeypatch.setattr(auth, "update_gitlab_username_from_session", lambda *args, **kwargs: None)
 
         headers = [(b"cookie", f"{SESSION_COOKIE_NAME}={sid}".encode())]
-        request = Request({"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"})
+        request = Request(
+            {"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"}
+        )
         response = Response()
 
         redirect = auth.gitlab_callback(
@@ -1305,12 +1363,17 @@ class TestGitLabOAuthFlow:
         from starlette.requests import Request
         from starlette.responses import Response
 
+        # pyrefly: ignore [missing-import]
         from app.routers import auth
-        from app.session_store import SESSION_COOKIE_NAME, _SESSIONS
+
+        # pyrefly: ignore [missing-import]
+        from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
         headers = [(b"cookie", f"{SESSION_COOKIE_NAME}=missing".encode())]
-        request = Request({"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"})
+        request = Request(
+            {"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"}
+        )
 
         try:
             auth.gitlab_callback(
@@ -1332,8 +1395,11 @@ class TestGitLabOAuthFlow:
         from starlette.requests import Request
         from starlette.responses import Response
 
+        # pyrefly: ignore [missing-import]
         from app.routers import auth
-        from app.session_store import SESSION_COOKIE_NAME, _SESSIONS
+
+        # pyrefly: ignore [missing-import]
+        from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
         sid = "session-1"
@@ -1348,7 +1414,9 @@ class TestGitLabOAuthFlow:
 
         _SESSIONS[sid] = DummySession()
         headers = [(b"cookie", f"{SESSION_COOKIE_NAME}={sid}".encode())]
-        request = Request({"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"})
+        request = Request(
+            {"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"}
+        )
 
         try:
             auth.gitlab_callback(
@@ -1481,7 +1549,9 @@ class TestValidateGitlabAccessToken:
 
         assert result["username"] == "jdoe"
         assert len(created_clients) == 1
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[0].base_url == "https://code.swecha.org"
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[0].auth_type == "bearer"
 
     def test_graphql_failure_falls_back_to_rest(self, monkeypatch) -> None:
@@ -1525,8 +1595,11 @@ class TestValidateGitlabAccessToken:
 
         assert result["username"] == "rest-user"
         assert len(created_clients) == 2
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[0].base_url == "https://code.swecha.org"
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[1].base_url == "https://code.swecha.org/api/v4"
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[1].auth_type == "token"
 
 
@@ -1573,7 +1646,9 @@ class TestGitLabClientGraphqlInit:
 
         assert isinstance(gql, FakeGraphQLClient)
         assert len(created_clients) == 1
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[0].base_url == "https://code.swecha.org"
+        # pyrefly: ignore [missing-attribute]
         assert created_clients[0].auth_type == "bearer"
 
 
@@ -1617,9 +1692,7 @@ class TestGitLabIssuesFallback:
         monkeypatch.setattr(issues_module, "_stream_authored_issues", authored)
         monkeypatch.setattr(issues_module, "_stream_assigned_issues", assigned)
 
-        result, stats = asyncio.run(
-            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
-        )
+        result, stats = asyncio.run(issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe"))
 
         assert len(result) == 2
         assert stats == {"total": 2, "opened": 2, "closed": 0, "assigned": 1}
@@ -1661,9 +1734,7 @@ class TestGitLabIssuesFallback:
         monkeypatch.setattr(issues_module, "_stream_authored_issues", authored)
         monkeypatch.setattr(issues_module, "_stream_assigned_issues", assigned)
 
-        result, stats = asyncio.run(
-            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
-        )
+        result, stats = asyncio.run(issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe"))
 
         assert len(result) == 1
         assert stats == {"total": 1, "opened": 0, "closed": 1, "assigned": 0}
@@ -1678,13 +1749,14 @@ class TestGitLabIssuesFallback:
                 raise AssertionError("REST fallback should not be used")
 
         async def graphql_ok(*args, **kwargs):
-            return ([{"id": 1, "project_id": 101, "role": "Author"}], {"total": 1, "opened": 1, "closed": 0, "assigned": 0})
+            return (
+                [{"id": 1, "project_id": 101, "role": "Author"}],
+                {"total": 1, "opened": 1, "closed": 0, "assigned": 0},
+            )
 
         monkeypatch.setattr(issues_module, "get_user_issues_graphql", graphql_ok)
 
-        result, stats = asyncio.run(
-            issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe")
-        )
+        result, stats = asyncio.run(issues_module.get_user_issues_async(FakeClient(), 42, username="jdoe"))
 
         assert result == [{"id": 1, "project_id": 101, "role": "Author"}]
         assert stats == {"total": 1, "opened": 1, "closed": 0, "assigned": 0}
@@ -1745,41 +1817,49 @@ class TestCandidateCommitProjects:
 class TestIdentityBuckets:
     def test_empty_user(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         assert _build_identity_buckets({}) == ([], [], [])
 
     def test_only_email(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"global_email": "jdoe@example.com"}
         assert _build_identity_buckets(user) == (["jdoe@example.com"], [], [])
 
     def test_only_username(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"global_username": "jdoe"}
         assert _build_identity_buckets(user) == ([], ["jdoe"], [])
 
     def test_email_and_username(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"global_email": "jdoe@example.com", "global_username": "jdoe"}
         assert _build_identity_buckets(user) == (["jdoe@example.com"], ["jdoe"], [])
 
     def test_all_three_buckets(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"global_email": "j@x.com", "global_username": "jdoe", "username": "api-jdoe"}
         assert _build_identity_buckets(user) == (["j@x.com"], ["jdoe"], ["api-jdoe"])
 
     def test_override_email_and_username(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"override_email": "o@x.com", "override_username": "ouser"}
         assert _build_identity_buckets(user) == (["o@x.com"], ["ouser"], [])
 
     def test_fallback_only_when_distinct(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"global_email": "j@x.com", "global_username": "jdoe", "username": "jdoe"}
         buckets = _build_identity_buckets(user)
         assert buckets == (["j@x.com"], ["jdoe"], [])
 
     def test_dedup_email_list(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.commits import _build_identity_buckets
+
         user = {"override_email": "same@x.com", "global_email": "same@x.com"}
         assert _build_identity_buckets(user) == (["same@x.com"], [], [])
 
@@ -1826,9 +1906,7 @@ class TestStagedCommitFetching:
         monkeypatch.setattr(_commits_mod, "_fetch_project_commits_typed", mock_typed)
 
         client = object()
-        return await _commits_mod.get_user_commits_async(
-            client, user, projects, since=since, until=until
-        ), calls
+        return await _commits_mod.get_user_commits_async(client, user, projects, since=since, until=until), calls
 
     # --- staged query logic ---
 
@@ -1841,9 +1919,7 @@ class TestStagedCommitFetching:
         email_c = _MockCommit("aaa", author_email="j@x.com", author_name="jdoe")
         term_to_commits = {"j@x.com": [email_c], "jdoe": [], "api-jdoe": []}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         assert len(commits) == 1
         # Only the email bucket should have been queried
@@ -1859,9 +1935,7 @@ class TestStagedCommitFetching:
         username_c = _MockCommit("bbb", author_email="", author_name="jdoe")
         term_to_commits = {"j@x.com": [], "jdoe": [username_c], "api-jdoe": []}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         assert len(commits) == 1
         # Email and username buckets queried, but not fallback
@@ -1878,9 +1952,7 @@ class TestStagedCommitFetching:
         fallback_c = _MockCommit("ccc", author_email="", author_name="jdoe")
         term_to_commits = {"j@x.com": [], "jdoe": [], "api-jdoe": [fallback_c]}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         assert len(commits) == 1
         assert len(calls) == 3
@@ -1892,9 +1964,7 @@ class TestStagedCommitFetching:
         user = {}
         projects = [{"id": 1}]
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, {})
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, {}))
 
         assert commits == []
         assert calls == []
@@ -1911,9 +1981,7 @@ class TestStagedCommitFetching:
         c3 = _MockCommit("a3", author_email="nope@x.com", author_name="nobody")
         term_to_commits = {"j@x.com": [c1, c3], "jdoe": []}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         # Email stage ran (returned c1 + c3). Post-filter: c1 matches email, c3 matches neither.
         assert len(commits) == 1
@@ -1929,9 +1997,7 @@ class TestStagedCommitFetching:
         # email and username buckets empty, fallback recovers
         term_to_commits = {"j@x.com": [], "jdoe": [c2]}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         # Email returned nothing, username stage ran and returned c2. Post-filter: c2 matches username.
         assert len(commits) == 1
@@ -1948,9 +2014,7 @@ class TestStagedCommitFetching:
         same_sha = _MockCommit("dup", author_email="j@x.com", author_name="jdoe")
         term_to_commits = {"j@x.com": [same_sha], "jdoe": [same_sha]}
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         assert len(commits) == 1  # deduped by SHA
 
@@ -1970,9 +2034,7 @@ class TestStagedCommitFetching:
             "jdoe": [_MockCommit("c1", author_email="", author_name="jdoe")],
         }
 
-        (commits, stats), calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         # After the first username hit, later projects prefer that winning stage first.
         assert len(calls) == 3
@@ -1991,9 +2053,7 @@ class TestStagedCommitFetching:
         c = _MockCommit("xyz", author_email="j@x.com")
         term_to_commits = {"j@x.com": [c]}
 
-        (commits, stats), _calls = asyncio.run(
-            self._run(monkeypatch, user, projects, term_to_commits)
-        )
+        (commits, stats), _calls = asyncio.run(self._run(monkeypatch, user, projects, term_to_commits))
 
         assert stats["total"] == 1
         assert "morning_commits" in stats
@@ -2217,17 +2277,23 @@ class TestStandupAudioCacheReuse:
         lock = Lock()
 
         _, _, first_stats = standup_service._load_cached_user_audios(
+            # pyrefly: ignore [bad-argument-type]
             object(),
+            # pyrefly: ignore [bad-argument-type]
             actor,
             "token",
+            # pyrefly: ignore [bad-argument-type]
             users,
             snapshot=snapshot,
             snapshot_lock=lock,
         )
         _, _, second_stats = standup_service._load_cached_user_audios(
+            # pyrefly: ignore [bad-argument-type]
             object(),
+            # pyrefly: ignore [bad-argument-type]
             actor,
             "token",
+            # pyrefly: ignore [bad-argument-type]
             users,
             snapshot=snapshot,
             snapshot_lock=lock,
@@ -2269,10 +2335,14 @@ class TestStandupAudioCacheReuse:
         )
 
         _, _, stats = standup_service._load_cached_user_audios(
+            # pyrefly: ignore [bad-argument-type]
             object(),
+            # pyrefly: ignore [bad-argument-type]
             actor,
             "token",
+            # pyrefly: ignore [bad-argument-type]
             users,
+            # pyrefly: ignore [bad-argument-type]
             scope_users=users,
             snapshot={},
             snapshot_lock=Lock(),

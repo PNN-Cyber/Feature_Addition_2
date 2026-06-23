@@ -97,7 +97,9 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False, pr
         try:
             return _run_sync(_fetch_rest())
         except Exception as exc:
-            logger.warning("[glabflow/REST/User] get_user_from_token failed, falling back to GraphQL: %s", _describe_exc(exc))
+            logger.warning(
+                "[glabflow/REST/User] get_user_from_token failed, falling back to GraphQL: %s", _describe_exc(exc)
+            )
         return _run_sync(_fetch_graphql())
 
     try:

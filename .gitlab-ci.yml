@@ -1,0 +1,45 @@
+image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+
+variables:
+  UV_PROJECT_ENVIRONMENT: .venv
+  RUFF_OUTPUT_FORMAT: gitlab
+  GIT_STRATEGY: clone
+  GIT_CLEAN_FLAGS: -ffdx
+
+before_script:
+  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git || true
+  - uv sync --group dev --no-install-project
+  - uv sync --group dev
+
+stages:
+  - lint
+  - typecheck
+  - test
+
+ruff-lint:
+  stage: lint
+  script:
+    - uv run ruff check --output-format gitlab
+  allow_failure: false
+
+ruff-format:
+  stage: lint
+  script:
+    - uv run ruff format --check
+  allow_failure: false
+
+pyrefly:
+  stage: typecheck
+  script:
+    - uv run pyrefly check
+  allow_failure: false
+
+pytest:
+  stage: test
+  script:
+    - uv run pytest
+  coverage: /(?i)total.*? (100(?:\.0+)?%)?>/
+  artifacts:
+    when: always
+    reports:
+      junit: junit.xml

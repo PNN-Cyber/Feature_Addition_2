@@ -31,12 +31,14 @@ def _slot_for_time(t) -> str:
         return "Afternoon"
     return "Other"
 
+
 # Bounded concurrency for per-project commit fetches — easy to tune.
 COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "8")))
 
 
 class ProjectAccessError(ForbiddenError):
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
+
 
 logger = logging.getLogger(__name__)
 _REGISTERED_REST_CACHES: set[weakref.ReferenceType] = set()
@@ -112,6 +114,7 @@ def _resolve_identity(user: dict) -> tuple[str, str, str, str, str]:
         if api_username:
             try:
                 from internship_activity_tracker.services import roster_service
+
                 db_member = roster_service.get_member_by_username(api_username)
                 if db_member:
                     db_g_username = db_member.get("global_username") or ""
@@ -146,9 +149,7 @@ def _is_commit_match(
         return True
     if global_username and len(global_username) >= 4 and global_username in author_name:
         return True
-    if email_local and len(email_local) >= 4 and (
-        email_local in author_email or email_local in author_name
-    ):
+    if email_local and len(email_local) >= 4 and (email_local in author_email or email_local in author_name):
         return True
     return False
 
@@ -208,9 +209,7 @@ async def get_user_commits_from_mrs_async(
     ist = timezone(timedelta(hours=5, minutes=30))
 
     authored_mrs = [
-        mr for mr in (mrs or [])
-        if mr.get("role") in ("Authored", "Authored & Assigned")
-        and mr.get("project_path")
+        mr for mr in (mrs or []) if mr.get("role") in ("Authored", "Authored & Assigned") and mr.get("project_path")
     ]
     if not authored_mrs:
         return all_commits, _commits_stats(all_commits)
@@ -270,13 +269,13 @@ async def get_user_commits_from_mrs_async(
         }
 
     # Split MRs: inline (fits in 100) vs possibly truncated (hit the limit exactly)
-    inline_mrs    = [mr for mr in authored_mrs if len(mr.get("_commit_nodes") or []) < 100]
+    inline_mrs = [mr for mr in authored_mrs if len(mr.get("_commit_nodes") or []) < 100]
     truncated_mrs = [mr for mr in authored_mrs if len(mr.get("_commit_nodes") or []) == 100]
 
     # ── Path 1: inline MRs — zero extra API calls ─────────────────────────────
     for mr in inline_mrs:
         pname = mr["project_path"]
-        for node in (mr.get("_commit_nodes") or []):
+        for node in mr.get("_commit_nodes") or []:
             commit = _node_to_commit(node, pname)
             if commit:
                 all_commits.append(commit)
@@ -289,11 +288,12 @@ async def get_user_commits_from_mrs_async(
             logger.warning("[commits/gql] GraphQL client unavailable for truncated MRs: %s", exc)
             # Fall back to whatever inline data we have for these MRs
             for mr in truncated_mrs:
-                for node in (mr.get("_commit_nodes") or []):
+                for node in mr.get("_commit_nodes") or []:
                     commit = _node_to_commit(node, mr["project_path"])
                     if commit:
                         all_commits.append(commit)
         else:
+
             async def _fetch_full(mr: dict) -> list[tuple[dict, str]]:
                 """Fetch all commits for one MR via paginated GQL_MR_COMMITS."""
                 pname = mr["project_path"]
@@ -306,12 +306,12 @@ async def get_user_commits_from_mrs_async(
                         page_info_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "pageInfo"],
                         nodes_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "nodes"],
                     ):
-                        for node in (page or []):
+                        for node in page or []:
                             nodes.append((node, pname))
                 except Exception as exc:
                     logger.warning("[commits/gql] Full fetch failed for %s!%s, using inline: %s", pname, iid, exc)
                     # Fallback: use the truncated inline data we already have
-                    for node in (mr.get("_commit_nodes") or []):
+                    for node in mr.get("_commit_nodes") or []:
                         nodes.append((node, pname))
                 return nodes
 
@@ -321,6 +321,7 @@ async def get_user_commits_from_mrs_async(
             for result in results:
                 if isinstance(result, Exception):
                     continue
+                # pyrefly: ignore [not-iterable]
                 for node, pname in result:
                     commit = _node_to_commit(node, pname)
                     if commit:
@@ -328,7 +329,10 @@ async def get_user_commits_from_mrs_async(
 
     logger.info(
         "[commits/gql] %d commits — %d inline MRs (0 extra calls) + %d full-fetch MRs (%d concurrent calls)",
-        len(all_commits), len(inline_mrs), len(truncated_mrs), len(truncated_mrs),
+        len(all_commits),
+        len(inline_mrs),
+        len(truncated_mrs),
+        len(truncated_mrs),
     )
     return all_commits, _commits_stats(all_commits)
 
@@ -342,7 +346,10 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     api_username, display_name, global_username, global_email, email_local = _resolve_identity(user)
     logger.info(
         "[commits] identity resolved: username=%s display_name=%s global_email=%s global_username=%s",
-        api_username, display_name, global_email, global_username,
+        api_username,
+        display_name,
+        global_email,
+        global_username,
     )
     ist = timezone(timedelta(hours=5, minutes=30))
 
@@ -409,7 +416,15 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 c_author_name = (c.author_name or "").lower()
                 c_author_email = (c.author_email or "").lower()
 
-                if _is_commit_match(api_username, display_name, global_username, global_email, email_local, c_author_name, c_author_email):
+                if _is_commit_match(
+                    api_username,
+                    display_name,
+                    global_username,
+                    global_email,
+                    email_local,
+                    c_author_name,
+                    c_author_email,
+                ):
                     p_seen.add(sha)
                     v_count += 1
                     p_commits.append(
@@ -496,6 +511,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         stats["total"],
         fanout_elapsed,
     )
+    # pyrefly: ignore [bad-assignment]
     stats["fetch_time_seconds"] = round(fanout_elapsed, 2)
 
     return all_commits, stats
@@ -559,5 +575,3 @@ async def _fetch_project_commits_typed(
             return results
 
         return await _collect_all()
-
-

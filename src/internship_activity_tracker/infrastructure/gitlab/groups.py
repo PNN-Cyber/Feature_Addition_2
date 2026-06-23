@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from glabflow import fanout
@@ -29,6 +29,7 @@ class RepoDiscoveryResult:
     group_path: str
     fork: bool = False
     created_at: str | None = None
+
 
 logger = logging.getLogger(__name__)
 
@@ -191,6 +192,7 @@ async def scan_group_repos(
         List of RepoDiscoveryResult with URLs and metadata
     """
     from urllib.parse import quote
+
     encoded = quote(group, safe="")
     params: dict[str, Any] = {
         "statistics": "true",
@@ -215,25 +217,27 @@ async def scan_group_repos(
                 continue
             if not include_forks and proj.get("forked_from_project"):
                 continue
-            repos.append(RepoDiscoveryResult(
-                id=proj.get("id", 0),
-                name=proj.get("name", ""),
-                path_with_namespace=proj.get("path_with_namespace", ""),
-                web_url=proj.get("web_url", ""),
-                ssh_url=proj.get("ssh_url_to_repo", ""),
-                http_url=proj.get("http_url_to_repo", ""),
-                visibility=proj.get("visibility", "private"),
-                archived=proj.get("archived", False),
-                default_branch=proj.get("default_branch"),
-                last_activity_at=proj.get("last_activity_at", ""),
-                topics=proj.get("topics") or [],
-                star_count=proj.get("star_count", 0),
-                forks_count=proj.get("forks_count", 0),
-                open_issues_count=proj.get("open_issues_count", 0),
-                group_path=group,
-                fork=bool(proj.get("forked_from_project")),
-                created_at=proj.get("created_at"),
-            ))
+            repos.append(
+                RepoDiscoveryResult(
+                    id=proj.get("id", 0),
+                    name=proj.get("name", ""),
+                    path_with_namespace=proj.get("path_with_namespace", ""),
+                    web_url=proj.get("web_url", ""),
+                    ssh_url=proj.get("ssh_url_to_repo", ""),
+                    http_url=proj.get("http_url_to_repo", ""),
+                    visibility=proj.get("visibility", "private"),
+                    archived=proj.get("archived", False),
+                    default_branch=proj.get("default_branch"),
+                    last_activity_at=proj.get("last_activity_at", ""),
+                    topics=proj.get("topics") or [],
+                    star_count=proj.get("star_count", 0),
+                    forks_count=proj.get("forks_count", 0),
+                    open_issues_count=proj.get("open_issues_count", 0),
+                    group_path=group,
+                    fork=bool(proj.get("forked_from_project")),
+                    created_at=proj.get("created_at"),
+                )
+            )
     except Exception as e:
         logger.error(f"[scan_group_repos] Error scanning group '{group}': {e}")
 
@@ -244,4 +248,5 @@ async def scan_group_repos(
 def get_group_members(client, group_path: str, limit: int | None = None):
     """Sync wrapper — delegates to get_group_members_async via the bridge loop."""
     from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+
     return run_on_loop(get_group_members_async(client, group_path, limit), timeout=60)

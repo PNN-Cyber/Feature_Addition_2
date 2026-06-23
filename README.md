@@ -154,7 +154,9 @@ Create a `.env` file in the project root. All variables are optional unless mark
 | `GITLAB_REDIRECT_URI` | — | Must end with `/api/auth/gitlab/callback` |
 | `FRONTEND_URL` | `http://localhost:5173` | Redirected to after successful GitLab OAuth |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated list of allowed CORS origins |
-| `SQLITE_DB_PATH` | `/data/intern_tracker.db` | Path to the SQLite database file (Docker) |
+| `DATABASE_URL` | — | PostgreSQL SQLAlchemy URL. When set, Alembic migrations run against Postgres on startup. |
+| `SQLITE_DB_PATH` | `/data/intern_tracker.db` | Path to the SQLite database file (Docker) and source path for one-time bootstrap imports. |
+| `BOOTSTRAP_FROM_SQLITE` | `false` | When `true`, the first Postgres startup copies data from the persisted SQLite file into Postgres, then marks bootstrap complete. |
 | `DEBUG` | `false` | Set to `true` to enable header-based auth in Swagger UI — **never enable in production** |
 | `PORT` | `8000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Bind address |
@@ -192,6 +194,10 @@ docker compose up -d
 
 The SQLite database is persisted in a Docker volume (`tracker_data`) mounted at `/data`.
 
+When `DATABASE_URL` is set, the container runs Alembic migrations on startup before launching the API.
+If `BOOTSTRAP_FROM_SQLITE=true`, the same startup flow will import existing data from `/data/intern_tracker.db`
+into Postgres once, preserve IDs, and then skip future imports automatically.
+
 The `PORT` environment variable controls the host port (default `8000`).
 
 ---
@@ -208,11 +214,15 @@ uv run pytest
 # Run tests with coverage
 uv run pytest --cov
 
-# Lint
+# Lint + format
 uv run ruff check .
+uv run ruff format --check
 
-# Type check
-uv run mypy .
+# Type check (pyrefly)
+uv run pyrefly
+
+# Pre-commit (all checks above in one command)
+uv run pre-commit run --all-files
 ```
 
 ### Testing with Swagger UI

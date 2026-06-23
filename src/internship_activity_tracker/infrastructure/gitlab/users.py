@@ -144,9 +144,7 @@ async def get_user_associations_counts_async(client, user_id: int) -> dict:
     }
 
 
-async def get_user_profile_combined_async(
-    client, username: str
-) -> tuple[dict | None, dict, list]:
+async def get_user_profile_combined_async(client, username: str) -> tuple[dict | None, dict, list]:
     """
     Single GraphQL query: user info + contributed projects + groups.
     Returns (user_obj, projects_dict, groups_list) with the exact same shapes
@@ -159,17 +157,20 @@ async def get_user_profile_combined_async(
         user_f = q.field("user", args={"username": "$username"})
         for field in ("id", "username", "name", "avatarUrl", "webUrl", "publicEmail", "createdAt", "state"):
             user_f.field(field)
+        # pyrefly: ignore [bad-argument-type]
         cp = user_f.field("contributedProjects", args={"first": 100})
         cp_nodes = cp.field("nodes")
         for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
             cp_nodes.field(field_name)
         cp_nodes.field("namespace", fields=["path"])
+        # pyrefly: ignore [bad-argument-type]
         pm = user_f.field("projectMemberships", args={"first": 100})
         pm_nodes = pm.field("nodes")
         pm_project = pm_nodes.field("project")
         for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
             pm_project.field(field_name)
         pm_project.field("namespace", fields=["path"])
+        # pyrefly: ignore [bad-argument-type]
         gr = user_f.field("groups", args={"first": 100})
         gr_nodes = gr.field("nodes")
         for field_name in ("name", "fullPath", "visibility"):
@@ -228,15 +229,19 @@ async def get_user_profile_combined_async(
             if key in seen_paths:
                 continue
             seen_paths.add(key)
-            groups_list.append({
-                "name": g.get("name"),
-                "full_path": g.get("fullPath"),
-                "visibility": g.get("visibility"),
-            })
+            groups_list.append(
+                {
+                    "name": g.get("name"),
+                    "full_path": g.get("fullPath"),
+                    "visibility": g.get("visibility"),
+                }
+            )
 
         logger.info(
             "[glabflow/GQL/Combined] %s: %d projects, %d groups",
-            username, len(personal) + len(contributed), len(groups_list),
+            username,
+            len(personal) + len(contributed),
+            len(groups_list),
         )
         return user_obj, projects_dict, groups_list
 

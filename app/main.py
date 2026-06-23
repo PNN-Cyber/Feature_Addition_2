@@ -2,49 +2,65 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
 
-try:
-    from dotenv import load_dotenv
-except Exception:  # pragma: no cover - optional at import time
-    def load_dotenv(*_args, **_kwargs):
-        return False
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_SRC_DIR = os.path.join(_BACKEND_DIR, "src")
-for _path in (_BACKEND_DIR, _SRC_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+# pyrefly: ignore [missing-import]
+import app._path  # noqa: F401 — sets up sys.path and loads .env before app imports
+from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: ignore [missing-import]
 
-load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
-
-_EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
-
-from app.dependencies import get_current_user, get_gitlab_identity
-from app.routers import auth, batches, compliance, corpus, leaderboard, me, mentor_access, selector, standup, teams, users, weekly_performance
+# pyrefly: ignore [missing-import]
+from app.routers import (
+    auth,
+    batches,
+    compliance,
+    corpus,
+    leaderboard,
+    me,
+    mentor_access,
+    selector,
+    standup,
+    teams,
+    users,
+    weekly_performance,
+)
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+_EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if item.strip()]
-
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [
-    {"name": "Auth", "description": "Corpus login/logout and GitLab OAuth flow. Start here — every other endpoint requires Corpus auth."},
+    {
+        "name": "Auth",
+        "description": "Corpus login/logout and GitLab OAuth flow. Start here — every other endpoint requires Corpus auth.",
+    },
     {"name": "Me", "description": "The currently logged-in user's own profile, batch, and team."},
-    {"name": "Batches", "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data."},
+    {
+        "name": "Batches",
+        "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data.",
+    },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
-    {"name": "Compliance", "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks."},
+    {
+        "name": "Compliance",
+        "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
+    },
     {"name": "Leaderboard", "description": "Rank teams by their GitLab activity score (commits, MRs, issues)."},
-    {"name": "Standup", "description": "Standup submission tracking and audio recordings pulled from the Corpus platform."},
-    {"name": "Weekly Performance", "description": "Weekly GitLab activity reports for individual interns or an entire batch."},
+    {
+        "name": "Standup",
+        "description": "Standup submission tracking and audio recordings pulled from the Corpus platform.",
+    },
+    {
+        "name": "Weekly Performance",
+        "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
+    },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
@@ -75,26 +91,26 @@ if _IS_DEV:
         if app.openapi_schema:
             return app.openapi_schema
         schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
-        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update({
-            "CorpusToken": {
-                "type": "apiKey",
-                "in": "header",
-                "name": "X-Corpus-Token",
-                "description": "Dev only — paste the token returned by POST /api/corpus/login",
-            },
-            "GitlabToken": {
-                "type": "apiKey",
-                "in": "header",
-                "name": "X-Gitlab-Token",
-                "description": "Dev only — paste your GitLab Personal Access Token",
-            },
-        })
+        schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(
+            {
+                "CorpusToken": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-Corpus-Token",
+                    "description": "Dev only — paste the token returned by POST /api/corpus/login",
+                },
+                "GitlabToken": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-Gitlab-Token",
+                    "description": "Dev only — paste your GitLab Personal Access Token",
+                },
+            }
+        )
         for path_item in schema.get("paths", {}).values():
             for operation in path_item.values():
                 if isinstance(operation, dict):
-                    operation.setdefault("security", [
-                        {"CorpusToken": [], "GitlabToken": []}
-                    ])
+                    operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": []}])
         app.openapi_schema = schema
         return schema
 
@@ -104,7 +120,7 @@ if _IS_DEV:
 @app.on_event("startup")
 def startup_event():
     db.init_db()
-    logger.info("SQLite database initialised at %s", db._DB_URL)
+    logger.info("Database configured at %s", db._DB_URL)
     gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
     gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
     gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
@@ -153,8 +169,8 @@ app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
 @app.get("/api/health")
 def health_check(
-    current_user=Depends(get_current_user),  # type: ignore[name-defined]
-    gitlab_user=Depends(get_gitlab_identity),  # type: ignore[name-defined]
+    current_user=Depends(get_current_user),
+    gitlab_user=Depends(get_gitlab_identity),
 ):
     return {
         "status": "ok",

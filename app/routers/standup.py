@@ -1,10 +1,13 @@
-from typing import Any
-
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_corpus_token, get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.standup import StandupResponse
+
+# pyrefly: ignore [missing-import]
 from app.session_store import get_session
 from internship_activity_tracker.application import standup_service
 from internship_activity_tracker.infrastructure.models import User
@@ -24,6 +27,7 @@ _401 = {401: {"description": "Corpus login required."}}
         "Includes team list, member details, and summary counts."
     ),
     response_description="Standup dashboard with teams and summary.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_standup_overview(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
@@ -39,6 +43,7 @@ def get_standup_overview(db: Session = Depends(get_db), current_user: User = Dep
         "Results are cached in the session — call `/standup/refresh` to force a fresh fetch."
     ),
     response_description="Per-member standup submission status for the given date.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_standup_daily_status(
@@ -46,6 +51,7 @@ def get_standup_daily_status(
     date: str = Query(
         ...,
         description="Date to check standup status for (YYYY-MM-DD).",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
     db: Session = Depends(get_db),
@@ -54,7 +60,10 @@ def get_standup_daily_status(
 ):
     browser_session = get_session(request)
     return standup_service.get_daily_team_status(
-        db, current_user, corpus_token, date,
+        db,
+        current_user,
+        corpus_token,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -69,6 +78,7 @@ def get_standup_daily_status(
         "Results are cached in the session — call `/standup/refresh` to force a fresh fetch."
     ),
     response_description="Per-day, per-member standup status for the target week.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_standup_weekly_status(
@@ -76,6 +86,7 @@ def get_standup_weekly_status(
     date: str = Query(
         ...,
         description="Any date within the target week (YYYY-MM-DD).",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
     db: Session = Depends(get_db),
@@ -84,7 +95,10 @@ def get_standup_weekly_status(
 ):
     browser_session = get_session(request)
     return standup_service.get_weekly_team_status(
-        db, current_user, corpus_token, date,
+        db,
+        current_user,
+        corpus_token,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -98,6 +112,7 @@ def get_standup_weekly_status(
         "for a date range. Both `start` and `end` are required in YYYY-MM-DD format."
     ),
     response_description="Standup analytics over the requested date range.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_standup_analytics(
@@ -105,11 +120,13 @@ def get_standup_analytics(
     start: str = Query(
         ...,
         description="Start of the date range (YYYY-MM-DD).",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-01"}},
     ),
     end: str = Query(
         ...,
         description="End of the date range (YYYY-MM-DD).",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
     db: Session = Depends(get_db),
@@ -118,7 +135,11 @@ def get_standup_analytics(
 ):
     browser_session = get_session(request)
     return standup_service.get_standup_analytics(
-        db, current_user, corpus_token, start, end,
+        db,
+        current_user,
+        corpus_token,
+        start,
+        end,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -133,6 +154,7 @@ def get_standup_analytics(
         "Use this if standup statuses seem stale."
     ),
     response_description="Status ok and whether the cache was actually cleared.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_current_user)):
@@ -154,6 +176,7 @@ def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_
         "`query` can be empty to return all visible users."
     ),
     response_description="Matching users with standup-relevant fields.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def search_standup_users(
@@ -161,6 +184,7 @@ def search_standup_users(
         default="",
         min_length=0,
         description="Search term (name or username). Can be empty.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "alice"}},
     ),
     db: Session = Depends(get_db),
@@ -185,6 +209,7 @@ def verify_standup_intern(
     date: str = Query(
         ...,
         description="Date to verify (YYYY-MM-DD).",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
     db: Session = Depends(get_db),
@@ -193,7 +218,11 @@ def verify_standup_intern(
 ):
     browser_session = get_session(request)
     return standup_service.verify_user_standup(
-        db, current_user, corpus_token, corpus_username, date,
+        db,
+        current_user,
+        corpus_token,
+        corpus_username,
+        date,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -218,7 +247,10 @@ def get_standup_user_audios(
 ):
     browser_session = get_session(request)
     return standup_service.get_user_audios(
-        db, current_user, corpus_token, corpus_username,
+        db,
+        current_user,
+        corpus_token,
+        corpus_username,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -229,6 +261,7 @@ def get_standup_user_audios(
     summary="Get Standup Record URL",
     description="Returns a playable URL for a specific standup audio record by its ID.",
     response_description="Playable audio URL.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_standup_record_url(

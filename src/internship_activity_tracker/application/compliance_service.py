@@ -7,14 +7,18 @@ from contextlib import suppress
 from datetime import date as _date
 from typing import Any
 
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
+)
+from internship_activity_tracker.infrastructure.gitlab import (
     commits as _commits,
+)
+from internship_activity_tracker.infrastructure.gitlab import (
     issues,
     merge_requests,
     users,
 )
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     aggregate_daily_time_categorized,
@@ -27,7 +31,9 @@ from internship_activity_tracker.services.profile import service as profile_serv
 logger = logging.getLogger(__name__)
 
 
-def _build_snapshot_key(username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
+def _build_snapshot_key(
+    username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None
+) -> dict[str, Any]:
     return {
         "username": username.strip().lower(),
         "since": since,
@@ -36,12 +42,26 @@ def _build_snapshot_key(username: str, since: str | None = None, until: str | No
     }
 
 
-def _snapshot_matches(snapshot: dict[str, Any], username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> bool:
+def _snapshot_matches(
+    snapshot: dict[str, Any],
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> bool:
     expected = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
     return all(snapshot.get(key) == value for key, value in expected.items())
 
 
-def _store_compliance_snapshot(browser_session, username: str, user_obj: dict[str, Any], projs: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+def _store_compliance_snapshot(
+    browser_session,
+    username: str,
+    user_obj: dict[str, Any],
+    projs: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
     if browser_session is None:
         return
     snapshot = {
@@ -53,7 +73,14 @@ def _store_compliance_snapshot(browser_session, username: str, user_obj: dict[st
         browser_session.compliance_snapshot = snapshot
 
 
-def _store_commit_payload(browser_session, username: str, payload: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+def _store_commit_payload(
+    browser_session,
+    username: str,
+    payload: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
     if browser_session is None:
         return
     with browser_session.compliance_snapshot_lock:
@@ -64,7 +91,14 @@ def _store_commit_payload(browser_session, username: str, payload: dict[str, Any
         browser_session.compliance_snapshot = snapshot
 
 
-def _store_profile_payload(browser_session, username: str, payload: dict[str, Any], since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> None:
+def _store_profile_payload(
+    browser_session,
+    username: str,
+    payload: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
     if browser_session is None:
         return
     data = payload.get("data") or {}
@@ -83,7 +117,13 @@ def _store_profile_payload(browser_session, username: str, payload: dict[str, An
     )
 
 
-def _get_compliance_snapshot(browser_session, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any] | None:
+def _get_compliance_snapshot(
+    browser_session,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> dict[str, Any] | None:
     if browser_session is None:
         return None
     with browser_session.compliance_snapshot_lock:
@@ -237,12 +277,14 @@ async def _get_gitlab_profile_async(
             logger.warning("[Compliance/%s] MR fetch failed, using empty fallback", username, exc_info=mr_exc)
             user_mrs, mr_stats = [], {"total": 0, "merged": 0, "opened": 0, "assigned": 0}
         else:
+            # pyrefly: ignore [not-iterable]
             user_mrs, mr_stats = mr_result
 
         if issue_exc is not None:
             logger.warning("[Compliance/%s] issue fetch failed, using empty fallback", username, exc_info=issue_exc)
             user_issues, issue_stats = [], {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
         else:
+            # pyrefly: ignore [not-iterable]
             user_issues, issue_stats = issue_result
 
         t_parallel_done = time.time()
@@ -266,12 +308,15 @@ async def _get_gitlab_profile_async(
             "timelogs": raw_timelogs,
         }
         t_snapshot_start = time.time()
-        _store_compliance_snapshot(browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids)
+        _store_compliance_snapshot(
+            browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids
+        )
         t_snapshot_done = time.time()
         logger.info("[Compliance/%s] profile_snapshot time=%.2fs", username, t_snapshot_done - t_snapshot_start)
         logger.info("[Compliance/%s] profile_total time=%.2fs", username, t_snapshot_done - t_profile_start)
     except Exception as exc:
         result["status"] = "Error"
+        # pyrefly: ignore [bad-assignment]
         result["error"] = str(exc)
 
     return result
@@ -286,7 +331,9 @@ def get_gitlab_profile(
     project_ids: list[int] | None = None,
 ) -> dict:
     profile = run_on_loop(
-        _get_gitlab_profile_async(client, username, browser_session=browser_session, since=since, until=until, project_ids=project_ids),
+        _get_gitlab_profile_async(
+            client, username, browser_session=browser_session, since=since, until=until, project_ids=project_ids
+        ),
         timeout=120,
     )
     profile.setdefault("data", {})
@@ -297,7 +344,14 @@ def get_profile_readme(client, username: str) -> dict:
     return profile_service.check_profile_readme(client, username.strip())
 
 
-def get_user_commits(client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None, browser_session=None) -> dict:
+def get_user_commits(
+    client,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+    browser_session=None,
+) -> dict:
     snapshot = _get_compliance_snapshot(browser_session, username, since=since, until=until, project_ids=project_ids)
     cached_payload = (snapshot or {}).get("commits_payload")
     if isinstance(cached_payload, dict) and cached_payload.get("username"):
@@ -360,11 +414,7 @@ def _candidate_commit_projects(
     raw_timelogs: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
     all_projects = list(all_projects or [])
-    projects_by_id = {
-        project.get("id"): project
-        for project in all_projects
-        if project.get("id") is not None
-    }
+    projects_by_id = {project.get("id"): project for project in all_projects if project.get("id") is not None}
 
     if project_ids is not None:
         pid_set = set(project_ids)
@@ -389,11 +439,7 @@ def _candidate_commit_projects(
     if not candidate_ids:
         return all_projects, [], False
 
-    candidate_projects = [
-        projects_by_id[pid]
-        for pid in candidate_ids
-        if pid in projects_by_id
-    ]
+    candidate_projects = [projects_by_id[pid] for pid in candidate_ids if pid in projects_by_id]
     missing_ids = [pid for pid in candidate_ids if pid not in projects_by_id]
     return candidate_projects, [{"id": pid} for pid in missing_ids], False
 
@@ -437,9 +483,11 @@ async def _get_user_detail_async(
     corpus_task = asyncio.create_task(_fetch_corpus_payload()) if corpus_token else None
 
     profile = await _get_gitlab_profile_async(
-        client, username,
+        client,
+        username,
         browser_session=browser_session,
-        since=since, until=until,
+        since=since,
+        until=until,
         project_ids=project_ids,
     )
     t1 = time.time()
@@ -465,10 +513,13 @@ async def _get_user_detail_async(
             raw_timelogs=raw_timelogs,
         )
         if missing_project_refs:
-            extras = await asyncio.gather(*[
-                client._async_get(f"/projects/{project_ref['id']}", params={"simple": "true"})
-                for project_ref in missing_project_refs
-            ], return_exceptions=True)
+            extras = await asyncio.gather(
+                *[
+                    client._async_get(f"/projects/{project_ref['id']}", params={"simple": "true"})
+                    for project_ref in missing_project_refs
+                ],
+                return_exceptions=True,
+            )
             for p in extras:
                 if isinstance(p, Exception) or not isinstance(p, dict):
                     continue
@@ -477,6 +528,7 @@ async def _get_user_detail_async(
 
         candidate_project_count = len(commit_projects)
         fallback_used = False
+
         async def _fetch_timelogs_payload() -> tuple[list[dict[str, Any]], float]:
             started_at = time.time()
             try:
@@ -560,8 +612,11 @@ async def _get_user_detail_async(
                 raw_timelogs, user_issues, user_mrs
             )
             daily_times, daily_categorized = build_daily_time_from_time_stats(
-                user_issues, user_mrs, client,
-                t_since.isoformat(), t_until.isoformat(),
+                user_issues,
+                user_mrs,
+                client,
+                t_since.isoformat(),
+                t_until.isoformat(),
                 existing_daily_times=daily_times,
                 existing_categorized=daily_categorized,
                 issue_formal_totals=i_formal,
@@ -582,28 +637,32 @@ async def _get_user_detail_async(
                 ts_time = mr.get("time_stats", {}).get("total_time_spent", 0)
                 total = max(f_time, ts_time)
                 if total > 0:
-                    item_time_list.append({
-                        "id": f"!{mr.get('iid')}",
-                        "title": mr.get("title"),
-                        "seconds": int(total),
-                        "type": "mr",
-                        "state": mr.get("state"),
-                        "url": mr.get("web_url"),
-                    })
+                    item_time_list.append(
+                        {
+                            "id": f"!{mr.get('iid')}",
+                            "title": mr.get("title"),
+                            "seconds": int(total),
+                            "type": "mr",
+                            "state": mr.get("state"),
+                            "url": mr.get("web_url"),
+                        }
+                    )
             for iss in user_issues:
                 gid = iss.get("id")
                 f_time = i_formal.get(gid, 0)
                 ts_time = iss.get("time_stats", {}).get("total_time_spent", 0)
                 total = max(f_time, ts_time)
                 if total > 0:
-                    item_time_list.append({
-                        "id": f"#{iss.get('iid')}",
-                        "title": iss.get("title"),
-                        "seconds": int(total),
-                        "type": "issue",
-                        "state": iss.get("state"),
-                        "url": iss.get("web_url"),
-                    })
+                    item_time_list.append(
+                        {
+                            "id": f"#{iss.get('iid')}",
+                            "title": iss.get("title"),
+                            "seconds": int(total),
+                            "type": "issue",
+                            "state": iss.get("state"),
+                            "url": iss.get("web_url"),
+                        }
+                    )
 
             profile_data["time_breakdown"] = cat_totals
             profile_data["daily_time_spent"] = dict(daily_times)
@@ -618,7 +677,6 @@ async def _get_user_detail_async(
         profile_data["issue_quality"] = issue_quality
         profile_data["mr_quality"] = mr_quality
         profile_data["total_time_spent_seconds"] = total_time_spent
-        t4 = time.time()
         commit_result, readme_result = await asyncio.gather(
             commits_task,
             readme_task,
@@ -653,8 +711,12 @@ async def _get_user_detail_async(
 
         # Phase 7 — Snapshot storage (non-fatal)
         try:
-            _store_profile_payload(browser_session, username, profile, since=since, until=until, project_ids=project_ids)
-            _store_commit_payload(browser_session, username, commits_payload, since=since, until=until, project_ids=project_ids)
+            _store_profile_payload(
+                browser_session, username, profile, since=since, until=until, project_ids=project_ids
+            )
+            _store_commit_payload(
+                browser_session, username, commits_payload, since=since, until=until, project_ids=project_ids
+            )
         except Exception:
             logger.warning("[Compliance/%s] snapshot storage failed", username)
         t8 = time.time()
@@ -695,8 +757,10 @@ def get_user_detail(
 ) -> dict:
     return run_on_loop(
         _get_user_detail_async(
-            client, username,
-            since=since, until=until,
+            client,
+            username,
+            since=since,
+            until=until,
             project_ids=project_ids,
             browser_session=browser_session,
             corpus_token=corpus_token,
@@ -704,4 +768,3 @@ def get_user_detail(
         ),
         timeout=120,
     )
-

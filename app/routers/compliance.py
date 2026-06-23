@@ -1,9 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_corpus_token, get_current_user, get_db, get_gitlab_client
-from app.schemas.compliance import UserComplianceDetailResponse, UserProfileEnvelope
+
+# pyrefly: ignore [missing-import]
+from app.schemas.compliance import UserComplianceDetailResponse
+
+# pyrefly: ignore [missing-import]
 from app.session_store import get_session
 from internship_activity_tracker.application import compliance_service, user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
@@ -15,16 +20,19 @@ _401 = {401: {"description": "Corpus or GitLab login required."}}
 _date_since = Query(
     default=None,
     description="Filter activity from this date (YYYY-MM-DD or ISO 8601).",
+    # pyrefly: ignore [bad-argument-type]
     examples={"default": {"summary": "Example", "value": "2025-06-01"}},
 )
 _date_until = Query(
     default=None,
     description="Filter activity up to this date (YYYY-MM-DD or ISO 8601).",
+    # pyrefly: ignore [bad-argument-type]
     examples={"default": {"summary": "Example", "value": "2025-06-30"}},
 )
 _project_ids_q = Query(
     default=None,
     description="Comma-separated GitLab project IDs to restrict results to.",
+    # pyrefly: ignore [bad-argument-type]
     examples={"default": {"summary": "Example", "value": "101,202"}},
 )
 
@@ -39,6 +47,7 @@ _project_ids_q = Query(
         "and restrict to specific projects using `project_ids`."
     ),
     response_description="User profile summary from GitLab.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_user_compliance_profile(
@@ -64,6 +73,7 @@ def get_user_compliance_profile(
         "Returns the URL if it exists."
     ),
     response_description="README existence and URL.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_user_compliance_profile_readme(username: str, client=Depends(get_gitlab_client)):
@@ -84,6 +94,7 @@ def get_user_compliance_profile_readme(username: str, client=Depends(get_gitlab_
         "Optionally filter by date range and specific project IDs."
     ),
     response_description="Compliance detail with MR and issue quality metrics.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_user_compliance_detail(
@@ -155,6 +166,7 @@ def get_user_corpus_files(
         "audio": buckets["audio"],
         "video": buckets["video"],
         "image": buckets["image"],
+        "text": buckets["text"],
         "file": buckets["file"],
     }
 
@@ -168,6 +180,7 @@ def get_user_corpus_files(
         "Results are cached in the session to avoid redundant API calls within the same session."
     ),
     response_description="List of commits with project, message, date, and time slot.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_user_compliance_commits(

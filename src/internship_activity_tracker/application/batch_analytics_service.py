@@ -142,7 +142,6 @@ def commits_stream(
         yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
 
-
 def combined_stream(
     session,
     client,
@@ -191,7 +190,9 @@ def combined_stream(
     for username in clean_usernames:
         p1 = phase1_results.get(username, {})
         if p1.get("status") == "Success":
-            futures_p2[batch_engine._GLOBAL_EXECUTOR.submit(batch_engine.fetch_commits_for_result, client, p1)] = username
+            futures_p2[batch_engine._GLOBAL_EXECUTOR.submit(batch_engine.fetch_commits_for_result, client, p1)] = (
+                username
+            )
 
     for future in cf.as_completed(futures_p2):
         current += 1
@@ -200,7 +201,13 @@ def combined_stream(
             all_commits, commit_stats = future.result()
             result = {"username": username, "status": "Success", "commits": all_commits, "commit_stats": commit_stats}
         except Exception as exc:
-            result = {"username": username, "status": "Crash", "error": str(exc), "commits": [], "commit_stats": dict(empty_stats)}
+            result = {
+                "username": username,
+                "status": "Crash",
+                "error": str(exc),
+                "commits": [],
+                "commit_stats": dict(empty_stats),
+            }
         yield f"data: {json.dumps({'type': 'progress', 'phase': 'commits', 'current': current, 'total': total, 'username': username, 'result': result})}\n\n"
 
     # Emit empty commits for users that failed phase 1 (no project list to fetch from)
@@ -208,7 +215,13 @@ def combined_stream(
     for username in failed_usernames:
         current += 1
         p1 = phase1_results.get(username, {})
-        result = {"username": username, "status": p1.get("status", "Error"), "error": p1.get("error"), "commits": [], "commit_stats": dict(empty_stats)}
+        result = {
+            "username": username,
+            "status": p1.get("status", "Error"),
+            "error": p1.get("error"),
+            "commits": [],
+            "commit_stats": dict(empty_stats),
+        }
         yield f"data: {json.dumps({'type': 'progress', 'phase': 'commits', 'current': current, 'total': total, 'username': username, 'result': result})}\n\n"
 
     yield f"data: {json.dumps({'type': 'done', 'total_processed': total})}\n\n"

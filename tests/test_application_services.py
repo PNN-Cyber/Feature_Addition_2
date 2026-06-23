@@ -53,11 +53,12 @@ def test_intern_can_choose_batch_and_move_between_teams():
     intern = sync_user_from_corpus(session, {"username": "intern1", "full_name": "Intern One"})
     set_self_batch(session, intern, batch["id"])
 
-    team_one = create_my_team(session, intern, name="Team One", batch_id=batch["id"])
+    create_my_team(session, intern, name="Team One", batch_id=batch["id"])
     team_two = create_team(session, admin, name="Team Two", batch_id=batch["id"])
     join_team(session, intern, team_two["id"])
     leave_team(session, intern, team_two["id"])
 
     memberships = session.query(TeamMembership).filter(TeamMembership.user_id == intern.id).all()
     assert len(memberships) == 2
+    # pyrefly: ignore [missing-attribute]
     assert session.get(User, intern.id).team_id is None

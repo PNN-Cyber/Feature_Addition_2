@@ -8,6 +8,7 @@ from typing import Any
 import requests
 from fastapi import HTTPException, status
 
+
 def _corpus_base_url() -> str:
     return os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org").rstrip("/")
 
@@ -25,6 +26,7 @@ def authenticate(phone: str, password: str) -> dict[str, Any]:
         status_code = exc.response.status_code if exc.response is not None else 502
         detail = "Invalid phone or password."
         try:
+            # pyrefly: ignore [missing-attribute]
             detail = exc.response.json().get("detail", detail)
         except Exception:
             pass

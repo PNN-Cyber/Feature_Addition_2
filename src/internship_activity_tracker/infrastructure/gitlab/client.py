@@ -19,7 +19,6 @@ from .bridge import get_global_loop, run_on_loop
 logger = logging.getLogger(__name__)
 
 
-
 _ZERO_ROW: dict[str, Any] = {
     "Username": "",
     "Closed MRs": 0,
@@ -335,6 +334,7 @@ class GitLabClient:
             # 2. Time Spent Check — GraphQL pre-populates time_stats correctly
             ts = mr.get("time_stats")
             if ts is None or (isinstance(ts, dict) and not ts):
+                # pyrefly: ignore [missing-attribute]
                 ts = await self._gl.mrs.get_time_stats(pid, iid)
 
             if isinstance(ts, dict) and ts.get("total_time_spent", 0) == 0:
@@ -371,14 +371,11 @@ class GitLabClient:
                         pass
                 if not commit_msgs:
                     try:
+                        # pyrefly: ignore [missing-attribute]
                         m_commits = await self._gl.mrs.list_commits(pid, iid)
                         if m_commits and isinstance(m_commits, list):
                             commit_msgs = [
-                                str(
-                                    c.get("message", "")
-                                    if isinstance(c, dict)
-                                    else getattr(c, "message", "")
-                                ).lower()
+                                str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower()
                                 for c in m_commits
                             ]
                     except Exception:

@@ -17,11 +17,34 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
+from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
+
 logger = logging.getLogger(__name__)
 
 # Circuit-breaker: set to False on first schema error so subsequent calls skip
 # the GQL attempt immediately instead of paying a full round-trip per request.
 _gql_timelogs_available: bool = True
+
+_GLOBAL_TIMELOGS_QUERY = """
+query($start_date: Date!, $end_date: Date!, $after: String, $username: String) {
+  globalTimelogs(startDate: $start_date, endDate: $end_date, after: $after, username: $username) {
+    nodes {
+      duration
+      spentAt
+      createdAt
+      summary
+      issue { id iid title state projectId }
+      mergeRequest { id iid title state project { id } }
+      project { id }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+"""
+
+
+def _build_global_timelogs_query(start_date: str, end_date: str, username: str) -> str:
+    return _GLOBAL_TIMELOGS_QUERY
 
 
 async def fetch_user_timelogs_graphql(
@@ -249,7 +272,7 @@ async def fetch_user_timelogs_from_projects_async(
             logger.info(
                 "[Timelogs/Async] Skipping project timelog fanout for user_id=%s projects=%d because global query was authoritative-empty",
                 user_id,
-                len([p for p in projects if p.get('id')]),
+                len([p for p in projects if p.get("id")]),
             )
             logger.info(f"[Timelogs/Async] Total unique timelogs: {len(all_timelogs)}")
             return all_timelogs
@@ -336,7 +359,10 @@ def build_daily_time_from_time_stats(
             categorized[date_str][cat] += extra
             logger.debug(
                 "[Timelogs/time_stats] Supplemented Issue #%s with %ds extra (Total: %ds) on %s",
-                iid, extra, total_ts, date_str,
+                iid,
+                extra,
+                total_ts,
+                date_str,
             )
 
     for mr in mrs:
@@ -361,7 +387,10 @@ def build_daily_time_from_time_stats(
             categorized[date_str][cat] += extra
             logger.debug(
                 "[Timelogs/time_stats] Supplemented MR !%s with %ds extra (Total: %ds) on %s",
-                iid, extra, total_ts, date_str,
+                iid,
+                extra,
+                total_ts,
+                date_str,
             )
 
     return dict(daily_totals), {d: dict(c) for d, c in categorized.items()}
@@ -433,9 +462,11 @@ def aggregate_daily_time_categorized(
 
         if mr_id and mr_id in mr_states:
             cat = "mrs_merged" if mr_states[mr_id] == "merged" else "mrs_open"
+            # pyrefly: ignore [bad-index, unsupported-operation]
             mr_formal_totals[mr_id] += spent_int
         elif iss_id and iss_id in issue_states:
             cat = "issues_closed" if issue_states[iss_id] == "closed" else "issues_open"
+            # pyrefly: ignore [bad-index, unsupported-operation]
             issue_formal_totals[iss_id] += spent_int
         elif pid and mr_iid and (pid, mr_iid) in mr_iid_states:
             cat = "mrs_merged" if mr_iid_states[(pid, mr_iid)] == "merged" else "mrs_open"

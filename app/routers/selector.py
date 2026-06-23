@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import BatchRecord, SelectorTreeResponse, TeamRecord, UserRecord
 from internship_activity_tracker.application import selector_service
 from internship_activity_tracker.infrastructure.models import User

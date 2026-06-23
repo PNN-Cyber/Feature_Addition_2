@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import SelfProfileUpdatePayload, SetBatchPayload, TeamRecord, UserRecord
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
@@ -18,6 +21,7 @@ _401 = {401: {"description": "Corpus login required."}}
     summary="Get My Profile",
     description="Returns the full profile of the currently logged-in user — name, role, batch, team, and linked usernames.",
     response_description="The logged-in user's profile.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_me(current_user: User = Depends(get_current_user)):
@@ -34,9 +38,12 @@ def get_me(current_user: User = Depends(get_current_user)):
         "and your date of joining. All fields are optional — only send what you want to change."
     ),
     response_description="Updated user profile.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
-def update_me(payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def update_me(
+    payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     result = user_service.update_self_profile(db, current_user, payload.model_dump(exclude_unset=True))
     return UserRecord(**result)
 
@@ -52,7 +59,9 @@ def update_me(payload: SelfProfileUpdatePayload, db: Session = Depends(get_db), 
         404: {"description": "Batch not found."},
     },
 )
-def set_my_batch(payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def set_my_batch(
+    payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     result = user_service.set_self_batch(db, current_user, payload.batch_id)
     return UserRecord(**result)
 
@@ -65,6 +74,7 @@ def set_my_batch(payload: SetBatchPayload, db: Session = Depends(get_db), curren
         "Returns `{team: null, users: []}` if the user is not in any team."
     ),
     response_description="Team details and list of teammates.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_my_team(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):

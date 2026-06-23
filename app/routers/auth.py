@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import time
 
@@ -7,13 +8,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
-from app.schemas.auth import CorpusLoginRequest, CorpusLoginResponse, SessionResponse
-from app.schemas.roster import UserRecord
-from app.schemas.compliance import GitlabStatusResponse
-import logging
 
+# pyrefly: ignore [missing-import]
+from app.schemas.auth import CorpusLoginRequest, CorpusLoginResponse, SessionResponse
+
+# pyrefly: ignore [missing-import]
+from app.schemas.compliance import GitlabStatusResponse
+
+# pyrefly: ignore [missing-import]
+from app.schemas.roster import UserRecord
+
+# pyrefly: ignore [missing-import]
 from app.session_store import bind_session_cookie, clear_session, ensure_session, get_session
+from internship_activity_tracker.application import session_service, user_service
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
     authenticate_corpus,
@@ -23,7 +32,6 @@ from internship_activity_tracker.application.auth_service import (
     update_gitlab_username_from_session,
     validate_gitlab_access_token,
 )
-from internship_activity_tracker.application import session_service, user_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Auth"])
@@ -277,9 +285,7 @@ def gitlab_callback(
 def gitlab_status(request: Request, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     browser_session = get_session(request)
     if not browser_session or not browser_session.gitlab_token:
-        return GitlabStatusResponse(
-            **gitlab_status_payload(current_user, DEFAULT_GITLAB_URL, {}, False)
-        )
+        return GitlabStatusResponse(**gitlab_status_payload(current_user, DEFAULT_GITLAB_URL, {}, False))
     gitlab_user = validate_gitlab_access_token(
         browser_session.gitlab_url or DEFAULT_GITLAB_URL,
         browser_session.gitlab_token,

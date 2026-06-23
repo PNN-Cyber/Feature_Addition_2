@@ -1,21 +1,37 @@
 """
 SQLAlchemy engine, session factory, and declarative base.
 
-Locked to SQLite.  The database file path can be overridden via the
-SQLITE_DB_PATH environment variable (default: ./intern_tracker.db).
+The application now supports either:
+- PostgreSQL via DATABASE_URL
+- SQLite via SQLITE_DB_PATH fallback
 """
+
+from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import Generator
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-# ── SQLite path ───────────────────────────────────────────────────────────────
 
-_DB_PATH: str = os.getenv("SQLITE_DB_PATH", "./intern_tracker.db")
-_DB_URL: str = f"sqlite:///{_DB_PATH}"
+def _resolve_sqlite_url() -> str:
+    db_path = os.getenv("SQLITE_DB_PATH", "./intern_tracker.db")
+    return f"sqlite:///{db_path}"
+
+
+def resolve_database_url() -> str:
+    return os.getenv("DATABASE_URL", "").strip() or _resolve_sqlite_url()
+
+
+def is_sqlite_url(url: str) -> bool:
+    return url.startswith("sqlite:")
+
+
+_DB_URL: str = resolve_database_url()
 
 
 class Base(DeclarativeBase):
@@ -24,50 +40,41 @@ class Base(DeclarativeBase):
     pass
 
 
-# ── Engine ────────────────────────────────────────────────────────────────────
-
-_engine = create_engine(
-    _DB_URL,
-    connect_args={"check_same_thread": False},  # required for SQLite + threads
-    pool_pre_ping=True,
-)
-
-_SessionFactory = sessionmaker(bind=_engine, expire_on_commit=False)
+def _engine_kwargs_for(url: str) -> dict:
+    kwargs: dict = {"pool_pre_ping": True}
+    if is_sqlite_url(url):
+        kwargs["connect_args"] = {"check_same_thread": False}
+    return kwargs
 
 
-# ── Public helpers ────────────────────────────────────────────────────────────
+@lru_cache(maxsize=1)
+def get_engine() -> Engine:
+    return create_engine(_DB_URL, **_engine_kwargs_for(_DB_URL))
+
+
+@lru_cache(maxsize=1)
+def get_session_factory():
+    return sessionmaker(bind=get_engine(), expire_on_commit=False)
 
 
 def init_db() -> None:
-    """Create all tables (idempotent — safe to call on every startup)."""
-    from . import models  # noqa: F401  — registers ORM classes with Base
+    """
+    Legacy local/dev initializer.
 
-    Base.metadata.create_all(_engine)
-    _run_sqlite_migrations()
+    In PostgreSQL deployments Alembic is the schema authority, so startup should
+    not create tables implicitly. SQLite fallback keeps the old create_all flow
+    for local development and tests that rely on it.
+    """
+    from . import models  # noqa: F401
 
-
-def _table_columns(table_name: str) -> set[str]:
-    with _engine.begin() as connection:
-        rows = connection.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
-    return {row[1] for row in rows}
-
-
-def _add_column_if_missing(table_name: str, column_name: str, ddl: str) -> None:
-    if column_name in _table_columns(table_name):
-        return
-    with _engine.begin() as connection:
-        connection.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {ddl}"))
-
-
-def _run_sqlite_migrations() -> None:
-    _add_column_if_missing("batches", "start_date", "start_date VARCHAR")
-    _add_column_if_missing("batches", "end_date", "end_date VARCHAR")
+    if is_sqlite_url(_DB_URL):
+        Base.metadata.create_all(get_engine())
 
 
 @contextmanager
 def get_session() -> Generator[Session, None, None]:
     """Yield a database session with automatic commit/rollback/close."""
-    session: Session = _SessionFactory()
+    session: Session = get_session_factory()()
     try:
         yield session
         session.commit()
