@@ -3,6 +3,8 @@ image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 variables:
   UV_PROJECT_ENVIRONMENT: /opt/venv
   RUFF_OUTPUT_FORMAT: gitlab
+  GIT_STRATEGY: clone
+  GIT_CLEAN_FLAGS: -ffdx
 
 before_script:
   - apt-get update -qq && apt-get install -y -qq git
