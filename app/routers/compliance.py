@@ -155,6 +155,7 @@ def get_user_corpus_files(
         "audio": buckets["audio"],
         "video": buckets["video"],
         "image": buckets["image"],
+        "text": buckets["text"],
         "file": buckets["file"],
     }
 

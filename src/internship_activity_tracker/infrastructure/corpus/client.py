@@ -557,43 +557,69 @@ class CorpusClient:
             Dict with keys "audio", "image", "video", "file", each mapping to a
             list of dicts: {url, filename, media_type, created_at, published_date}
         """
+        import os as _os
         t0 = time.monotonic()
         IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
         VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v"}
         AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".aac", ".flac", ".m4a", ".opus", ".weba"}
+        TEXT_EXTS  = {".txt", ".pdf", ".doc", ".docx", ".odt", ".rtf", ".csv", ".xls", ".xlsx"}
 
         buckets: dict[str, list[dict[str, Any]]] = {
             "audio": [],
             "image": [],
             "video": [],
+            "text": [],
             "file": [],
         }
 
+        seen_ids: set[str] = set()
+
         for record in records:
-            url = record.get("file_url", "")
-            if not url:
+            # Deduplicate by record uid (Corpus API uses "uid" as the primary key)
+            rec_id = str(record.get("uid") or record.get("id") or "")
+            if rec_id and rec_id in seen_ids:
                 continue
+            if rec_id:
+                seen_ids.add(rec_id)
+
+            # Try multiple URL fields — Corpus uses different field names per media type
+            url = (
+                record.get("file_url")
+                or record.get("url")
+                or record.get("image_url")
+                or record.get("video_url")
+                or record.get("audio_url")
+                or record.get("record_url")
+                or record.get("media_url")
+                or ""
+            )
+            # Don't skip records with no URL — still count and classify them;
+            # some media types (e.g. images) may not populate file_url.
 
             media_type: str = (record.get("media_type") or "").lower().strip()
 
-            # Determine bucket
-            if media_type in ("audio",):
+            # Determine bucket from media_type first, then file extension
+            if media_type == "audio":
                 bucket = "audio"
             elif media_type in ("image", "photo", "picture"):
                 bucket = "image"
-            elif media_type in ("video",):
+            elif media_type == "video":
                 bucket = "video"
+            elif media_type == "text":
+                bucket = "text"
+            elif media_type in ("document", "doc"):
+                # Corpus "document" type maps to our Documents (file) bucket
+                bucket = "file"
             else:
-                # Fallback: guess from file extension
-                import os
-
-                ext = os.path.splitext(url.split("?")[0])[-1].lower()
+                ext = _os.path.splitext(url.split("?")[0])[-1].lower()
                 if ext in AUDIO_EXTS:
                     bucket = "audio"
                 elif ext in IMAGE_EXTS:
                     bucket = "image"
                 elif ext in VIDEO_EXTS:
                     bucket = "video"
+                elif ext in TEXT_EXTS:
+                    bucket = "text"
                 else:
                     bucket = "file"
 
@@ -610,11 +636,12 @@ class CorpusClient:
             buckets[bucket].append(entry)
 
         logger.debug(
-            "[Corpus] extract_all_media records=%d audio=%d image=%d video=%d file=%d extract_time=%.2fs",
+            "[Corpus] extract_all_media records=%d audio=%d image=%d video=%d text=%d file=%d extract_time=%.2fs",
             len(records),
             len(buckets["audio"]),
             len(buckets["image"]),
             len(buckets["video"]),
+            len(buckets["text"]),
             len(buckets["file"]),
             time.monotonic() - t0,
         )
