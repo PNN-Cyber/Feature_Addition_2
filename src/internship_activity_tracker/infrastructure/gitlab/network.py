@@ -28,7 +28,26 @@ def _decode(raw: Any) -> Union[Dict[Any, Any], List[Any]]:
     return {}
 
 
-def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False):
+def _describe_exc(exc: Exception) -> str:
+    message = str(exc).strip()
+    return message or type(exc).__name__
+
+
+def _normalize_rest_user(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": user.get("id"),
+        "username": user.get("username"),
+        "name": user.get("name"),
+        "avatar_url": user.get("avatar_url"),
+        "web_url": user.get("web_url"),
+        "public_email": user.get("public_email") or "",
+        "email": user.get("email") or user.get("public_email") or "",
+        "created_at": user.get("created_at"),
+        "state": user.get("state"),
+    }
+
+
+def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False, prefer_rest: bool = False):
     """
     Fetch authenticated user using glabflow-native GraphQL query, then fallback to REST.
     """
@@ -59,11 +78,6 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False):
                 }
             raise Exception("Authentication failed or user not found via GraphQL.")
 
-    try:
-        return _run_sync(_fetch_graphql())
-    except Exception as exc:
-        logger.warning("[glabflow/GQL/User] get_user_from_token failed, falling back to REST: %s", exc)
-
     async def _fetch_rest():
         api_base = base_url.rstrip("/") + "/api/v4"
         async with glabflow.Client(
@@ -76,8 +90,20 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False):
             raw = await gl.get("/user")
             user = _decode(raw)
             if user and isinstance(user, dict):
-                return user
+                return _normalize_rest_user(user)
             raise Exception("Authentication failed or user not found.")
+
+    if prefer_rest:
+        try:
+            return _run_sync(_fetch_rest())
+        except Exception as exc:
+            logger.warning("[glabflow/REST/User] get_user_from_token failed, falling back to GraphQL: %s", _describe_exc(exc))
+        return _run_sync(_fetch_graphql())
+
+    try:
+        return _run_sync(_fetch_graphql())
+    except Exception as exc:
+        logger.warning("[glabflow/GQL/User] get_user_from_token failed, falling back to REST: %s", _describe_exc(exc))
 
     return _run_sync(_fetch_rest())
 

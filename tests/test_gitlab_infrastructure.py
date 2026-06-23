@@ -1132,8 +1132,14 @@ class TestGitLabOAuthFlow:
             gitlab_error = ""
 
         _SESSIONS[sid] = DummySession()
+        validate_calls: list[dict[str, Any]] = []
         monkeypatch.setattr(auth, "exchange_gitlab_code", lambda code: {"access_token": "oauth-token"})
-        monkeypatch.setattr(auth, "validate_gitlab_access_token", lambda *args, **kwargs: {"username": "jdoe"})
+
+        def fake_validate(*args, **kwargs):
+            validate_calls.append(kwargs)
+            return {"username": "jdoe"}
+
+        monkeypatch.setattr(auth, "validate_gitlab_access_token", fake_validate)
         monkeypatch.setattr(auth, "update_gitlab_username_from_session", lambda *args, **kwargs: None)
 
         headers = [(b"cookie", f"{SESSION_COOKIE_NAME}={sid}".encode())]
@@ -1153,6 +1159,7 @@ class TestGitLabOAuthFlow:
         assert redirect.headers["location"].endswith("/compliance/profile")
         assert _SESSIONS[sid].gitlab_token == "oauth-token"
         assert _SESSIONS[sid].gitlab_oauth_state == ""
+        assert validate_calls == [{"is_oauth": True, "prefer_rest": True}]
 
     def test_callback_rejects_missing_session(self) -> None:
         from fastapi import HTTPException
@@ -1221,6 +1228,28 @@ class TestGitLabOAuthFlow:
 
 
 class TestGetUserFromToken:
+    def test_prefers_rest_for_auth_critical_lookups(self, monkeypatch) -> None:
+        from internship_activity_tracker.infrastructure.gitlab import network
+
+        calls: list[str] = []
+
+        def fake_run_sync(coro, timeout=60):
+            code_name = getattr(getattr(coro, "cr_code", None), "co_name", "")
+            if code_name == "_fetch_rest":
+                calls.append("rest")
+                coro.close()
+                return {"id": 1, "username": "jdoe", "name": "John Doe"}
+            calls.append("graphql")
+            coro.close()
+            return {"id": "gid://gitlab/User/1", "username": "jdoe", "name": "John Doe"}
+
+        monkeypatch.setattr(network, "_run_sync", fake_run_sync)
+
+        user = network.get_user_from_token("https://code.swecha.org", "token-1", is_oauth=True, prefer_rest=True)
+
+        assert user["username"] == "jdoe"
+        assert calls == ["rest"]
+
     def test_current_user_query_only_requests_supported_fields(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.network import (
             _build_current_user_query,
@@ -1234,6 +1263,32 @@ class TestGetUserFromToken:
         assert "publicPosition" not in query
         assert "websiteUrl" not in query
         assert "isAdmin" not in query
+
+
+class TestValidateGitlabAccessToken:
+    def test_prefers_rest_when_requested(self, monkeypatch) -> None:
+        from internship_activity_tracker.application import auth_service
+
+        captured: dict[str, Any] = {}
+
+        def fake_get_user_from_token(base_url, token, *, is_oauth=False, prefer_rest=False):
+            captured["base_url"] = base_url
+            captured["token"] = token
+            captured["is_oauth"] = is_oauth
+            captured["prefer_rest"] = prefer_rest
+            return {"username": "jdoe"}
+
+        monkeypatch.setattr(auth_service, "get_user_from_token", fake_get_user_from_token)
+
+        user = auth_service.validate_gitlab_access_token(
+            "https://code.swecha.org",
+            "oauth-token",
+            is_oauth=True,
+            prefer_rest=True,
+        )
+
+        assert user == {"username": "jdoe"}
+        assert captured["prefer_rest"] is True
 
     def test_graphql_uses_root_base_url(self, monkeypatch) -> None:
         import asyncio

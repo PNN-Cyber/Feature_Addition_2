@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -29,6 +30,11 @@ router = APIRouter(tags=["Auth"])
 logger = logging.getLogger(__name__)
 
 _ERRORS = {401: {"description": "Invalid credentials or token."}, 403: {"description": "Access denied."}}
+
+
+def _exc_detail(exc: Exception) -> str:
+    message = str(exc).strip()
+    return message or type(exc).__name__
 
 
 @router.post(
@@ -104,6 +110,7 @@ def get_session_state(request: Request, db: Session = Depends(get_db)):
                 browser_session.gitlab_url or DEFAULT_GITLAB_URL,
                 browser_session.gitlab_token,
                 is_oauth=browser_session.gitlab_auth_type == "oauth",
+                prefer_rest=True,
             )
             browser_session.gitlab_user = gitlab_user
             update_gitlab_username_from_session(db, current_user, gitlab_user)
@@ -158,6 +165,7 @@ def gitlab_callback(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    started_at = time.monotonic()
     browser_session = get_session(request)
     session_present = browser_session is not None
     stored_state = browser_session.gitlab_oauth_state if browser_session else ""
@@ -178,19 +186,79 @@ def gitlab_callback(
             state,
         )
         raise HTTPException(status_code=400, detail="Invalid GitLab OAuth state.")
-    token_payload = exchange_gitlab_code(code)
+
+    phase_started_at = time.monotonic()
+    try:
+        token_payload = exchange_gitlab_code(code)
+        logger.info(
+            "[GitLab/OAuth] phase=token_exchange elapsed=%.2fs",
+            time.monotonic() - phase_started_at,
+        )
+    except Exception as exc:
+        browser_session.gitlab_error = _exc_detail(exc)
+        logger.warning(
+            "[GitLab/OAuth] phase=token_exchange failed elapsed=%.2fs error=%s",
+            time.monotonic() - phase_started_at,
+            _exc_detail(exc),
+        )
+        raise
+
     access_token = str(token_payload["access_token"])
-    gitlab_user = validate_gitlab_access_token(DEFAULT_GITLAB_URL, access_token, is_oauth=True)
+
+    phase_started_at = time.monotonic()
+    try:
+        gitlab_user = validate_gitlab_access_token(
+            DEFAULT_GITLAB_URL,
+            access_token,
+            is_oauth=True,
+            prefer_rest=True,
+        )
+        logger.info(
+            "[GitLab/OAuth] phase=token_validate elapsed=%.2fs username=%s",
+            time.monotonic() - phase_started_at,
+            gitlab_user.get("username"),
+        )
+    except Exception as exc:
+        browser_session.gitlab_error = _exc_detail(exc)
+        logger.warning(
+            "[GitLab/OAuth] phase=token_validate failed elapsed=%.2fs error=%s",
+            time.monotonic() - phase_started_at,
+            _exc_detail(exc),
+        )
+        raise
+
     browser_session.gitlab_token = access_token
     browser_session.gitlab_url = DEFAULT_GITLAB_URL
     browser_session.gitlab_auth_type = "oauth"
     browser_session.gitlab_oauth_state = ""
     browser_session.gitlab_user = gitlab_user
     browser_session.gitlab_error = ""
-    update_gitlab_username_from_session(db, current_user, gitlab_user)
+
+    phase_started_at = time.monotonic()
+    try:
+        update_gitlab_username_from_session(db, current_user, gitlab_user)
+        logger.info(
+            "[GitLab/OAuth] phase=username_sync elapsed=%.2fs username=%s",
+            time.monotonic() - phase_started_at,
+            gitlab_user.get("username"),
+        )
+    except Exception as exc:
+        browser_session.gitlab_error = _exc_detail(exc)
+        logger.warning(
+            "[GitLab/OAuth] phase=username_sync failed elapsed=%.2fs error=%s",
+            time.monotonic() - phase_started_at,
+            _exc_detail(exc),
+        )
+        raise
+
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
     redirect = RedirectResponse(f"{frontend_url}/compliance/profile")
     bind_session_cookie(request, redirect)
+    logger.info(
+        "[GitLab/OAuth] phase=complete total=%.2fs username=%s",
+        time.monotonic() - started_at,
+        gitlab_user.get("username"),
+    )
     return redirect
 
 
@@ -216,6 +284,7 @@ def gitlab_status(request: Request, db: Session = Depends(get_db), current_user:
         browser_session.gitlab_url or DEFAULT_GITLAB_URL,
         browser_session.gitlab_token,
         is_oauth=browser_session.gitlab_auth_type == "oauth",
+        prefer_rest=True,
     )
     update_gitlab_username_from_session(db, current_user, gitlab_user)
     browser_session.gitlab_user = gitlab_user
