@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import threading
 import time
 import weakref
@@ -31,7 +32,7 @@ def _slot_for_time(t) -> str:
     return "Other"
 
 # Bounded concurrency for per-project commit fetches — easy to tune.
-COMMIT_FETCH_CONCURRENCY = 5
+COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "6")))
 
 
 class ProjectAccessError(ForbiddenError):
@@ -77,6 +78,18 @@ def _build_identity_buckets(user: dict) -> tuple[list[str], list[str], list[str]
         fallback_terms.append(api_username)
 
     return email_terms, username_terms, fallback_terms
+
+
+def _build_author_stages(user: dict) -> list[tuple[str, list[str]]]:
+    email_terms, username_terms, fallback_terms = _build_identity_buckets(user)
+    stages: list[tuple[str, list[str]]] = []
+    if email_terms:
+        stages.append(("email", email_terms))
+    if username_terms:
+        stages.append(("username", username_terms))
+    if fallback_terms:
+        stages.append(("fallback", fallback_terms))
+    return stages
 
 
 def _resolve_identity(user: dict) -> tuple[str, str, str, str, str]:
@@ -346,23 +359,43 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         "fallback_queries": 0,
     }
 
+    author_stages = _build_author_stages(user)
+    stage_order_lock = threading.Lock()
+
     async def _fetch_project_commits(project):
         pid = project.get("id")
         pname = project.get("name_with_namespace")
         if not (global_email or global_username or display_name):
             return {"pid": pid, "commits": [], "count": 0, "error": None}
 
+        pf_start = time.time()
         try:
-            cache_key = (pid, since, until)
-            if cache_key not in _raw_commits_cache:
+            with stage_order_lock:
+                ordered_stages = list(author_stages)
+
+            for stage_name, author_terms in ordered_stages:
                 try:
-                    raw = await _fetch_project_commits_typed(client, pid, since=since, until=until)
+                    raw = await _fetch_project_commits_typed(client, pid, author_terms, since, until)
                 except ProjectAccessError:
                     logger.debug("[commits] Project %s is inaccessible (403/404), skipping", pid)
-                    _raw_commits_cache[cache_key] = []
                     return {"pid": pid, "commits": [], "count": 0, "error": None}
-                _raw_commits_cache[cache_key] = raw or []
-            commits_data = _raw_commits_cache[cache_key]
+                counters["author_queries"] += len(author_terms)
+                if stage_name == "fallback":
+                    counters["fallback_queries"] += 1
+                if raw:
+                    if ordered_stages and ordered_stages[0][0] != stage_name:
+                        with stage_order_lock:
+                            live_names = [name for name, _terms in author_stages]
+                            try:
+                                current_index = live_names.index(stage_name)
+                            except ValueError:
+                                current_index = -1
+                            if current_index > 0:
+                                winning_stage = author_stages.pop(current_index)
+                                author_stages.insert(0, winning_stage)
+                    break
+
+            commits_data = raw or []
 
             p_commits = []
             v_count = 0

@@ -608,8 +608,6 @@ class TestComplianceService:
         }
 
     def test_get_user_detail_includes_readme_and_corpus_files(self, monkeypatch) -> None:
-        import asyncio
-
         from app.session_store import SessionData
         from internship_activity_tracker.application import compliance_service
 
@@ -672,9 +670,67 @@ class TestComplianceService:
         assert session.compliance_snapshot["projects"] == {"all": [{"id": 1}]}
         assert session.compliance_snapshot["commits_payload"]["commit_stats"] == {"total": 1}
 
-    def test_get_user_detail_skips_corpus_files_without_token(self, monkeypatch) -> None:
+    def test_get_user_detail_overlaps_commit_readme_and_corpus_work(self, monkeypatch) -> None:
         import asyncio
+        import threading
 
+        from internship_activity_tracker.application import compliance_service
+
+        class _MockClient:
+            def batch_evaluate_issues_efficiently(self, issues):
+                return []
+            def batch_evaluate_mrs_efficiently(self, mrs):
+                return []
+
+        profile_result = {
+            "username": "jdoe",
+            "status": "Success",
+            "error": None,
+            "data": {
+                "user": {"username": "jdoe"},
+                "projects": {"all": [{"id": 1}]},
+            },
+        }
+
+        async def _mock_get_gitlab_profile(client, username, browser_session=None, since=None, until=None, project_ids=None):
+            import copy
+            return copy.deepcopy(profile_result)
+
+        readme_called = threading.Event()
+        corpus_called = threading.Event()
+
+        async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
+            for _ in range(50):
+                if readme_called.is_set() and corpus_called.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            return [{"short_id": "abc123"}], {"proj1": 1}, {"total": 1}
+
+        def _mock_check_profile_readme(_client, _username):
+            readme_called.set()
+            return {"exists": True}
+
+        def _mock_get_corpus_files(_token, _username, since=None, until=None):
+            corpus_called.set()
+            return {"audio": [], "image": [], "video": [], "file": []}
+
+        monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
+        monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
+        monkeypatch.setattr(compliance_service.profile_service, "check_profile_readme", _mock_check_profile_readme)
+        monkeypatch.setattr(compliance_service, "get_corpus_files", _mock_get_corpus_files)
+
+        result = compliance_service.get_user_detail(
+            _MockClient(),
+            "jdoe",
+            corpus_token="token-123",
+            corpus_username="jdoe-corpus",
+        )
+
+        assert readme_called.is_set() is True
+        assert corpus_called.is_set() is True
+        assert result["commits"]["commits"] == [{"short_id": "abc123"}]
+
+    def test_get_user_detail_skips_corpus_files_without_token(self, monkeypatch) -> None:
         from internship_activity_tracker.application import compliance_service
 
         class _MockClient:
@@ -805,6 +861,41 @@ class TestComplianceService:
 
         assert result["commits"]["commits"] == [{"short_id": "fallback"}]
         assert calls == [[2, 1], [1, 2, 3]]
+
+    def test_get_gitlab_profile_tolerates_issue_fetch_failure(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.application import compliance_service
+
+        profile_combined = (
+            {"id": 42, "username": "jdoe"},
+            {"all": [{"id": 1}]},
+            [{"id": 9, "name": "group"}],
+        )
+
+        async def _mock_profile_combined(client, username):
+            return profile_combined
+
+        async def _mock_mrs(client, user_id, username=None, since=None, until=None, project_ids=None):
+            return ([{"id": 11, "role": "Authored"}], {"total": 1, "merged": 0, "opened": 1, "assigned": 0})
+
+        async def _mock_issues(client, user_id, username=None, since=None, until=None, project_ids=None):
+            raise RuntimeError("issues boom")
+
+        async def _mock_timelogs(client, username, since, until, user_id=None, all_projs=None):
+            return [{"merge_request_id": 11, "time_spent": 120, "spent_at": "2024-06-01T10:00:00Z"}]
+
+        monkeypatch.setattr(compliance_service.users, "get_user_profile_combined_async", _mock_profile_combined)
+        monkeypatch.setattr(compliance_service.merge_requests, "get_user_mrs_async", _mock_mrs)
+        monkeypatch.setattr(compliance_service.issues, "get_user_issues_async", _mock_issues)
+        monkeypatch.setattr(compliance_service, "_fetch_timelogs_for_profile", _mock_timelogs)
+
+        result = asyncio.run(compliance_service._get_gitlab_profile_async(object(), "jdoe"))
+
+        assert result["status"] == "Success"
+        assert result["data"]["mrs"][0]["timelogs"] == [{"time_spent": 120, "spent_at": "2024-06-01T10:00:00Z", "summary": None}]
+        assert result["data"]["issues"] == []
+        assert result["data"]["issue_stats"] == {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
 
     # --- tail-phase failure handling ---
 
@@ -1406,7 +1497,7 @@ class TestStagedCommitFetching:
 
     # --- multi-project ---
 
-    def test_multiple_projects_each_staged(self, monkeypatch) -> None:
+    def test_multiple_projects_promote_winning_stage(self, monkeypatch) -> None:
         import asyncio
 
         user = {"override_email": "j@x.com", "override_username": "jdoe"}
@@ -1424,12 +1515,11 @@ class TestStagedCommitFetching:
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
-        # Each project gets email (miss) + username (hit) stages
-        assert len(calls) == 4
+        # After the first username hit, later projects prefer that winning stage first.
+        assert len(calls) == 3
         assert calls[0] == (1, ["j@x.com"])
         assert calls[1] == (1, ["jdoe"])
-        assert calls[2] == (2, ["j@x.com"])
-        assert calls[3] == (2, ["jdoe"])
+        assert calls[2] == (2, ["jdoe"])
 
     # --- commit stats shape ---
 
@@ -1497,6 +1587,100 @@ class TestCorpusUuidCache:
 
         assert c1._resolve_user_to_uuid("Alice") == "uuid-123"
         assert c2._resolve_user_to_uuid("Alice") == "uuid-123"
+        assert len(calls) == 1
+
+
+class TestCorpusSharedCaches:
+    def test_categories_are_reused_across_client_instances(self, monkeypatch) -> None:
+        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+        corpus_client._CATEGORY_CACHE.clear()
+        calls: list[str] = []
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return [{"id": "1", "name": "standup"}]
+
+        def fake_get(url, headers=None, timeout=None, params=None):
+            calls.append(url)
+            return FakeResponse()
+
+        monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+        c1 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c1.token = "token"
+        c2 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c2.token = "token"
+
+        assert c1.fetch_categories() == [{"id": "1", "name": "standup"}]
+        assert c2.fetch_categories() == [{"id": "1", "name": "standup"}]
+        assert len(calls) == 1
+
+    def test_records_are_reused_across_client_instances(self, monkeypatch) -> None:
+        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+        corpus_client._UUID_CACHE.clear()
+        corpus_client._RECORDS_CACHE.clear()
+        calls: list[tuple[str, dict[str, Any] | None]] = []
+
+        class FakeResponse:
+            def __init__(self, payload):
+                self._payload = payload
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return self._payload
+
+        def fake_get(url, headers=None, timeout=None, params=None):
+            calls.append((url, params))
+            if "/users/" in url:
+                return FakeResponse({"id": "uuid-123"})
+            return FakeResponse({"records": [{"id": "r1", "user_id": "uuid-123", "published_date": "2024-06-15"}]})
+
+        monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+        c1 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c1.token = "token"
+        c2 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c2.token = "token"
+
+        assert len(c1.fetch_records("Alice", start_date="2024-06-01", end_date="2024-06-30")) == 1
+        assert len(c2.fetch_records("Alice", start_date="2024-06-01", end_date="2024-06-30")) == 1
+        assert len(calls) == 2
+
+    def test_audio_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
+        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+        corpus_client._AUDIO_CACHE.clear()
+        calls: list[str] = []
+
+        class FakeResponse:
+            status_code = 200
+
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return [{"id": "a1"}]
+
+        def fake_get(url, headers=None, timeout=None, params=None):
+            calls.append(url)
+            return FakeResponse()
+
+        monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+        c1 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c1.token = "token"
+        c2 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
+        c2.token = "token"
+
+        assert c1.fetch_audio_contributions("Alice") == [{"id": "a1"}]
+        assert c2.fetch_audio_contributions("Alice") == [{"id": "a1"}]
         assert len(calls) == 1
 
 
@@ -1595,3 +1779,44 @@ class TestStandupAudioCacheReuse:
         assert first_stats["reused_count"] == 0
         assert second_stats["fetched_count"] == 0
         assert second_stats["reused_count"] == 2
+
+    def test_load_cached_user_audios_uses_precomputed_scope_users(self, monkeypatch) -> None:
+        from threading import Lock
+
+        from internship_activity_tracker.application import standup_service
+
+        class Actor:
+            id = 1
+            role = "admin"
+            team_id = None
+            batch_id = None
+            mentor_batches = []
+
+        class UserObj:
+            def __init__(self, username: str):
+                self.corpus_username = username
+
+        actor = Actor()
+        users = [UserObj("alice")]
+
+        def fail_accessible_users(*args, **kwargs):
+            raise AssertionError("_accessible_users should not be called when scope_users is provided")
+
+        monkeypatch.setattr(standup_service, "_accessible_users", fail_accessible_users)
+        monkeypatch.setattr(
+            standup_service,
+            "_fetch_normalized_user_audios_result",
+            lambda _token, username: ([{"id": username}], None),
+        )
+
+        _, _, stats = standup_service._load_cached_user_audios(
+            object(),
+            actor,
+            "token",
+            users,
+            scope_users=users,
+            snapshot={},
+            snapshot_lock=Lock(),
+        )
+
+        assert stats["fetched_count"] == 1

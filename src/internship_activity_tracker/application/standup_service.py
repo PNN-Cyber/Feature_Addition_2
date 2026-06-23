@@ -32,7 +32,7 @@ STANDUP_DEFAULT_ALIASES = ["standup", "stand-up"]
 INTERNSHIP_DEFAULT_ALIASES = ["internship"]
 CORPUS_TRANSIENT_STATUS_CODES = {502, 503, 504}
 CORPUS_FETCH_MAX_RETRIES = 2
-CORPUS_FETCH_WORKERS = 4
+CORPUS_FETCH_WORKERS = max(1, int(os.getenv("CORPUS_FETCH_WORKERS", "8")))
 
 STANDUP_SLOT_DEFINITIONS = [
     {
@@ -901,10 +901,11 @@ def _load_cached_user_audios(
     corpus_token: str,
     users: list[User],
     *,
+    scope_users: list[User] | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]], dict[str, int]]:
-    scope_users = _accessible_users(session, actor, interns_only=True)
+    scope_users = scope_users or _accessible_users(session, actor, interns_only=True)
     scope_signature = _standup_scope_signature(actor, scope_users)
     cache = snapshot if snapshot is not None else {}
     lock = snapshot_lock if snapshot_lock is not None else Lock()
@@ -1104,6 +1105,7 @@ def _build_submission_snapshot(
         actor,
         corpus_token,
         accessible_users,
+        scope_users=accessible_users,
         snapshot=cache,
         snapshot_lock=lock,
     )
