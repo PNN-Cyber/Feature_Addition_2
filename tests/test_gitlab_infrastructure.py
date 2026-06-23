@@ -161,7 +161,7 @@ class TestBuildDailyTimeFromTimeStats:
 
 
 class TestFetchUserTimelogsFromProjectsAsync:
-    def test_skips_project_fanout_when_global_timelogs_are_empty(self) -> None:
+    def test_always_runs_project_fanout_even_when_global_timelogs_are_empty(self) -> None:
         import asyncio
 
         from internship_activity_tracker.infrastructure.gitlab.timelogs import (
@@ -190,8 +190,10 @@ class TestFetchUserTimelogsFromProjectsAsync:
             )
         )
 
-        assert logs == []
-        assert client.project_calls == []
+        # Global returns empty but per-project fanout always runs —
+        # non-admin tokens get 200 [] from /timelogs even when data exists.
+        assert logs == [{"id": 1}]
+        assert client.project_calls == ["/projects/1/timelogs", "/projects/2/timelogs"]
 
     def test_falls_back_to_project_fanout_when_global_timelogs_fail(self) -> None:
         import asyncio
@@ -450,7 +452,7 @@ class TestBuildMergeRequestQuery:
         assert "commits" in q
         assert "totalTimeSpent" in q
         assert "timeStats" not in q
-        assert "timelogs" not in q  # Assigned MRs don't fetch embedded timelogs
+        assert "timelogs" in q  # Assigned MRs now fetch embedded timelogs directly from GraphQL
         assert "pageInfo" in q
 
 

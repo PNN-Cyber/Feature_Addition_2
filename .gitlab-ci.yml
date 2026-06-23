@@ -7,7 +7,10 @@ variables:
   GIT_CLEAN_FLAGS: -ffdx
 
 before_script:
-  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git || true
+  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
+  - command -v apk && apk add --no-cache git curl || true
+  - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
+  - export PATH="$HOME/.local/bin:$PATH"
   - uv sync --group dev --no-install-project
   - uv sync --group dev
 

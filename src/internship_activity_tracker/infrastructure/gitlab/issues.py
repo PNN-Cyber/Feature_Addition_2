@@ -61,6 +61,12 @@ async def get_user_issues_graphql(
         labels = [n["title"] for n in (node.get("labels") or {}).get("nodes", [])]
         milestone = {"title": node["milestone"]["title"]} if node.get("milestone") else None
         time_spent = node.get("totalTimeSpent") or 0
+        tl_nodes = (node.get("timelogs") or {}).get("nodes") or []
+        embedded_timelogs = [
+            {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt"), "summary": None}
+            for t in tl_nodes
+            if (t.get("timeSpent") or 0) > 0
+        ]
         return issue_int_id, {
             "id": issue_int_id,
             "iid": node.get("iid"),
@@ -76,6 +82,7 @@ async def get_user_issues_graphql(
             "labels": labels,
             "milestone": milestone,
             "time_stats": {"total_time_spent": time_spent},
+            "timelogs": embedded_timelogs,
             "_username": username,
         }
 
