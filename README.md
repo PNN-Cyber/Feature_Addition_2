@@ -249,7 +249,6 @@ Once saved, Swagger sends both headers automatically on every request. No OAuth 
 > **Note:** `X-Corpus-Token` and `X-Gitlab-Token` are only honoured by the server when `DEBUG=true`. In production (`DEBUG=false` or unset) these headers are ignored and only the normal session-based auth works.
 
 ---
-
 ### Seeding data
 
 ```bash
