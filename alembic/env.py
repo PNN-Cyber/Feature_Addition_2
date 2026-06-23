@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from alembic import context
 from internship_activity_tracker.infrastructure.database import Base, resolve_database_url
-from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, TeamMembership, User  # noqa: F401
+from internship_activity_tracker.infrastructure.models import (  # noqa: F401
+    Batch,
+    MentorBatch,
+    Team,
+    TeamMembership,
+    User,
+)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", resolve_database_url())
