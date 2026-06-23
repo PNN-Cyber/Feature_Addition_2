@@ -64,6 +64,52 @@ def _store_compliance_snapshot(
         browser_session.compliance_snapshot = snapshot
 
 
+def _store_commit_payload(
+    browser_session,
+    username: str,
+    payload: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
+    if browser_session is None:
+        return
+    with browser_session.compliance_snapshot_lock:
+        snapshot = dict(browser_session.compliance_snapshot)
+        if not snapshot or not _snapshot_matches(
+            snapshot, username, since=since, until=until, project_ids=project_ids
+        ):
+            snapshot = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
+        snapshot["commits_payload"] = payload
+        browser_session.compliance_snapshot = snapshot
+
+
+def _store_profile_payload(
+    browser_session,
+    username: str,
+    payload: dict[str, Any],
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+) -> None:
+    if browser_session is None:
+        return
+    data = payload.get("data") or {}
+    user_obj = data.get("user") or {}
+    projects = data.get("projects") or {}
+    if not user_obj or not projects:
+        return
+    _store_compliance_snapshot(
+        browser_session,
+        username,
+        user_obj,
+        projects,
+        since=since,
+        until=until,
+        project_ids=project_ids,
+    )
+
+
 def _get_compliance_snapshot(
     browser_session,
     username: str,
@@ -282,7 +328,15 @@ def _build_commits_payload_from_profile(profile_result: dict, username: str) -> 
 
 
 def get_user_detail(
-    client, username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None
+    client,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+    *,
+    browser_session=None,
+    corpus_token: str | None = None,
+    corpus_username: str | None = None,
 ) -> dict:
     profile = batch_engine.process_single_user(
         client,

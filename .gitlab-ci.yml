@@ -34,44 +34,37 @@ setup_job:
 
 lint_job:
   stage: lint
-  needs: [setup_job]
   script:
     - uv run ruff check .
     - uv run ruff format --check .
 
 docstring_coverage:
   stage: lint
-  needs: [setup_job]
   script:
     - uv run interrogate src/ --fail-under=40
 
 test_job:
   stage: test
-  needs: [setup_job]
   script:
     - uv run pytest --cov=. --cov-report=term --cov-fail-under=20 tests/
 
 mypy_job:
   stage: test
-  needs: [setup_job]
   script:
     - uv run mypy --config-file mypy.ini src/internship_activity_tracker
 
 vulture_job:
   stage: test
-  needs: [setup_job]
   script:
     - uv run vulture src/internship_activity_tracker --min-confidence 100
 
 audit_job:
   stage: test
-  needs: [setup_job]
   script:
     - uv audit || true
 
 build_job:
   stage: build
-  needs: [setup_job]
   script:
     - uv build
   artifacts:
