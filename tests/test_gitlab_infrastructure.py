@@ -224,6 +224,142 @@ class TestFetchUserTimelogsFromProjectsAsync:
         assert client.project_calls == ["/projects/1/timelogs", "/projects/2/timelogs"]
 
 
+class TestTimelogFallbackCallers:
+    def test_aggregator_falls_back_to_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
+        import asyncio
+        from datetime import date
+
+        from internship_activity_tracker.services.weekly_performance import aggregator
+
+        async def fake_profile(*args, **kwargs):
+            return (
+                {"id": 42, "username": "jdoe", "name": "John Doe"},
+                {"all": [{"id": 1}]},
+                [],
+            )
+
+        async def fake_mrs(*args, **kwargs):
+            return [], {}
+
+        async def fake_issues(*args, **kwargs):
+            return [], {}
+
+        async def fake_graphql_timelogs(*args, **kwargs):
+            return []
+
+        rest_called: dict[str, bool] = {"value": False}
+
+        async def fake_rest_timelogs(*args, **kwargs):
+            rest_called["value"] = True
+            return [
+                {
+                    "id": 1,
+                    "time_spent": 1800,
+                    "spent_at": "2024-06-01T10:00:00Z",
+                    "issue_id": None,
+                    "merge_request_id": None,
+                    "project_id": 1,
+                }
+            ]
+
+        async def fake_commits(*args, **kwargs):
+            return [], {}, {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+
+        monkeypatch.setattr(aggregator.users, "get_user_profile_combined_async", fake_profile)
+        monkeypatch.setattr(aggregator.merge_requests, "get_user_mrs_async", fake_mrs)
+        monkeypatch.setattr(aggregator.issues, "get_user_issues_async", fake_issues)
+        monkeypatch.setattr(aggregator, "fetch_user_timelogs_graphql", fake_graphql_timelogs)
+        monkeypatch.setattr(aggregator, "fetch_user_timelogs_from_projects_async", fake_rest_timelogs)
+        monkeypatch.setattr(aggregator.commits, "get_user_commits_async", fake_commits)
+
+        result = asyncio.run(
+            aggregator.aggregate_intern_data_async(
+                gl_client=object(),
+                gitlab_username="jdoe",
+                corpus_uid="corp-1",
+                intern_name="John Doe",
+                start_date=date(2024, 6, 1),
+                end_date=date(2024, 6, 1),
+            )
+        )
+
+        assert rest_called["value"] is True
+        assert result.total_weekly_time == 1800
+        assert result.daily_data["2024-06-01"]["gitlab"]["time_spent_seconds"] == 1800
+
+    def test_batch_falls_back_to_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab import batch
+        from internship_activity_tracker.infrastructure.gitlab import timelogs as timelog_module
+
+        async def fake_user(*args, **kwargs):
+            return {"id": 42, "username": "jdoe", "name": "John Doe"}
+
+        async def fake_projects(*args, **kwargs):
+            return {"all": [{"id": 1}]}
+
+        async def fake_groups(*args, **kwargs):
+            return []
+
+        async def fake_mrs(*args, **kwargs):
+            return [], {}
+
+        async def fake_issues(*args, **kwargs):
+            return [], {}
+
+        async def fake_commits(*args, **kwargs):
+            return [], {}, {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+
+        async def fake_graphql_timelogs(*args, **kwargs):
+            return []
+
+        rest_called: dict[str, bool] = {"value": False}
+
+        async def fake_rest_timelogs(*args, **kwargs):
+            rest_called["value"] = True
+            return [
+                {
+                    "id": 1,
+                    "time_spent": 2400,
+                    "spent_at": "2024-06-01T12:00:00Z",
+                    "issue_id": None,
+                    "merge_request_id": None,
+                    "project_id": 1,
+                }
+            ]
+
+        monkeypatch.setattr(batch.users, "get_user_by_username_async", fake_user)
+        monkeypatch.setattr(batch.projects, "get_user_projects_async", fake_projects)
+        monkeypatch.setattr(batch.groups, "get_user_groups_async", fake_groups)
+        monkeypatch.setattr(batch.merge_requests, "get_user_mrs_async", fake_mrs)
+        monkeypatch.setattr(batch.issues, "get_user_issues_async", fake_issues)
+        monkeypatch.setattr(batch.commits, "get_user_commits_async", fake_commits)
+        monkeypatch.setattr(timelog_module, "fetch_user_timelogs_graphql", fake_graphql_timelogs)
+        monkeypatch.setattr(timelog_module, "fetch_user_timelogs_from_projects_async", fake_rest_timelogs)
+
+        class DummyClient:
+            def batch_evaluate_issues_efficiently(self, issues):
+                return {}
+
+            def batch_evaluate_mrs_efficiently(self, mrs):
+                return {}
+
+        result = asyncio.run(
+            batch.process_single_user_async(
+                client=DummyClient(),
+                username="jdoe",
+                since="2024-06-01",
+                until="2024-06-01",
+                skip_commits=True,
+            )
+        )
+
+        assert rest_called["value"] is True
+        assert result["status"] == "Success"
+        assert result["data"]["total_time_spent_seconds"] == 2400
+
+
 class TestFormatTimeSpent:
     def test_seconds(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.timelogs import format_time_spent

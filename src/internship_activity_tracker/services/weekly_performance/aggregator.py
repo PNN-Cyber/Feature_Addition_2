@@ -219,10 +219,12 @@ async def aggregate_intern_data_async(
             existing_pids.add(pid)
 
     # 3. Timelogs — GraphQL first (one query), REST per-project fallback
+    timelogs: list[dict] = []
     try:
         timelogs = await fetch_user_timelogs_graphql(gl_client, gitlab_username, start_date, end_date)
     except Exception as exc:
         logger.warning("[Aggregator] GraphQL timelogs failed, falling back to REST: %s", exc)
+    if not timelogs:
         timelogs = await fetch_user_timelogs_from_projects_async(
             gl_client, user_id, all_projs, start_date, end_date
         )
