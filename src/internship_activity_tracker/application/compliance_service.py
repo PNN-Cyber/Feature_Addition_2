@@ -201,14 +201,8 @@ def _attach_timelogs(mrs: list[dict], issues_list: list[dict], timelogs: list[di
 
     for mr in mrs:
         mid = int(mr.get("id") or 0)
-        embedded = mr.get("timelogs") or []  # already extracted from glabflow-native MR query
-        from_flat = mr_logs.get(mid, [])
-        if embedded and from_flat:
-            seen = {_tl_key(t) for t in embedded}
-            extra = [t for t in from_flat if _tl_key(t) not in seen]
-            mr["timelogs"] = embedded + extra
-        else:
-            mr["timelogs"] = embedded or from_flat
+        embedded = mr.get("timelogs") or []  # fetched directly from GraphQL per-MR
+        mr["timelogs"] = embedded or mr_logs.get(mid, [])
     for issue in issues_list:
         iid = int(issue.get("id") or 0)
         embedded = issue.get("timelogs") or []

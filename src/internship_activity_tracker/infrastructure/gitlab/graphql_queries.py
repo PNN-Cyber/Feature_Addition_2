@@ -58,6 +58,7 @@ query GetAssignedMRs($username: String!, $after: String) {
         userNotesCount
         headPipeline { status }
         commits(first: 100) { nodes { title sha } }
+        timelogs(first: 100) { nodes { timeSpent spentAt } }
         project { id fullPath }
       }
     }
