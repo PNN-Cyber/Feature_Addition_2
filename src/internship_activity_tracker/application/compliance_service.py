@@ -205,7 +205,15 @@ def _attach_timelogs(mrs: list[dict], issues_list: list[dict], timelogs: list[di
         else:
             mr["timelogs"] = embedded or from_flat
     for issue in issues_list:
-        issue["timelogs"] = issue_logs.get(int(issue.get("id") or 0), [])
+        iid = int(issue.get("id") or 0)
+        embedded = issue.get("timelogs") or []
+        from_flat = issue_logs.get(iid, [])
+        if embedded and from_flat:
+            seen = {(t["time_spent"], t["spent_at"]) for t in embedded}
+            extra = [t for t in from_flat if (t["time_spent"], t["spent_at"]) not in seen]
+            issue["timelogs"] = embedded + extra
+        else:
+            issue["timelogs"] = embedded or from_flat
 
 
 async def _get_gitlab_profile_async(

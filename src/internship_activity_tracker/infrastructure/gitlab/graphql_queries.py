@@ -117,6 +117,7 @@ query GetAuthoredIssues($username: String!, $after: String) {
       labels { nodes { title } }
       milestone { title }
       assignees { nodes { username } }
+      timelogs(first: 100) { nodes { timeSpent spentAt } }
     }
   }
 }
@@ -139,6 +140,7 @@ query GetAssignedIssues($username: String!, $after: String) {
       projectId
       labels { nodes { title } }
       milestone { title }
+      timelogs(first: 100) { nodes { timeSpent spentAt } }
     }
   }
 }
