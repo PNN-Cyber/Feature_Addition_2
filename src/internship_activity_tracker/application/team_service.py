@@ -64,7 +64,9 @@ def _move_user_to_team(session: Session, user: User, team: Team) -> None:
     session.flush()
 
 
-def list_teams(session: Session, actor: User, *, batch_ids: list[int] | None = None, active_only: bool = False) -> list[dict]:
+def list_teams(
+    session: Session, actor: User, *, batch_ids: list[int] | None = None, active_only: bool = False
+) -> list[dict]:
     query = select(Team).options(selectinload(Team.batch), selectinload(Team.members)).order_by(Team.name)
     if batch_ids:
         query = query.where(Team.batch_id.in_(batch_ids))

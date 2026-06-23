@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
-
 
 DEFAULT_BATCH_NAME = "Local Test Batch"
 

@@ -12,11 +12,7 @@ logger = logging.getLogger(__name__)
 
 def _build_mr_query(role: str) -> str:
     """Build a conservative user-scoped MR query compatible with this GitLab GraphQL schema."""
-    connection_name = (
-        "authoredMergeRequests"
-        if role == "Authored"
-        else "assignedMergeRequests"
-    )
+    connection_name = "authoredMergeRequests" if role == "Authored" else "assignedMergeRequests"
     q = (
         build_query(f"GetUser{role}MergeRequests")
         .arg("username", "$username", "String!")
@@ -58,9 +54,11 @@ def _build_mr_query(role: str) -> str:
     nodes_f.field("headPipeline", fields=["status"])
     project_f = nodes_f.field("project", fields=["fullPath", "name"])
     project_f.field("id")
+    # pyrefly: ignore [bad-argument-type]
     commits = nodes_f.field("commits", args={"first": 100})
     commits.field("nodes", fields=["title", "sha"])
     if role == "Authored":
+        # pyrefly: ignore [bad-argument-type]
         timelogs = nodes_f.field("timelogs", args={"first": 100})
         timelogs.field("nodes", fields=["timeSpent", "spentAt"])
     return q.build()

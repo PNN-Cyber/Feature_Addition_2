@@ -5,10 +5,14 @@ from datetime import date, timedelta, timezone
 import dateutil.parser
 from fastapi import HTTPException, status
 
+# pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
-from internship_activity_tracker.services.weekly_performance.aggregator import aggregate_batch_interns, aggregate_intern_data
+from internship_activity_tracker.services.weekly_performance.aggregator import (
+    aggregate_batch_interns,
+    aggregate_intern_data,
+)
 
 _IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -38,12 +42,14 @@ def _apply_corpus_hour(day: DailyData, entry: dict) -> None:
     ev_list = day.gitlab.events_by_hour.setdefault(hour_key, [])
     filename = entry.get("filename") or entry.get("url", "").split("/")[-1] or "Corpus upload"
     media_type = entry.get("media_type", "file")
-    ev_list.append({
-        "type": "corpus",
-        "title": f"[{media_type.capitalize()}] {filename}",
-        "url": entry.get("url", ""),
-        "timestamp": entry.get("created_at", ""),
-    })
+    ev_list.append(
+        {
+            "type": "corpus",
+            "title": f"[{media_type.capitalize()}] {filename}",
+            "url": entry.get("url", ""),
+            "timestamp": entry.get("created_at", ""),
+        }
+    )
 
 
 def parse_date(date_str: str, field_name: str) -> date:
@@ -68,11 +74,21 @@ def activity_to_response(activity, *, include_commits: bool = False) -> WeeklyAc
                 "mrs": gitlab.get("mrs", 0) if isinstance(gitlab, dict) else gitlab["mrs"],
                 "issues": gitlab.get("issues", 0) if isinstance(gitlab, dict) else gitlab["issues"],
                 "commits": gitlab.get("commits", 0) if isinstance(gitlab, dict) else gitlab["commits"],
-                "time_spent_seconds": gitlab.get("time_spent_seconds", 0) if isinstance(gitlab, dict) else gitlab["time_spent_seconds"],
-                "mrs_open_time": gitlab.get("mrs_open_time", 0) if isinstance(gitlab, dict) else gitlab.get("mrs_open_time", 0),
-                "mrs_merged_time": gitlab.get("mrs_merged_time", 0) if isinstance(gitlab, dict) else gitlab.get("mrs_merged_time", 0),
-                "issues_open_time": gitlab.get("issues_open_time", 0) if isinstance(gitlab, dict) else gitlab.get("issues_open_time", 0),
-                "issues_closed_time": gitlab.get("issues_closed_time", 0) if isinstance(gitlab, dict) else gitlab.get("issues_closed_time", 0),
+                "time_spent_seconds": gitlab.get("time_spent_seconds", 0)
+                if isinstance(gitlab, dict)
+                else gitlab["time_spent_seconds"],
+                "mrs_open_time": gitlab.get("mrs_open_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("mrs_open_time", 0),
+                "mrs_merged_time": gitlab.get("mrs_merged_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("mrs_merged_time", 0),
+                "issues_open_time": gitlab.get("issues_open_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("issues_open_time", 0),
+                "issues_closed_time": gitlab.get("issues_closed_time", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("issues_closed_time", 0),
                 "active_hours": gitlab.get("active_hours", []) if isinstance(gitlab, dict) else gitlab["active_hours"],
                 "activity_timestamps": gitlab.get("activity_timestamps", []) if isinstance(gitlab, dict) else [],
                 "events_by_hour": events_str,
@@ -93,12 +109,22 @@ def activity_to_response(activity, *, include_commits: bool = False) -> WeeklyAc
     )
 
 
-def get_single_weekly_activity(current_user, client, corpus_token: str | None, *, start_date: str | None, end_date: str | None, include_commits: bool = False) -> WeeklyActivityResponse:
+def get_single_weekly_activity(
+    current_user,
+    client,
+    corpus_token: str | None,
+    *,
+    start_date: str | None,
+    end_date: str | None,
+    include_commits: bool = False,
+) -> WeeklyActivityResponse:
     today = date.today()
     start = parse_date(start_date, "start_date") if start_date else today - timedelta(days=7)
     end = parse_date(end_date, "end_date") if end_date else today
     if start > end:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date.")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date."
+        )
 
     gitlab_username = (current_user.gitlab_username or "").strip()
     if not gitlab_username:
@@ -148,16 +174,27 @@ def get_single_weekly_activity(current_user, client, corpus_token: str | None, *
     return response
 
 
-def get_batch_weekly_activity(session, actor, client, interns: list, *, start_date: str, end_date: str, allowed_usernames: list[str] | None, corpus_token: str | None = None, include_commits: bool = False) -> list[WeeklyActivityResponse]:
+def get_batch_weekly_activity(
+    session,
+    actor,
+    client,
+    interns: list,
+    *,
+    start_date: str,
+    end_date: str,
+    allowed_usernames: list[str] | None,
+    corpus_token: str | None = None,
+    include_commits: bool = False,
+) -> list[WeeklyActivityResponse]:
     start = parse_date(start_date, "start_date")
     end = parse_date(end_date, "end_date")
     if start > end:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date.")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="start_date must be on or before end_date."
+        )
 
     allowed = set(allowed_usernames) if allowed_usernames is not None else None
-    filtered_interns = [
-        intern for intern in interns if allowed is None or intern.gitlab_username in allowed
-    ]
+    filtered_interns = [intern for intern in interns if allowed is None or intern.gitlab_username in allowed]
 
     intern_rows = []
     for intern in filtered_interns:

@@ -1,5 +1,5 @@
-from datetime import datetime, time
 import logging
+from datetime import datetime, time
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -90,6 +90,7 @@ def get_user_associations_counts(gl_client, user_id: int) -> dict:
     """Return projects_count, groups_count, issues_count, mr_count in one API call."""
     from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
     from internship_activity_tracker.infrastructure.gitlab.users import get_user_associations_counts_async
+
     return run_on_loop(get_user_associations_counts_async(gl_client, user_id), timeout=15)
 
 

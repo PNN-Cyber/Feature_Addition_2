@@ -1,8 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
-from app.schemas.roster import AddTeamMemberPayload, TeamDetailRecord, TeamListResponse, TeamPayload, TeamRecord, TeamUpdatePayload, UserRecord
+
+# pyrefly: ignore [missing-import]
+from app.schemas.roster import (
+    AddTeamMemberPayload,
+    TeamDetailRecord,
+    TeamListResponse,
+    TeamPayload,
+    TeamRecord,
+    TeamUpdatePayload,
+    UserRecord,
+)
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -22,12 +33,14 @@ _404_team = {404: {"description": "Team not found."}}
         "Use `active_only=true` to exclude teams with no current members."
     ),
     response_description="List of teams.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def list_teams(
     batch_ids: str | None = Query(
         default=None,
         description="Comma-separated batch IDs to filter by.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "1,2"}},
     ),
     active_only: bool = Query(default=False, description="If true, only return teams that currently have members."),
@@ -35,7 +48,9 @@ def list_teams(
     current_user: User = Depends(get_current_user),
 ):
     parsed_batch_ids = [int(item) for item in batch_ids.split(",") if item.strip()] if batch_ids else None
-    return TeamListResponse(teams=team_service.list_teams(db, current_user, batch_ids=parsed_batch_ids, active_only=active_only))
+    return TeamListResponse(
+        teams=team_service.list_teams(db, current_user, batch_ids=parsed_batch_ids, active_only=active_only)
+    )
 
 
 @router.post(
@@ -73,7 +88,12 @@ def get_team(team_id: int, db: Session = Depends(get_db), current_user: User = D
     response_description="The updated team.",
     responses={**_401, **_404_team},
 )
-def update_team(team_id: int, payload: TeamUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def update_team(
+    team_id: int,
+    payload: TeamUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     return TeamRecord(**team_service.update_team(db, current_user, team_id, name=payload.name))
 
 
@@ -101,7 +121,12 @@ def delete_team(team_id: int, db: Session = Depends(get_db), current_user: User 
         404: {"description": "Team or user not found."},
     },
 )
-def add_user(team_id: int, payload: AddTeamMemberPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def add_user(
+    team_id: int,
+    payload: AddTeamMemberPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     user = user_service.get_user_by_corpus_username(db, payload.corpus_username)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -115,7 +140,9 @@ def add_user(team_id: int, payload: AddTeamMemberPayload, db: Session = Depends(
     response_description="Status ok.",
     responses={**_401, 404: {"description": "Team or user not found."}},
 )
-def remove_user(team_id: int, user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def remove_user(
+    team_id: int, user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     user = user_service._get_user(db, user_id)
     team_service.leave_team(db, current_user, team_id, target_user=user)
     return {"status": "ok"}

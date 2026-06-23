@@ -278,13 +278,17 @@ async def process_single_user_async(
         user_obj, projs, user_groups = await users.get_user_profile_combined_async(client, username)
         if not user_obj:
             result["status"] = "Not Found"
+            # pyrefly: ignore [bad-assignment]
             result["error"] = "User not found"
             return result
 
         user_id = user_obj.get("id")
         if not user_id:
             result["status"] = "Error"
-            result["error"] = f"Could not resolve GitLab user ID for '{username}'. Check that the OIDC token has sufficient scopes."
+            result["error"] = (
+                # pyrefly: ignore [bad-assignment]
+                f"Could not resolve GitLab user ID for '{username}'. Check that the OIDC token has sufficient scopes."
+            )
             return result
         if override_email:
             user_obj["override_email"] = override_email
@@ -320,8 +324,12 @@ async def process_single_user_async(
 
         # 2. Parallel: MRs + issues + timelogs + associations counts (all concurrent)
         (user_mrs, mr_stats), (user_issues, issue_stats), timelogs_raw, associations_counts = await asyncio.gather(
-            merge_requests.get_user_mrs_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
-            issues.get_user_issues_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
+            merge_requests.get_user_mrs_async(
+                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+            ),
+            issues.get_user_issues_async(
+                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+            ),
             _gql_timelogs_safe(),
             _safe_associations(),
         )
@@ -404,6 +412,7 @@ async def process_single_user_async(
             item_time_list = []
             for mr in user_mrs:
                 gid = mr.get("id")
+                # pyrefly: ignore [no-matching-overload]
                 f_time = m_formal.get(gid, 0)
                 ts_time = mr.get("time_stats", {}).get("total_time_spent", 0)
                 total = max(f_time, ts_time)
@@ -420,6 +429,7 @@ async def process_single_user_async(
                     )
             for iss in user_issues:
                 gid = iss.get("id")
+                # pyrefly: ignore [no-matching-overload]
                 f_time = i_formal.get(gid, 0)
                 ts_time = iss.get("time_stats", {}).get("total_time_spent", 0)
                 total = max(f_time, ts_time)
@@ -475,6 +485,7 @@ async def process_single_user_async(
 
     except Exception as e:
         result["status"] = "Error"
+        # pyrefly: ignore [bad-assignment]
         result["error"] = str(e)
 
     return result
@@ -501,7 +512,13 @@ async def fetch_user_commits_only_async(
 
     user_obj = cached_user_obj or await users.get_user_by_username_async(client, username)
     if not user_obj:
-        return {"username": username, "status": "Not Found", "error": "User not found", "commits": [], "commit_stats": {}}
+        return {
+            "username": username,
+            "status": "Not Found",
+            "error": "User not found",
+            "commits": [],
+            "commit_stats": {},
+        }
 
     user_id = user_obj.get("id")
     if not user_id:
@@ -607,7 +624,17 @@ async def process_batch_users_async(
         try:
             ov = overrides.get(u, {}) if overrides else {}
             cached_user = user_map.get(u.lower())
-            res = await process_single_user_async(client, u, since, until, project_ids, cached_user_obj=cached_user, **ov)
+            res = await process_single_user_async(
+                # pyrefly: ignore [unexpected-keyword]
+                client,
+                u,
+                since,
+                until,
+                project_ids,
+                # pyrefly: ignore [unexpected-keyword]
+                cached_user_obj=cached_user,
+                **ov,
+            )
             return res
         except Exception as exc:
             return {"username": u, "status": "Crash", "error": str(exc)}

@@ -1,7 +1,18 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_allowed_gitlab_usernames, get_corpus_token, get_db, get_gitlab_client, get_current_user, get_optional_corpus_token, require_mentor_or_admin
+# pyrefly: ignore [missing-import]
+from app.dependencies import (
+    get_allowed_gitlab_usernames,
+    get_corpus_token,
+    get_current_user,
+    get_db,
+    get_gitlab_client,
+    get_optional_corpus_token,
+    require_mentor_or_admin,
+)
+
+# pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import BatchWeeklyRequest, WeeklyActivityResponse, WeeklyPerformanceRequest
 from internship_activity_tracker.application import weekly_performance_service
 from internship_activity_tracker.infrastructure.models import User
@@ -24,6 +35,7 @@ _403 = {403: {"description": "Mentor or admin access required."}}
         "Set `include_commits=true` to also receive the full commit list (slower)."
     ),
     response_description="Weekly activity broken down by day, with totals.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_single_intern_weekly(
@@ -33,7 +45,9 @@ def get_single_intern_weekly(
     client=Depends(get_gitlab_client),
 ) -> WeeklyActivityResponse:
     return weekly_performance_service.get_single_weekly_activity(
-        current_user, client, corpus_token,
+        current_user,
+        client,
+        corpus_token,
         start_date=body.start_date,
         end_date=body.end_date,
         include_commits=body.include_commits,
@@ -63,7 +77,10 @@ def get_batch_weekly(
     corpus_token: str | None = Depends(get_optional_corpus_token),
 ) -> list[WeeklyActivityResponse]:
     return weekly_performance_service.get_batch_weekly_activity(
-        db, current_user, client, body.interns,
+        db,
+        current_user,
+        client,
+        body.interns,
         start_date=body.start_date,
         end_date=body.end_date,
         allowed_usernames=allowed_usernames,

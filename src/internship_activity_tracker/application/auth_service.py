@@ -9,7 +9,7 @@ import requests
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.exceptions import AppError, ConflictError, NotFoundError, UnauthorizedError
+from internship_activity_tracker.application.exceptions import AppError, ConflictError, UnauthorizedError
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.domain.auth import corpus_service
 from internship_activity_tracker.infrastructure.gitlab.network import get_user_from_token
@@ -162,7 +162,9 @@ def update_gitlab_username_from_session(session: Session, current_user: User, gi
     return current_user
 
 
-def gitlab_status_payload(current_user: User | None, gitlab_url: str, gitlab_user: dict[str, Any], connected: bool) -> dict[str, Any]:
+def gitlab_status_payload(
+    current_user: User | None, gitlab_url: str, gitlab_user: dict[str, Any], connected: bool
+) -> dict[str, Any]:
     payload = {
         "status": "ok" if connected else "disconnected",
         "connected": connected,

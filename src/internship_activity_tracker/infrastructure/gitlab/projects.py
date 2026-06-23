@@ -5,7 +5,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from statistics import median
-from typing import Any
 from urllib.parse import urlparse
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
@@ -17,6 +16,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Data models (from glabflow a7 ProjectsAPI)
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class PipelineHealth:
@@ -230,12 +230,14 @@ async def get_user_projects_async(client, user_id, username):
 def get_user_projects(client, user_id, username):
     """Sync wrapper — delegates to get_user_projects_async via the bridge loop."""
     from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+
     return run_on_loop(get_user_projects_async(client, user_id, username), timeout=60)
 
 
 def search_projects(client, query):
     """Sync wrapper — delegates to search_projects_async via the bridge loop."""
     from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+
     return run_on_loop(search_projects_async(client, query), timeout=30)
 
 
@@ -243,9 +245,11 @@ def search_projects(client, query):
 # New functions from glabflow a7 ProjectsAPI
 # ---------------------------------------------------------------------------
 
+
 async def get_project_by_path_async(client, path: str) -> dict:
     """Fetch a project by path (e.g. 'namespace/project-name')."""
     from urllib.parse import quote
+
     data = await client._async_get(f"/projects/{quote(path, safe='')}")
     if not data or not isinstance(data, dict):
         raise ValueError(f"Project '{path}' not found.")
@@ -286,7 +290,10 @@ async def search_projects_async(client, query: str, per_page: int = 20) -> list[
 # CI/CD Analysis (adapted from glabflow a7 ProjectsAPI.ci_analysis)
 # ---------------------------------------------------------------------------
 
-async def _analyze_pipeline_health(client, project_id: int, start: datetime, end: datetime, max_pipelines: int) -> PipelineHealth:
+
+async def _analyze_pipeline_health(
+    client, project_id: int, start: datetime, end: datetime, max_pipelines: int
+) -> PipelineHealth:
     health = PipelineHealth(
         project_id=project_id,
         period_start=start.isoformat(),
@@ -372,7 +379,9 @@ async def _analyze_pipeline_health(client, project_id: int, start: datetime, end
     return health
 
 
-async def _analyze_job_coverage(client, project_id: int, start: datetime, end: datetime, max_pipelines: int) -> JobCoverage:
+async def _analyze_job_coverage(
+    client, project_id: int, start: datetime, end: datetime, max_pipelines: int
+) -> JobCoverage:
     coverage = JobCoverage(project_id=project_id)
     try:
         pipelines = await client._async_get_paginated(
@@ -384,7 +393,7 @@ async def _analyze_job_coverage(client, project_id: int, start: datetime, end: d
     except Exception:
         return coverage
 
-    pipeline_ids = [p["id"] for p in pipelines[:min(max_pipelines, 20)]]
+    pipeline_ids = [p["id"] for p in pipelines[: min(max_pipelines, 20)]]
     if not pipeline_ids:
         return coverage
 
@@ -419,7 +428,9 @@ async def _analyze_job_coverage(client, project_id: int, start: datetime, end: d
 
     recommended = {"build", "test", "lint", "deploy", "security"}
     coverage.missing_recommended_stages = sorted(recommended - all_stages)
-    coverage.test_enabled = any("test" in s.lower() for s in all_stages) or any("test" in n.lower() for n in all_job_names)
+    coverage.test_enabled = any("test" in s.lower() for s in all_stages) or any(
+        "test" in n.lower() for n in all_job_names
+    )
     coverage.lint_enabled = any("lint" in s.lower() for s in all_stages) or any(
         n.lower() in ("lint", "rubocop", "eslint", "ruff", "flake8") for n in all_job_names
     )
@@ -455,38 +466,64 @@ async def _detect_ci_tools(client, project_id: int) -> ToolDetection:
     ci_lower = ci_content.lower()
 
     test_patterns = {
-        "pytest": r"pytest|py\.test", "jest": r"\bjest\b", "rspec": r"\brspec\b",
-        "mocha": r"\bmocha\b", "unittest": r"unittest", "go test": r"go test",
-        "phpunit": r"\bphpunit\b", "cypress": r"\bcypress\b", "playwright": r"\bplaywright\b",
+        "pytest": r"pytest|py\.test",
+        "jest": r"\bjest\b",
+        "rspec": r"\brspec\b",
+        "mocha": r"\bmocha\b",
+        "unittest": r"unittest",
+        "go test": r"go test",
+        "phpunit": r"\bphpunit\b",
+        "cypress": r"\bcypress\b",
+        "playwright": r"\bplaywright\b",
     }
     tools.test_frameworks = sorted(n for n, p in test_patterns.items() if re.search(p, ci_lower))
 
     linter_patterns = {
-        "ruff": r"\bruff\b", "eslint": r"\beslint\b", "rubocop": r"\brubocop\b",
-        "flake8": r"\bflake8\b", "pylint": r"\bpylint\b", "black": r"\bblack\b",
-        "prettier": r"\bprettier\b", "mypy": r"\bmypy\b", "clippy": r"\bclippy\b",
+        "ruff": r"\bruff\b",
+        "eslint": r"\beslint\b",
+        "rubocop": r"\brubocop\b",
+        "flake8": r"\bflake8\b",
+        "pylint": r"\bpylint\b",
+        "black": r"\bblack\b",
+        "prettier": r"\bprettier\b",
+        "mypy": r"\bmypy\b",
+        "clippy": r"\bclippy\b",
         "golangci-lint": r"\bgolangci-lint\b",
     }
     tools.linters = sorted(n for n, p in linter_patterns.items() if re.search(p, ci_lower))
 
     formatter_patterns = {
-        "black": r"\bblack\b", "prettier": r"\bprettier\b", "isort": r"\bisort\b",
-        "rustfmt": r"\brustfmt\b", "gofmt": r"\bgofmt\b",
+        "black": r"\bblack\b",
+        "prettier": r"\bprettier\b",
+        "isort": r"\bisort\b",
+        "rustfmt": r"\brustfmt\b",
+        "gofmt": r"\bgofmt\b",
     }
     tools.formatters = sorted(n for n, p in formatter_patterns.items() if re.search(p, ci_lower))
 
     deploy_patterns = {
-        "docker": r"\bdocker\b", "kubectl": r"\bkubectl\b", "terraform": r"\bterraform\b",
-        "ansible": r"\bansible\b", "helm": r"\bhelm\b", "aws": r"\baws\b",
-        "gcloud": r"\bgcloud\b", "azure": r"\bazure\b", "heroku": r"\bheroku\b", "ssh": r"\bssh\b",
+        "docker": r"\bdocker\b",
+        "kubectl": r"\bkubectl\b",
+        "terraform": r"\bterraform\b",
+        "ansible": r"\bansible\b",
+        "helm": r"\bhelm\b",
+        "aws": r"\baws\b",
+        "gcloud": r"\bgcloud\b",
+        "azure": r"\bazure\b",
+        "heroku": r"\bheroku\b",
+        "ssh": r"\bssh\b",
     }
     tools.deploy_tools = sorted(n for n, p in deploy_patterns.items() if re.search(p, ci_lower))
 
     lang_patterns = {
-        "python": r"python|pip|poetry|pipenv", "node": r"npm|yarn|pnpm|node",
-        "ruby": r"ruby|gem|bundler", "java": r"\bjava\b|mvn|gradle",
-        "go": r"\bgo\b|golang", "rust": r"\bcargo\b|rustc",
-        "php": r"\bphp\b|composer", "dotnet": r"\bdotnet\b|nuget",
+        "python": r"python|pip|poetry|pipenv",
+        "node": r"npm|yarn|pnpm|node",
+        "ruby": r"ruby|gem|bundler",
+        "java": r"\bjava\b|mvn|gradle",
+        "go": r"\bgo\b|golang",
+        "rust": r"\bcargo\b|rustc",
+        "php": r"\bphp\b|composer",
+        "dotnet": r"\bdotnet\b|nuget",
     }
     tools.languages = sorted(n for n, p in lang_patterns.items() if re.search(p, ci_lower))
     tools.has_docker = "docker" in tools.deploy_tools
@@ -504,7 +541,8 @@ def _detect_flaky_pipelines(pipelines: list[dict]) -> float:
         if ref and status in ("success", "failed"):
             ref_results.setdefault(ref, []).append(status)
     flaky = sum(
-        1 for statuses in ref_results.values()
+        1
+        for statuses in ref_results.values()
         if len(statuses) >= 3 and sum(1 for i in range(1, len(statuses)) if statuses[i] != statuses[i - 1]) >= 2
     )
     return round((flaky / max(len(ref_results), 1)) * 100, 1)
@@ -536,7 +574,9 @@ def _calc_overall_score(pipeline_health: PipelineHealth, job_coverage: JobCovera
     return round(max(0, min(100, score)), 1)
 
 
-def _generate_recommendations(pipeline_health: PipelineHealth, job_coverage: JobCoverage, tools: ToolDetection) -> list[str]:
+def _generate_recommendations(
+    pipeline_health: PipelineHealth, job_coverage: JobCoverage, tools: ToolDetection
+) -> list[str]:
     recs: list[str] = []
     if pipeline_health.success_rate < 80:
         recs.append(f"Pipeline success rate is {pipeline_health.success_rate}%. Investigate frequent failures.")

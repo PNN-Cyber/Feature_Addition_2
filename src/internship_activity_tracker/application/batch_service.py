@@ -48,7 +48,9 @@ def create_batch(session: Session, actor: User, *, name: str, start_date: str | 
     return batch_to_dict(batch)
 
 
-def update_batch(session: Session, actor: User, batch_id: int, *, name: str | None, start_date: str | None, end_date: str | None) -> dict:
+def update_batch(
+    session: Session, actor: User, batch_id: int, *, name: str | None, start_date: str | None, end_date: str | None
+) -> dict:
     require_admin(actor)
     batch = get_batch(session, actor, batch_id)
     if name and name.strip() != batch.name:

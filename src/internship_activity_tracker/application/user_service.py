@@ -78,7 +78,9 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
     actor.global_email = (payload.get("global_email") or actor.global_email or "").strip() or None
     actor.date_of_joining = (payload.get("date_of_joining") or actor.date_of_joining or "").strip() or None
     if actor.gitlab_username:
-        existing = session.scalar(select(User).where(User.gitlab_username == actor.gitlab_username, User.id != actor.id))
+        existing = session.scalar(
+            select(User).where(User.gitlab_username == actor.gitlab_username, User.id != actor.id)
+        )
         if existing is not None:
             raise ConflictError("That GitLab username is already linked to another user.")
     session.flush()

@@ -50,3 +50,4 @@ reports/*
 # Scripts debug
 scripts/debug/*
 messages.pot
+.gitlab-ci-local/

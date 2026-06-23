@@ -208,11 +208,15 @@ uv run pytest
 # Run tests with coverage
 uv run pytest --cov
 
-# Lint
+# Lint + format
 uv run ruff check .
+uv run ruff format --check
 
-# Type check
-uv run mypy .
+# Type check (pyrefly)
+uv run pyrefly
+
+# Pre-commit (all checks above in one command)
+uv run pre-commit run --all-files
 ```
 
 ### Testing with Swagger UI

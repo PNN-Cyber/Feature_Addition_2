@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.models import User
@@ -23,22 +26,26 @@ _404 = {404: {"description": "User not found."}}
         "Use `q` to search by name or username, and `team_ids`/`batch_ids` to filter."
     ),
     response_description="List of users.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def list_users(
     q: str | None = Query(
         default=None,
         description="Search term — matches against name or username.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "alice"}},
     ),
     team_ids: str | None = Query(
         default=None,
         description="Comma-separated team IDs to filter by.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "1,2"}},
     ),
     batch_ids: str | None = Query(
         default=None,
         description="Comma-separated batch IDs to filter by.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "3"}},
     ),
     db: Session = Depends(get_db),
@@ -65,7 +72,9 @@ def list_users(
         409: {"description": "A user with that corpus_username already exists."},
     },
 )
-def create_user(payload: UserCreatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def create_user(
+    payload: UserCreatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     return UserRecord(**user_service.create_user(db, current_user, payload.model_dump()))
 
 
@@ -81,7 +90,12 @@ def create_user(payload: UserCreatePayload, db: Session = Depends(get_db), curre
     response_description="Count of successfully imported users and list of per-row errors.",
     responses={**_401, 404: {"description": "Batch not found."}},
 )
-async def import_users(batch_id: int, file: UploadFile = File(..., description="CSV file with intern data."), db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+async def import_users(
+    batch_id: int,
+    file: UploadFile = File(..., description="CSV file with intern data."),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     content = await file.read()
     rows = parse_intern_csv(content)
     imported = 0
@@ -132,8 +146,15 @@ def get_user(user_id: int, db: Session = Depends(get_db), current_user: User = D
     response_description="The updated user profile.",
     responses={**_401, **_404},
 )
-def update_user(user_id: int, payload: UserUpdatePayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return UserRecord(**user_service.update_user_profile(db, current_user, user_id, payload.model_dump(exclude_unset=True)))
+def update_user(
+    user_id: int,
+    payload: UserUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return UserRecord(
+        **user_service.update_user_profile(db, current_user, user_id, payload.model_dump(exclude_unset=True))
+    )
 
 
 @router.delete(
