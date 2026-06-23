@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
+import logging
+import re
 from typing import Any
 
 import requests
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel
 
 # pyrefly: ignore [missing-import]
@@ -109,36 +112,114 @@ async def upload_chunk(
         raise _proxy_error(exc) from exc
 
 
+def _parse_form_list(form: Any, key: str) -> list[str]:
+    raw_values = form.getlist(key)
+    if not raw_values and not key.endswith("[]"):
+        raw_values = form.getlist(f"{key}[]")
+
+    parsed_items: list[str] = []
+    for val in raw_values:
+        val_str = str(val).strip()
+        if not val_str:
+            continue
+        if val_str.startswith("[") and val_str.endswith("]"):
+            try:
+                decoded = json.loads(val_str)
+                if isinstance(decoded, list):
+                    for item in decoded:
+                        if item is None:
+                            continue
+                        item_str = str(item).strip()
+                        if item_str:
+                            parsed_items.append(item_str)
+                else:
+                    if decoded is not None:
+                        decoded_str = str(decoded).strip()
+                        if decoded_str:
+                            parsed_items.append(decoded_str)
+            except json.JSONDecodeError:
+                parsed_items.append(val_str)
+        else:
+            parsed_items.append(val_str)
+    return parsed_items
+
+
 @router.post("/records/upload")
 async def finalize_upload(
-    upload_uuid: str = Form(...),
-    title: str = Form(...),
-    description: str = Form(...),
-    category_ids: str = Form(...),
-    tags: str = Form(...),
-    user_id: str = Form(...),
-    media_type: str = Form(...),
-    latitude: float = Form(...),
-    longitude: float = Form(...),
-    use_uid_filename: str = Form(...),
-    total_chunks: int = Form(...),
-    filename: str = Form(...),
-    release_rights: str = Form(...),
-    language: str = Form(...),
+    request: Request,
     corpus_token: str = Depends(get_corpus_token),
     current_user: User = Depends(get_current_user),
 ):
     _ = current_user
     client = _corpus_client(corpus_token)
+
+    form = await request.form()
+    form_logger = logging.getLogger("raw_form")
+    form_logger.info("=== ALL FORM FIELDS ===")
+    for key in form:
+        vals = form.getlist(key)
+        form_logger.info("  %s = %s", key, vals if len(vals) > 1 else vals[0])
+    form_logger.info("=== END FORM FIELDS ===")
+
+    def _get_first(key: str, default: str = "") -> str:
+        return str(form.get(key, default))
+
+    upload_uuid = _get_first("upload_uuid")
+    title = _get_first("title")
+    description = _get_first("description")
+    user_id = _get_first("user_id")
+    media_type = _get_first("media_type")
+    latitude = float(_get_first("latitude", "0"))
+    longitude = float(_get_first("longitude", "0"))
+    use_uid_filename = _get_first("use_uid_filename", "false")
+    total_chunks = int(_get_first("total_chunks", "1"))
+    filename = _get_first("filename")
+    release_rights = _get_first("release_rights")
+    language = _get_first("language")
+
+    parsed_category_ids = _parse_form_list(form, "category_ids")
+    parsed_tags = _parse_form_list(form, "tags")
+    parsed_tagged_usernames = _parse_form_list(form, "tagged_usernames")
+    parsed_hashtags = _parse_form_list(form, "hashtags")
+
+    # Map parsed_tags to tagged_usernames or hashtags based on content
+    for tag in parsed_tags:
+        tag_str = tag.strip()
+        if not tag_str:
+            continue
+        if tag_str.startswith("#"):
+            if tag_str not in parsed_hashtags:
+                parsed_hashtags.append(tag_str)
+            username = tag_str[1:].strip().lower()
+            if username and re.match(r"^[a-zA-Z0-9._-]+$", username):
+                if username not in parsed_tagged_usernames:
+                    parsed_tagged_usernames.append(username)
+        else:
+            if re.match(r"^[a-zA-Z0-9._-]+$", tag_str):
+                username = tag_str.lower()
+                if username not in parsed_tagged_usernames:
+                    parsed_tagged_usernames.append(username)
+            else:
+                hashtag = f"#{tag_str}"
+                if hashtag not in parsed_hashtags:
+                    parsed_hashtags.append(hashtag)
+
+    try:
+        resolved_user_id = client._resolve_user_to_uuid(user_id)
+    except requests.HTTPError as exc:
+        raise _proxy_error(exc) from exc
+
     try:
         return client.finalize_upload(
             {
                 "upload_uuid": upload_uuid,
                 "title": title,
                 "description": description,
-                "category_ids": category_ids,
-                "tags": tags,
-                "user_id": user_id,
+                "category_ids": parsed_category_ids,
+                "tags": parsed_tags,
+                "tagged_usernames": parsed_tagged_usernames,
+                "hashtags": parsed_hashtags,
+                "user_id": resolved_user_id,
                 "media_type": media_type,
                 "latitude": latitude,
                 "longitude": longitude,

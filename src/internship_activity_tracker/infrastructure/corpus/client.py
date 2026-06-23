@@ -510,11 +510,14 @@ class CorpusClient:
         headers = self._headers(accept="application/json")
         headers.pop("Accept", None)
         logger.info("[Corpus] POST %s", url)
-        serialized_fields: dict[str, str] = {}
+        serialized_fields: dict[str, str | list[str]] = {}
         for key, value in form_fields.items():
             if value is None:
                 continue
-            if isinstance(value, (list, dict)):
+            if isinstance(value, list):
+                # Keep lists as lists so requests sends repeated form keys.
+                serialized_fields[key] = [str(item) for item in value]
+            elif isinstance(value, dict):
                 serialized_fields[key] = json.dumps(value)
             else:
                 serialized_fields[key] = str(value)
