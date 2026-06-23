@@ -7,6 +7,10 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
+_ADMIN_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",")
+    if u.strip()
+}
 
 from app.session_store import SessionData, get_session
 from internship_activity_tracker.application.auth_service import (
@@ -33,6 +37,12 @@ def _get_user_from_session(db: Session, browser_session: SessionData | None) -> 
     return get_user_by_corpus_username(db, browser_session.corpus_username)
 
 
+def _elevate_admin(user: User) -> User:
+    if user.corpus_username and user.corpus_username.lower() in _ADMIN_CORPUS_USERNAMES:
+        user.role = "admin"
+    return user
+
+
 def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
@@ -42,7 +52,7 @@ def get_current_user(
     browser_session = get_session(request)
     user = _get_user_from_session(db, browser_session)
     if user is not None:
-        return user
+        return _elevate_admin(user)
 
     token = ""
     if _IS_DEV and x_corpus_token:
@@ -61,7 +71,7 @@ def get_current_user(
         if browser_session is not None:
             browser_session.corpus_token = token
             browser_session.corpus_username = user.corpus_username
-        return user
+        return _elevate_admin(user)
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except Exception as exc:
