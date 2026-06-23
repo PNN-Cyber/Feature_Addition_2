@@ -173,10 +173,10 @@ uv sync
 cp .env.example .env   # edit .env with your values
 
 # Start the development server
-uv run uvicorn app.main:app --reload --port 8000
+bash scripts/dev_server.sh
 ```
 
-The API will be available at `http://localhost:8000` and the Swagger docs at `http://localhost:8000/docs`.
+The API will be available at `http://localhost:8080` and the Swagger docs at `http://localhost:8080/docs`.
 
 ---
 

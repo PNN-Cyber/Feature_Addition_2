@@ -2,6 +2,8 @@ import json
 import logging
 import os
 import re
+import time
+from threading import Lock
 from typing import Any
 
 import requests
@@ -9,6 +11,42 @@ import requests
 logger = logging.getLogger(__name__)
 
 UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+DEFAULT_TIMEOUT = 15
+_UUID_CACHE: dict[str, str] = {}
+_UUID_CACHE_LOCK = Lock()
+_CATEGORY_CACHE_TTL_SECONDS = 15 * 60
+_AUDIO_CACHE_TTL_SECONDS = 10 * 60
+_RECORDS_CACHE_TTL_SECONDS = 10 * 60
+_SHARED_CACHE_LOCK = Lock()
+_CATEGORY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_AUDIO_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_RECORDS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+
+
+def _cache_get(
+    cache: dict[str, tuple[float, list[dict[str, Any]]]],
+    key: str,
+    ttl_seconds: int,
+) -> list[dict[str, Any]] | None:
+    now = time.monotonic()
+    with _SHARED_CACHE_LOCK:
+        entry = cache.get(key)
+        if entry is None:
+            return None
+        stored_at, value = entry
+        if now - stored_at > ttl_seconds:
+            cache.pop(key, None)
+            return None
+        return value
+
+
+def _cache_set(
+    cache: dict[str, tuple[float, list[dict[str, Any]]]],
+    key: str,
+    value: list[dict[str, Any]],
+) -> None:
+    with _SHARED_CACHE_LOCK:
+        cache[key] = (time.monotonic(), value)
 
 
 class CorpusClient:
@@ -38,7 +76,7 @@ class CorpusClient:
         """
         url = f"{self.base_url}/api/v1/auth/login"
         payload = {"phone": phone, "password": password}
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=DEFAULT_TIMEOUT)
         response.raise_for_status()
 
         data = response.json()
@@ -64,16 +102,24 @@ class CorpusClient:
         Raises:
             Exception if user not found or token missing
         """
+        t0 = time.monotonic()
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
         if UUID_PATTERN.match(user_identifier):
             return user_identifier
 
+        cache_key = f"{self.base_url}|{user_identifier.strip().lower()}"
+        with _UUID_CACHE_LOCK:
+            cached_uuid = _UUID_CACHE.get(cache_key)
+        if cached_uuid:
+            logger.debug("[Corpus] UUID cache hit user=%s", user_identifier)
+            return cached_uuid
+
         url = f"{self.base_url}/api/v1/users/{user_identifier}"
         headers = {"Authorization": f"Bearer {self.token}"}
         logger.debug(f"[Corpus] Resolving user '{user_identifier}' to UUID via {url}")
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         response.raise_for_status()
 
         user_data = response.json()
@@ -81,6 +127,9 @@ class CorpusClient:
         logger.debug(f"[Corpus] User '{user_identifier}' resolved to UUID: {user_id}")
         if not user_id:
             raise Exception(f"Could not resolve user '{user_identifier}' to UUID")
+        with _UUID_CACHE_LOCK:
+            _UUID_CACHE[cache_key] = user_id
+        logger.debug("[Corpus] Resolved user=%s uuid_time=%.2fs", user_identifier, time.monotonic() - t0)
         return user_id
 
     def fetch_records(
@@ -107,7 +156,27 @@ class CorpusClient:
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
-        uuid_user_id = self._resolve_user_to_uuid(user_id)
+        t0 = time.monotonic()
+        normalized_user_id = user_id.strip()
+        uuid_user_id = self._resolve_user_to_uuid(normalized_user_id)
+        cache_key = "|".join(
+            [
+                self.base_url,
+                uuid_user_id,
+                start_date or "",
+                end_date or "",
+            ]
+        )
+        cached_records = _cache_get(_RECORDS_CACHE, cache_key, _RECORDS_CACHE_TTL_SECONDS)
+        if cached_records is not None:
+            logger.debug(
+                "[Corpus] Records cache hit user=%s total=%d start=%s end=%s",
+                normalized_user_id,
+                len(cached_records),
+                start_date,
+                end_date,
+            )
+            return list(cached_records)
         logger.debug(
             f"[Corpus] Fetching records for user_id={uuid_user_id}, start_date={start_date}, end_date={end_date}"
         )
@@ -122,7 +191,7 @@ class CorpusClient:
             headers = {"Authorization": f"Bearer {self.token}"}
 
             logger.debug(f"[Corpus] GET {url} params={params}")
-            response = requests.get(url, params=params, headers=headers)
+            response = requests.get(url, params=params, headers=headers, timeout=DEFAULT_TIMEOUT)
             response.raise_for_status()
 
             data = response.json()
@@ -173,8 +242,23 @@ class CorpusClient:
             logger.debug(
                 f"[Corpus] Date filtering: {len(all_records)} -> {len(filtered)} records (start={start_date}, end={end_date})"
             )
+            logger.debug(
+                "[Corpus] Records user=%s total=%d filtered=%d fetch_time=%.2fs",
+                user_id,
+                len(all_records),
+                len(filtered),
+                time.monotonic() - t0,
+            )
+            _cache_set(_RECORDS_CACHE, cache_key, list(filtered))
             return filtered
 
+        logger.debug(
+            "[Corpus] Records user=%s total=%d fetch_time=%.2fs",
+            user_id,
+            len(all_records),
+            time.monotonic() - t0,
+        )
+        _cache_set(_RECORDS_CACHE, cache_key, list(all_records))
         return all_records
 
     def fetch_audio_contributions(self, user_identifier: str) -> list[dict[str, Any]]:
@@ -189,15 +273,27 @@ class CorpusClient:
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
+        normalized_user = user_identifier.strip().lower()
+        cache_key = f"{self.base_url}|{normalized_user}"
+        cached = _cache_get(_AUDIO_CACHE, cache_key, _AUDIO_CACHE_TTL_SECONDS)
+        if cached is not None:
+            logger.debug(
+                "[Corpus] Audio contributions cache hit user=%s count=%d",
+                user_identifier,
+                len(cached),
+            )
+            return list(cached)
+
         url = f"{self.base_url}/api/v1/users/{user_identifier}/contributions/audio"
         headers = {"Authorization": f"Bearer {self.token}"}
         logger.info(f"[Corpus] GET {url}")
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         if response.status_code == 404:
             logger.info(
                 "[Corpus] Audio contributions user=%s count=0 status=404",
                 user_identifier,
             )
+            _cache_set(_AUDIO_CACHE, cache_key, [])
             return []
         response.raise_for_status()
 
@@ -205,6 +301,7 @@ class CorpusClient:
         contributions: list[dict[str, Any]] = []
         if isinstance(data, list):
             contributions = [item for item in data if isinstance(item, dict)]
+            _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
             logger.info(
                 "[Corpus] Audio contributions user=%s count=%d",
                 user_identifier,
@@ -249,6 +346,7 @@ class CorpusClient:
             for nested in nested_candidates:
                 if isinstance(nested, list):
                     contributions = [item for item in nested if isinstance(item, dict)]
+                    _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
                     logger.info(
                         "[Corpus] Audio contributions user=%s count=%d",
                         user_identifier,
@@ -260,6 +358,7 @@ class CorpusClient:
             "[Corpus] Audio contributions user=%s count=0 payload=no-list",
             user_identifier,
         )
+        _cache_set(_AUDIO_CACHE, cache_key, [])
         return []
 
     def fetch_categories(self) -> list[dict[str, Any]]:
@@ -267,17 +366,25 @@ class CorpusClient:
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
+        cache_key = self.base_url
+        cached = _cache_get(_CATEGORY_CACHE, cache_key, _CATEGORY_CACHE_TTL_SECONDS)
+        if cached is not None:
+            logger.debug("[Corpus] Categories cache hit count=%d", len(cached))
+            return list(cached)
+
         url = f"{self.base_url}/api/v1/categories/"
         headers = {"Authorization": f"Bearer {self.token}"}
         logger.info("[Corpus] GET %s", url)
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         response.raise_for_status()
 
         data = response.json()
         if not isinstance(data, list):
             return []
 
-        return [item for item in data if isinstance(item, dict)]
+        categories = [item for item in data if isinstance(item, dict)]
+        _cache_set(_CATEGORY_CACHE, cache_key, list(categories))
+        return categories
 
     def get_me(self, token: str | None = None) -> dict[str, Any]:
         """Fetch the currently authenticated user's Corpus profile.
@@ -450,6 +557,7 @@ class CorpusClient:
             Dict with keys "audio", "image", "video", "file", each mapping to a
             list of dicts: {url, filename, media_type, created_at, published_date}
         """
+        t0 = time.monotonic()
         IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
         VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v"}
         AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".aac", ".flac", ".m4a", ".opus", ".weba"}
@@ -502,8 +610,12 @@ class CorpusClient:
             buckets[bucket].append(entry)
 
         logger.debug(
-            f"[Corpus] extract_all_media: audio={len(buckets['audio'])}, "
-            f"image={len(buckets['image'])}, video={len(buckets['video'])}, "
-            f"file={len(buckets['file'])}"
+            "[Corpus] extract_all_media records=%d audio=%d image=%d video=%d file=%d extract_time=%.2fs",
+            len(records),
+            len(buckets["audio"]),
+            len(buckets["image"]),
+            len(buckets["video"]),
+            len(buckets["file"]),
+            time.monotonic() - t0,
         )
         return buckets

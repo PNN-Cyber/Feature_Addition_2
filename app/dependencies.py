@@ -127,6 +127,7 @@ def get_gitlab_identity(request: Request) -> dict:
             browser_session.gitlab_url or DEFAULT_GITLAB_URL,
             browser_session.gitlab_token,
             is_oauth=browser_session.gitlab_auth_type == "oauth",
+            prefer_rest=True,
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

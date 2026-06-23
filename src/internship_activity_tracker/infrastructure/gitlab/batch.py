@@ -361,6 +361,7 @@ async def process_single_user_async(
                 _logging.getLogger(__name__).warning(
                     "[Batch] GraphQL timelogs empty for %s, falling back to REST", username
                 )
+            if not timelogs_raw:
                 timelog_projs = list(all_projs_list)
                 seen_t_pids = {p.get("id") for p in timelog_projs if p.get("id")}
                 for item in user_mrs + user_issues:
