@@ -12,11 +12,7 @@ logger = logging.getLogger(__name__)
 
 def _build_mr_query(role: str) -> str:
     """Build a conservative user-scoped MR query compatible with this GitLab GraphQL schema."""
-    connection_name = (
-        "authoredMergeRequests"
-        if role == "Authored"
-        else "assignedMergeRequests"
-    )
+    connection_name = "authoredMergeRequests" if role == "Authored" else "assignedMergeRequests"
     q = (
         build_query(f"GetUser{role}MergeRequests")
         .arg("username", "$username", "String!")

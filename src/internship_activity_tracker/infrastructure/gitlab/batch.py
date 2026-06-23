@@ -595,7 +595,9 @@ async def process_batch_users_async(
         try:
             ov = overrides.get(u, {}) if overrides else {}
             cached_user = user_map.get(u.lower())
-            res = await process_single_user_async(client, u, since, until, project_ids, cached_user_obj=cached_user, **ov)
+            res = await process_single_user_async(
+                client, u, since, until, project_ids, cached_user_obj=cached_user, **ov
+            )
             return res
         except Exception as exc:
             return {"username": u, "status": "Crash", "error": str(exc)}

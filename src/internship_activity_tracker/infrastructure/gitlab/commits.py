@@ -16,6 +16,7 @@ _commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp
 class ProjectAccessError(ForbiddenError):
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
+
 logger = logging.getLogger(__name__)
 _REGISTERED_REST_CACHES: set[weakref.ReferenceType] = set()
 

@@ -339,11 +339,7 @@ class GitLabClient:
                         m_commits = await self._gl.mrs.list_commits(pid, iid)
                         if m_commits and isinstance(m_commits, list):
                             commit_msgs = [
-                                str(
-                                    c.get("message", "")
-                                    if isinstance(c, dict)
-                                    else getattr(c, "message", "")
-                                ).lower()
+                                str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower()
                                 for c in m_commits
                             ]
                     except Exception:

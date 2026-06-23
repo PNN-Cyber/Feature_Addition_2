@@ -98,9 +98,7 @@ class TestAggregateDailyTimeCategorized:
                 "project_id": 1,
             }
         ]
-        mrs = [
-            {"id": 100, "iid": 5, "state": "merged", "project_id": 1}
-        ]
+        mrs = [{"id": 100, "iid": 5, "state": "merged", "project_id": 1}]
         totals, categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(timelogs, [], mrs)
 
         assert totals.get("2024-06-01") == 3600
@@ -122,9 +120,7 @@ class TestAggregateDailyTimeCategorized:
                 "project_id": 1,
             }
         ]
-        issues = [
-            {"id": 200, "iid": 10, "state": "closed", "project_id": 1}
-        ]
+        issues = [{"id": 200, "iid": 10, "state": "closed", "project_id": 1}]
         totals, categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(timelogs, issues, [])
 
         assert totals.get("2024-06-01") == 1800
@@ -151,7 +147,11 @@ class TestBuildDailyTimeFromTimeStats:
             }
         ]
         daily_times, categorized = build_daily_time_from_time_stats(
-            issues, [], None, "2024-06-01", "2024-06-01",
+            issues,
+            [],
+            None,
+            "2024-06-01",
+            "2024-06-01",
             issue_formal_totals={10: 3600},
         )
         assert daily_times.get("2024-06-01") == 3600

@@ -75,9 +75,7 @@ def _store_commit_payload(
         return
     with browser_session.compliance_snapshot_lock:
         snapshot = dict(browser_session.compliance_snapshot)
-        if not snapshot or not _snapshot_matches(
-            snapshot, username, since=since, until=until, project_ids=project_ids
-        ):
+        if not snapshot or not _snapshot_matches(snapshot, username, since=since, until=until, project_ids=project_ids):
             snapshot = _build_snapshot_key(username, since=since, until=until, project_ids=project_ids)
         snapshot["commits_payload"] = payload
         browser_session.compliance_snapshot = snapshot
@@ -231,9 +229,15 @@ async def _get_gitlab_profile_async(
 
         # Calls 2 + 3 + 4 — MRs, issues, and timelogs fetched in parallel
         (user_mrs, mr_stats), (user_issues, issue_stats), raw_timelogs = await asyncio.gather(
-            merge_requests.get_user_mrs_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
-            issues.get_user_issues_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
-            _fetch_timelogs_for_profile(client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])),
+            merge_requests.get_user_mrs_async(
+                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+            ),
+            issues.get_user_issues_async(
+                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+            ),
+            _fetch_timelogs_for_profile(
+                client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])
+            ),
         )
 
         # Attach timelog entries to each MR and issue by integer id
@@ -249,7 +253,9 @@ async def _get_gitlab_profile_async(
             "issue_stats": issue_stats,
             "timelogs": raw_timelogs,
         }
-        _store_compliance_snapshot(browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids)
+        _store_compliance_snapshot(
+            browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids
+        )
     except Exception as exc:
         result["status"] = "Error"
         result["error"] = str(exc)
@@ -266,7 +272,9 @@ def get_gitlab_profile(
     project_ids: list[int] | None = None,
 ) -> dict:
     profile = run_on_loop(
-        _get_gitlab_profile_async(client, username, browser_session=browser_session, since=since, until=until, project_ids=project_ids),
+        _get_gitlab_profile_async(
+            client, username, browser_session=browser_session, since=since, until=until, project_ids=project_ids
+        ),
         timeout=120,
     )
     profile.setdefault("data", {})

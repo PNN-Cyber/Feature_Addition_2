@@ -131,9 +131,7 @@ async def get_user_by_username_async(client, username):
     return None
 
 
-async def get_user_profile_combined_async(
-    client, username: str
-) -> tuple[dict | None, dict, list]:
+async def get_user_profile_combined_async(client, username: str) -> tuple[dict | None, dict, list]:
     """
     Single GraphQL query: user info + contributed projects + groups.
     Returns (user_obj, projects_dict, groups_list) with the exact same shapes
@@ -215,15 +213,19 @@ async def get_user_profile_combined_async(
             if key in seen_paths:
                 continue
             seen_paths.add(key)
-            groups_list.append({
-                "name": g.get("name"),
-                "full_path": g.get("fullPath"),
-                "visibility": g.get("visibility"),
-            })
+            groups_list.append(
+                {
+                    "name": g.get("name"),
+                    "full_path": g.get("fullPath"),
+                    "visibility": g.get("visibility"),
+                }
+            )
 
         logger.info(
             "[glabflow/GQL/Combined] %s: %d projects, %d groups",
-            username, len(personal) + len(contributed), len(groups_list),
+            username,
+            len(personal) + len(contributed),
+            len(groups_list),
         )
         return user_obj, projects_dict, groups_list
 
