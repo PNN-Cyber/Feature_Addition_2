@@ -6,12 +6,13 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from alembic import command
 from alembic.config import Config
 from sqlalchemy import MetaData, create_engine, insert, text
 from sqlalchemy.engine import Engine
 
-from .database import Base, is_sqlite_url, resolve_database_url
+from alembic import command
+
+from .database import is_sqlite_url, resolve_database_url
 from .models import Batch, MentorBatch, Team, TeamMembership, User  # noqa: F401
 
 logger = logging.getLogger(__name__)
