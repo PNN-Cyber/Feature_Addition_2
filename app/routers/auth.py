@@ -10,7 +10,9 @@ from app.dependencies import get_current_user, get_db
 from app.schemas.auth import CorpusLoginRequest, CorpusLoginResponse, SessionResponse
 from app.schemas.roster import UserRecord
 from app.schemas.compliance import GitlabStatusResponse
-from app.session_store import clear_session, ensure_session, get_session
+import logging
+
+from app.session_store import bind_session_cookie, clear_session, ensure_session, get_session
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
     authenticate_corpus,
@@ -24,6 +26,7 @@ from internship_activity_tracker.application import session_service, user_servic
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Auth"])
+logger = logging.getLogger(__name__)
 
 _ERRORS = {401: {"description": "Invalid credentials or token."}, 403: {"description": "Access denied."}}
 
@@ -125,11 +128,12 @@ def get_session_state(request: Request, db: Session = Depends(get_db)):
     responses={401: {"description": "Corpus login required."}},
 )
 def gitlab_login(request: Request, response: Response, current_user: User = Depends(get_current_user)):
-    browser_session = ensure_session(request, response)
     url, state = build_gitlab_authorize_url()
+    redirect = RedirectResponse(url)
+    browser_session = bind_session_cookie(request, redirect)
     browser_session.gitlab_oauth_state = state
     browser_session.gitlab_error = ""
-    return RedirectResponse(url)
+    return redirect
 
 
 @router.get(
@@ -154,8 +158,25 @@ def gitlab_callback(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    browser_session = ensure_session(request, response)
+    browser_session = get_session(request)
+    session_present = browser_session is not None
+    stored_state = browser_session.gitlab_oauth_state if browser_session else ""
+    logger.info(
+        "[GitLab/OAuth] callback cookie_present=%s session_present=%s stored_state=%s incoming_state=%s",
+        bool(request.cookies.get("iat_session")),
+        session_present,
+        bool(stored_state),
+        bool(state),
+    )
+    if browser_session is None:
+        raise HTTPException(status_code=400, detail="Missing GitLab OAuth session.")
     if not browser_session.gitlab_oauth_state or browser_session.gitlab_oauth_state != state:
+        logger.warning(
+            "[GitLab/OAuth] state mismatch session_present=%s stored_state=%r incoming_state=%r",
+            session_present,
+            stored_state,
+            state,
+        )
         raise HTTPException(status_code=400, detail="Invalid GitLab OAuth state.")
     token_payload = exchange_gitlab_code(code)
     access_token = str(token_payload["access_token"])
@@ -168,7 +189,9 @@ def gitlab_callback(
     browser_session.gitlab_error = ""
     update_gitlab_username_from_session(db, current_user, gitlab_user)
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    return RedirectResponse(f"{frontend_url}/compliance/profile")
+    redirect = RedirectResponse(f"{frontend_url}/compliance/profile")
+    bind_session_cookie(request, redirect)
+    return redirect
 
 
 @router.get(

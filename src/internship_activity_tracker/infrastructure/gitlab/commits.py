@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import threading
+import time
 import weakref
 from datetime import datetime, timedelta, timezone
 
@@ -29,6 +30,9 @@ def _slot_for_time(t) -> str:
         return "Afternoon"
     return "Other"
 
+# Bounded concurrency for per-project commit fetches — easy to tune.
+COMMIT_FETCH_CONCURRENCY = 5
+
 
 class ProjectAccessError(ForbiddenError):
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
@@ -54,20 +58,25 @@ def register_rest_cache(cache) -> None:
         return
 
 
-def _author_terms_for_user(user: dict) -> list[str]:
-    """Build API-level author search terms from a user dict (for single-user API-filtered fetches)."""
-    terms: list[str] = []
-    for raw in (
-        user.get("override_email"),
-        user.get("global_email"),
-        user.get("override_username"),
-        user.get("global_username"),
-        user.get("username"),
-    ):
+def _build_identity_buckets(user: dict) -> tuple[list[str], list[str], list[str]]:
+    email_terms: list[str] = []
+    for raw in (user.get("override_email"), user.get("global_email")):
         value = str(raw or "").strip().lower()
-        if value and value not in terms:
-            terms.append(value)
-    return terms
+        if value and value not in email_terms:
+            email_terms.append(value)
+
+    username_terms: list[str] = []
+    for raw in (user.get("override_username"), user.get("global_username")):
+        value = str(raw or "").strip().lower()
+        if value and value not in email_terms and value not in username_terms:
+            username_terms.append(value)
+
+    fallback_terms: list[str] = []
+    api_username = str(user.get("username") or "").strip().lower()
+    if api_username and api_username not in email_terms and api_username not in username_terms:
+        fallback_terms.append(api_username)
+
+    return email_terms, username_terms, fallback_terms
 
 
 def _resolve_identity(user: dict) -> tuple[str, str, str, str, str]:
@@ -330,6 +339,13 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         "afternoon_commits": 0,
     }
 
+    counters = {
+        "projects_scanned": 0,
+        "projects_with_hits": 0,
+        "author_queries": 0,
+        "fallback_queries": 0,
+    }
+
     async def _fetch_project_commits(project):
         pid = project.get("id")
         pname = project.get("name_with_namespace")
@@ -342,7 +358,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 try:
                     raw = await _fetch_project_commits_typed(client, pid, since=since, until=until)
                 except ProjectAccessError:
-                    logger.debug(f"[commits] Project {pid} is inaccessible (403/404), skipping")
+                    logger.debug("[commits] Project %s is inaccessible (403/404), skipping", pid)
                     _raw_commits_cache[cache_key] = []
                     return {"pid": pid, "commits": [], "count": 0, "error": None}
                 _raw_commits_cache[cache_key] = raw or []
@@ -352,7 +368,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
             v_count = 0
             p_seen = set()
 
-            for c in commits_data or []:
+            for c in commits_data:
                 sha = c.id
                 if not sha or sha in p_seen:
                     continue
@@ -374,6 +390,11 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                             "web_url": c.web_url,
                         }
                     )
+            pf_elapsed = time.time() - pf_start
+            if v_count > 0:
+                counters["projects_with_hits"] += 1
+            if pf_elapsed > 5:
+                logger.info("[commits] project %s (%s) took %.1fs", pid, pname, pf_elapsed)
             return {"pid": pid, "commits": p_commits, "count": v_count, "error": None}
         except Exception as e:
             return {"pid": pid, "commits": [], "count": 0, "error": str(e)}
@@ -382,9 +403,11 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
         for p in projects:
             yield p
 
+    fanout_start = time.time()
     results = []
-    async for result in fanout(_projects(), _fetch_project_commits, concurrency=5):
+    async for result in fanout(_projects(), _fetch_project_commits, concurrency=COMMIT_FETCH_CONCURRENCY):
         results.append(result)
+    fanout_elapsed = time.time() - fanout_start
 
     for res in results:
         if res["error"]:

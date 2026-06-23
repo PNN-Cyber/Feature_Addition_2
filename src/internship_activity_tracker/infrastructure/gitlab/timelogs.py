@@ -219,6 +219,7 @@ async def fetch_user_timelogs_from_projects_async(
     """Async fetch of timelogs via REST (global + per-project)."""
     seen_ids: set[int] = set()
     all_timelogs: list[dict[str, Any]] = []
+    project_requests = 0
 
     params = {
         "user_id": user_id,
@@ -244,6 +245,14 @@ async def fetch_user_timelogs_from_projects_async(
         global_logs = await gl_client._async_get("/timelogs", params=params)
         count = _add_logs(global_logs)
         logger.info(f"[Timelogs/Async] Global /timelogs → {count} logs for user_id={user_id}")
+        if count == 0:
+            logger.info(
+                "[Timelogs/Async] Skipping project timelog fanout for user_id=%s projects=%d because global query was authoritative-empty",
+                user_id,
+                len([p for p in projects if p.get('id')]),
+            )
+            logger.info(f"[Timelogs/Async] Total unique timelogs: {len(all_timelogs)}")
+            return all_timelogs
     except Exception as exc:
         logger.warning(f"[Timelogs/Async] Global /timelogs failed ({type(exc).__name__}: {exc})")
 
@@ -255,11 +264,17 @@ async def fetch_user_timelogs_from_projects_async(
 
     p_ids = [p.get("id") for p in projects if p.get("id")]
     if p_ids:
+        project_requests = len(p_ids)
         tasks = [_fetch_one(pid) for pid in p_ids]
         results = await asyncio.gather(*tasks)
         for proj_logs in results:
             _add_logs(proj_logs)
 
+    logger.info(
+        "[Timelogs/Async] Project fanout executed user_id=%s project_requests=%d",
+        user_id,
+        project_requests,
+    )
     logger.info(f"[Timelogs/Async] Total unique timelogs: {len(all_timelogs)}")
     return all_timelogs
 
@@ -319,8 +334,9 @@ def build_daily_time_from_time_stats(
             daily_totals[date_str] += extra
             cat = "issues_closed" if issue.get("state") == "closed" else "issues_open"
             categorized[date_str][cat] += extra
-            logger.info(
-                f"[Timelogs/time_stats] Supplemented Issue #{iid} with {extra}s extra (Total: {total_ts}s) on {date_str}"
+            logger.debug(
+                "[Timelogs/time_stats] Supplemented Issue #%s with %ds extra (Total: %ds) on %s",
+                iid, extra, total_ts, date_str,
             )
 
     for mr in mrs:
@@ -343,8 +359,9 @@ def build_daily_time_from_time_stats(
             daily_totals[date_str] += extra
             cat = "mrs_merged" if mr.get("state") == "merged" else "mrs_open"
             categorized[date_str][cat] += extra
-            logger.info(
-                f"[Timelogs/time_stats] Supplemented MR !{iid} with {extra}s extra (Total: {total_ts}s) on {date_str}"
+            logger.debug(
+                "[Timelogs/time_stats] Supplemented MR !%s with %ds extra (Total: %ds) on %s",
+                iid, extra, total_ts, date_str,
             )
 
     return dict(daily_totals), {d: dict(c) for d, c in categorized.items()}

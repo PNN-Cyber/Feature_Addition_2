@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from datetime import date as _date
 from typing import Any
 
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
+    commits as _commits,
     issues,
     merge_requests,
     users,
@@ -13,10 +16,14 @@ from internship_activity_tracker.infrastructure.gitlab import (
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
 from internship_activity_tracker.infrastructure.gitlab.timelogs import (
+    aggregate_daily_time_categorized,
+    build_daily_time_from_time_stats,
     fetch_user_timelogs_from_projects_async,
     fetch_user_timelogs_graphql,
 )
 from internship_activity_tracker.services.profile import service as profile_service
+
+logger = logging.getLogger(__name__)
 
 
 def _build_snapshot_key(username: str, since: str | None = None, until: str | None = None, project_ids: list[int] | None = None) -> dict[str, Any]:
@@ -174,8 +181,11 @@ async def _get_gitlab_profile_async(
         return {"username": username, "status": "Error", "error": "Username is required.", "data": {}}
 
     try:
+        t_profile_start = time.time()
         # Call 1 — single GraphQL query: user info + projects + groups
         user_obj, projs, user_groups = await users.get_user_profile_combined_async(client, username)
+        t_combined = time.time()
+        logger.info("[Compliance/%s] profile_combined time=%.2fs", username, t_combined - t_profile_start)
 
         if not user_obj:
             return {"username": username, "status": "Not Found", "error": "User not found", "data": {}}
@@ -189,15 +199,30 @@ async def _get_gitlab_profile_async(
                 "data": {},
             }
 
-        # Calls 2 + 3 + 4 — MRs, issues, and timelogs fetched in parallel
-        (user_mrs, mr_stats), (user_issues, issue_stats), raw_timelogs = await asyncio.gather(
-            merge_requests.get_user_mrs_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
-            issues.get_user_issues_async(client, user_id, username=username, since=since, until=until, project_ids=project_ids),
-            _fetch_timelogs_for_profile(client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])),
+        t_parallel_start = time.time()
+        mr_task = merge_requests.get_user_mrs_async(
+            client, user_id, username=username, since=since, until=until, project_ids=project_ids
+        )
+        issue_task = issues.get_user_issues_async(
+            client, user_id, username=username, since=since, until=until, project_ids=project_ids
+        )
+        timelog_task = _fetch_timelogs_for_profile(
+            client, username, since, until, user_id=user_id, all_projs=projs.get("all", [])
         )
 
+        (user_mrs, mr_stats), (user_issues, issue_stats), raw_timelogs = await asyncio.gather(
+            mr_task,
+            issue_task,
+            timelog_task,
+        )
+        t_parallel_done = time.time()
+        logger.info("[Compliance/%s] profile_parallel time=%.2fs", username, t_parallel_done - t_parallel_start)
+
         # Attach timelog entries to each MR and issue by integer id
+        t_attach_start = time.time()
         _attach_timelogs(user_mrs, user_issues, raw_timelogs)
+        t_attach_done = time.time()
+        logger.info("[Compliance/%s] profile_attach_timelogs time=%.2fs", username, t_attach_done - t_attach_start)
 
         result["data"] = {
             "user": user_obj,
@@ -209,7 +234,11 @@ async def _get_gitlab_profile_async(
             "issue_stats": issue_stats,
             "timelogs": raw_timelogs,
         }
+        t_snapshot_start = time.time()
         _store_compliance_snapshot(browser_session, username, user_obj, projs, since=since, until=until, project_ids=project_ids)
+        t_snapshot_done = time.time()
+        logger.info("[Compliance/%s] profile_snapshot time=%.2fs", username, t_snapshot_done - t_snapshot_start)
+        logger.info("[Compliance/%s] profile_total time=%.2fs", username, t_snapshot_done - t_profile_start)
     except Exception as exc:
         result["status"] = "Error"
         result["error"] = str(exc)
@@ -279,6 +308,210 @@ def _extract_commits_from_result(profile_result: dict, username: str) -> dict:
     }
 
 
+async def _get_user_detail_async(
+    client,
+    username: str,
+    since: str | None = None,
+    until: str | None = None,
+    project_ids: list[int] | None = None,
+    browser_session=None,
+    corpus_token: str | None = None,
+    corpus_username: str | None = None,
+) -> dict:
+    username = username.strip()
+    t0 = time.time()
+
+    profile = await _get_gitlab_profile_async(
+        client, username,
+        browser_session=browser_session,
+        since=since, until=until,
+        project_ids=project_ids,
+    )
+    t1 = time.time()
+    logger.info("[Compliance/%s] phase=profile time=%.2fs status=%s", username, t1 - t0, profile.get("status"))
+
+    profile_data = profile.setdefault("data", {})
+
+    if profile.get("status") == "Success":
+        user_obj = profile_data.get("user") or {}
+        projs = profile_data.get("projects") or {}
+        user_mrs = profile_data.get("mrs") or []
+        user_issues = profile_data.get("issues") or []
+        raw_timelogs = profile_data.get("timelogs") or []
+
+        # Phase 2: Commits
+        all_projs_list = list(projs.get("all", []))
+        if project_ids is not None:
+            pid_set = set(project_ids)
+            all_projs_list = [p for p in all_projs_list if p.get("id") in pid_set]
+            existing_ids = {p.get("id") for p in all_projs_list}
+            missing_ids = [pid for pid in project_ids if pid not in existing_ids]
+            if missing_ids:
+                extras = await asyncio.gather(*[
+                    client._async_get(f"/projects/{pid}", params={"simple": "true"})
+                    for pid in missing_ids
+                ], return_exceptions=True)
+                for p in extras:
+                    if isinstance(p, Exception) or not isinstance(p, dict):
+                        continue
+                    if "id" in p:
+                        all_projs_list.append(p)
+
+        all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
+            client, user_obj, all_projs_list, since=since, until=until
+        )
+        t2 = time.time()
+        logger.info("[Compliance/%s] phase=commits time=%.2fs commits=%d", username, t2 - t1, len(all_commits))
+
+        # Phase 3: Quality evaluation
+        authored_issues = [i for i in user_issues if i.get("role") == "Author"]
+        authored_mrs = [m for m in user_mrs if m.get("role") == "Authored"]
+        issue_quality = client.batch_evaluate_issues_efficiently(authored_issues)
+        mr_quality = client.batch_evaluate_mrs_efficiently(authored_mrs)
+
+        # Phase 4: Time aggregations
+        def _to_date(val, default):
+            if not val:
+                return default
+            if isinstance(val, _date):
+                return val
+            try:
+                return _date.fromisoformat(str(val)[:10])
+            except Exception:
+                return default
+
+        t_since = _to_date(since, _date(2000, 1, 1))
+        t_until = _to_date(until, _date.today())
+
+        total_time_spent = 0
+        try:
+            daily_times, daily_categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(
+                raw_timelogs, user_issues, user_mrs
+            )
+            daily_times, daily_categorized = build_daily_time_from_time_stats(
+                user_issues, user_mrs, client,
+                t_since.isoformat(), t_until.isoformat(),
+                existing_daily_times=daily_times,
+                existing_categorized=daily_categorized,
+                issue_formal_totals=i_formal,
+                mr_formal_totals=m_formal,
+            )
+            total_time_spent = sum(daily_times.values())
+
+            cat_totals = {"mrs_open": 0, "mrs_merged": 0, "issues_open": 0, "issues_closed": 0}
+            for day_cats in daily_categorized.values():
+                for k, v in day_cats.items():
+                    if k in cat_totals:
+                        cat_totals[k] += v
+
+            item_time_list = []
+            for mr in user_mrs:
+                gid = mr.get("id")
+                f_time = m_formal.get(gid, 0)
+                ts_time = mr.get("time_stats", {}).get("total_time_spent", 0)
+                total = max(f_time, ts_time)
+                if total > 0:
+                    item_time_list.append({
+                        "id": f"!{mr.get('iid')}",
+                        "title": mr.get("title"),
+                        "seconds": int(total),
+                        "type": "mr",
+                        "state": mr.get("state"),
+                        "url": mr.get("web_url"),
+                    })
+            for iss in user_issues:
+                gid = iss.get("id")
+                f_time = i_formal.get(gid, 0)
+                ts_time = iss.get("time_stats", {}).get("total_time_spent", 0)
+                total = max(f_time, ts_time)
+                if total > 0:
+                    item_time_list.append({
+                        "id": f"#{iss.get('iid')}",
+                        "title": iss.get("title"),
+                        "seconds": int(total),
+                        "type": "issue",
+                        "state": iss.get("state"),
+                        "url": iss.get("web_url"),
+                    })
+
+            profile_data["time_breakdown"] = cat_totals
+            profile_data["daily_time_spent"] = dict(daily_times)
+            profile_data["daily_time_categorized"] = dict(daily_categorized)
+            profile_data["item_time_breakdown"] = item_time_list
+        except Exception as te:
+            logger.error("[Compliance/%s] Time aggregation failed: %s", username, te)
+
+        t3 = time.time()
+        logger.info("[Compliance/%s] phase=quality+time time=%.2fs", username, t3 - t2)
+
+        profile_data["commits"] = all_commits
+        profile_data["commit_stats"] = commit_stats
+        profile_data["issue_quality"] = issue_quality
+        profile_data["mr_quality"] = mr_quality
+        profile_data["total_time_spent_seconds"] = total_time_spent
+
+        commits_payload = _build_commits_payload_from_profile(profile, username)
+
+        # Phase 5 — Profile README (non-fatal enrichment)
+        t5 = time.time()
+        try:
+            readme_username = str(user_obj.get("username") or username).strip()
+            profile_data["profile_readme"] = await asyncio.wait_for(
+                asyncio.to_thread(profile_service.check_profile_readme, client, readme_username),
+                timeout=15,
+            )
+        except TimeoutError:
+            logger.warning("[Compliance/%s] profile_readme timed out, using fallback", username)
+            profile_data["profile_readme"] = {"exists": False}
+        except Exception:
+            logger.warning("[Compliance/%s] profile_readme failed, using fallback", username, exc_info=True)
+            profile_data["profile_readme"] = {"exists": False}
+        t6 = time.time()
+        logger.info("[Compliance/%s] phase=readme time=%.2fs", username, t6 - t5)
+
+        # Phase 6 — Corpus files (non-fatal enrichment)
+        if corpus_token:
+            try:
+                resolved_corpus_username = (corpus_username or "").strip() or username
+                profile_data["corpus_files"] = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        get_corpus_files,
+                        corpus_token, resolved_corpus_username,
+                        since=since, until=until,
+                    ),
+                    timeout=20,
+                )
+            except TimeoutError:
+                logger.warning("[Compliance/%s] corpus_files timed out, using empty fallback", username)
+                profile_data["corpus_files"] = {"audio": [], "image": [], "video": [], "file": []}
+            except Exception:
+                logger.warning("[Compliance/%s] corpus_files failed, using empty fallback", username, exc_info=True)
+                profile_data["corpus_files"] = {"audio": [], "image": [], "video": [], "file": []}
+            t7 = time.time()
+            logger.info("[Compliance/%s] phase=corpus time=%.2fs", username, t7 - t6)
+        else:
+            t7 = t6
+
+        # Phase 7 — Snapshot storage (non-fatal)
+        try:
+            _store_profile_payload(browser_session, username, profile, since=since, until=until, project_ids=project_ids)
+            _store_commit_payload(browser_session, username, commits_payload, since=since, until=until, project_ids=project_ids)
+        except Exception:
+            logger.warning("[Compliance/%s] snapshot storage failed", username)
+        t8 = time.time()
+        logger.info("[Compliance/%s] phase=snapshot time=%.2fs", username, t8 - t7)
+    else:
+        commits_payload = _build_commits_payload_from_profile(profile, username)
+        t8 = time.time()
+
+    logger.info("[Compliance/%s] total_time=%.2fs", username, t8 - t0)
+
+    return {
+        "profile": profile,
+        "commits": commits_payload,
+    }
+
+
 def get_user_detail(
     client,
     username: str,
@@ -290,47 +523,15 @@ def get_user_detail(
     corpus_token: str | None = None,
     corpus_username: str | None = None,
 ) -> dict:
-    profile = batch_engine.process_single_user(
-        client,
-        username,
-        since=since,
-        until=until,
-        project_ids=project_ids,
+    return run_on_loop(
+        _get_user_detail_async(
+            client, username,
+            since=since, until=until,
+            project_ids=project_ids,
+            browser_session=browser_session,
+            corpus_token=corpus_token,
+            corpus_username=corpus_username,
+        ),
+        timeout=120,
     )
-    if not profile:
-        profile = {"username": username, "status": "Error", "error": "User not found", "data": {}}
 
-    profile_data = profile.setdefault("data", {})
-    commits_payload = _extract_commits_from_result(profile, username)
-    if profile.get("status") == "Success":
-        readme_username = str((profile_data.get("user") or {}).get("username") or username).strip()
-        profile_data["profile_readme"] = profile_service.check_profile_readme(client, readme_username)
-        if corpus_token:
-            resolved_corpus_username = (corpus_username or "").strip() or username
-            profile_data["corpus_files"] = get_corpus_files(
-                corpus_token,
-                resolved_corpus_username,
-                since=since,
-                until=until,
-            )
-        _store_profile_payload(
-            browser_session,
-            username,
-            profile,
-            since=since,
-            until=until,
-            project_ids=project_ids,
-        )
-        _store_commit_payload(
-            browser_session,
-            username,
-            commits_payload,
-            since=since,
-            until=until,
-            project_ids=project_ids,
-        )
-
-    return {
-        "profile": profile,
-        "commits": commits_payload,
-    }

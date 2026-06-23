@@ -2,6 +2,8 @@ import json
 import logging
 import os
 import re
+import time
+from threading import Lock
 from typing import Any
 
 import requests
@@ -9,6 +11,9 @@ import requests
 logger = logging.getLogger(__name__)
 
 UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+DEFAULT_TIMEOUT = 15
+_UUID_CACHE: dict[str, str] = {}
+_UUID_CACHE_LOCK = Lock()
 
 
 class CorpusClient:
@@ -38,7 +43,7 @@ class CorpusClient:
         """
         url = f"{self.base_url}/api/v1/auth/login"
         payload = {"phone": phone, "password": password}
-        response = requests.post(url, json=payload)
+        response = requests.post(url, json=payload, timeout=DEFAULT_TIMEOUT)
         response.raise_for_status()
 
         data = response.json()
@@ -64,16 +69,24 @@ class CorpusClient:
         Raises:
             Exception if user not found or token missing
         """
+        t0 = time.monotonic()
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
         if UUID_PATTERN.match(user_identifier):
             return user_identifier
 
+        cache_key = f"{self.base_url}|{user_identifier.strip().lower()}"
+        with _UUID_CACHE_LOCK:
+            cached_uuid = _UUID_CACHE.get(cache_key)
+        if cached_uuid:
+            logger.debug("[Corpus] UUID cache hit user=%s", user_identifier)
+            return cached_uuid
+
         url = f"{self.base_url}/api/v1/users/{user_identifier}"
         headers = {"Authorization": f"Bearer {self.token}"}
         logger.debug(f"[Corpus] Resolving user '{user_identifier}' to UUID via {url}")
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         response.raise_for_status()
 
         user_data = response.json()
@@ -81,6 +94,9 @@ class CorpusClient:
         logger.debug(f"[Corpus] User '{user_identifier}' resolved to UUID: {user_id}")
         if not user_id:
             raise Exception(f"Could not resolve user '{user_identifier}' to UUID")
+        with _UUID_CACHE_LOCK:
+            _UUID_CACHE[cache_key] = user_id
+        logger.debug("[Corpus] Resolved user=%s uuid_time=%.2fs", user_identifier, time.monotonic() - t0)
         return user_id
 
     def fetch_records(
@@ -107,6 +123,7 @@ class CorpusClient:
         if not self.token:
             raise Exception("Authentication required. Please login first.")
 
+        t0 = time.monotonic()
         uuid_user_id = self._resolve_user_to_uuid(user_id)
         logger.debug(
             f"[Corpus] Fetching records for user_id={uuid_user_id}, start_date={start_date}, end_date={end_date}"
@@ -122,7 +139,7 @@ class CorpusClient:
             headers = {"Authorization": f"Bearer {self.token}"}
 
             logger.debug(f"[Corpus] GET {url} params={params}")
-            response = requests.get(url, params=params, headers=headers)
+            response = requests.get(url, params=params, headers=headers, timeout=DEFAULT_TIMEOUT)
             response.raise_for_status()
 
             data = response.json()
@@ -173,8 +190,21 @@ class CorpusClient:
             logger.debug(
                 f"[Corpus] Date filtering: {len(all_records)} -> {len(filtered)} records (start={start_date}, end={end_date})"
             )
+            logger.debug(
+                "[Corpus] Records user=%s total=%d filtered=%d fetch_time=%.2fs",
+                user_id,
+                len(all_records),
+                len(filtered),
+                time.monotonic() - t0,
+            )
             return filtered
 
+        logger.debug(
+            "[Corpus] Records user=%s total=%d fetch_time=%.2fs",
+            user_id,
+            len(all_records),
+            time.monotonic() - t0,
+        )
         return all_records
 
     def fetch_audio_contributions(self, user_identifier: str) -> list[dict[str, Any]]:
@@ -450,6 +480,7 @@ class CorpusClient:
             Dict with keys "audio", "image", "video", "file", each mapping to a
             list of dicts: {url, filename, media_type, created_at, published_date}
         """
+        t0 = time.monotonic()
         IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
         VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".flv", ".wmv", ".m4v"}
         AUDIO_EXTS = {".mp3", ".wav", ".ogg", ".aac", ".flac", ".m4a", ".opus", ".weba"}
@@ -502,8 +533,12 @@ class CorpusClient:
             buckets[bucket].append(entry)
 
         logger.debug(
-            f"[Corpus] extract_all_media: audio={len(buckets['audio'])}, "
-            f"image={len(buckets['image'])}, video={len(buckets['video'])}, "
-            f"file={len(buckets['file'])}"
+            "[Corpus] extract_all_media records=%d audio=%d image=%d video=%d file=%d extract_time=%.2fs",
+            len(records),
+            len(buckets["audio"]),
+            len(buckets["image"]),
+            len(buckets["video"]),
+            len(buckets["file"]),
+            time.monotonic() - t0,
         )
         return buckets
