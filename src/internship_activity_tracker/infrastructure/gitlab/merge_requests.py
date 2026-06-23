@@ -111,6 +111,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "feedback": desc_quality["feedback"],
         "_username": username,
         "_commit_msgs": commit_msgs,
+        "_commit_nodes": commit_nodes,
         "timelogs": embedded_timelogs,
     }
 

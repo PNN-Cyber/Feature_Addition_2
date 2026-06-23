@@ -77,6 +77,16 @@ def get_corpus_token(request: Request, authorization: str | None = Header(defaul
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corpus token not found.")
 
 
+def get_optional_corpus_token(request: Request, authorization: str | None = Header(default=None, include_in_schema=False)) -> str | None:
+    """Like get_corpus_token but returns None instead of raising 401 when no token is present."""
+    browser_session = get_session(request)
+    if browser_session and browser_session.corpus_token:
+        return browser_session.corpus_token
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization.split(" ", 1)[1].strip()
+    return None
+
+
 def get_gitlab_client(
     request: Request,
     x_gitlab_token: str | None = Header(default=None, include_in_schema=False),
@@ -117,6 +127,7 @@ def get_gitlab_identity(request: Request) -> dict:
             browser_session.gitlab_url or DEFAULT_GITLAB_URL,
             browser_session.gitlab_token,
             is_oauth=browser_session.gitlab_auth_type == "oauth",
+            prefer_rest=True,
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

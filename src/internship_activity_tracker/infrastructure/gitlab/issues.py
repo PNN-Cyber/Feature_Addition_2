@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 
 import msgspec
 from glabflow._retry import default_retry
@@ -14,6 +15,10 @@ from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
 logger = logging.getLogger(__name__)
 
 _issue_list_decoder = msgspec.json.Decoder(list[Issue])
+ISSUES_GRAPHQL_TIMEOUT_SECONDS = max(
+    1.0,
+    float(os.getenv("GITLAB_ISSUES_GRAPHQL_TIMEOUT_SECONDS", "8")),
+)
 
 
 @default_retry
@@ -134,9 +139,16 @@ async def get_user_issues_async(client, user_id, username=None, since=None, unti
     """
     if username:
         try:
-            return await get_user_issues_graphql(client, username, since, until, project_ids)
+            return await asyncio.wait_for(
+                get_user_issues_graphql(client, username, since, until, project_ids),
+                timeout=ISSUES_GRAPHQL_TIMEOUT_SECONDS,
+            )
         except Exception as exc:
-            logger.warning(f"[GraphQL/Issues] Fast path failed, falling back to REST: {exc}")
+            logger.warning(
+                "[GraphQL/Issues] Fast path failed (%s), falling back to REST: %s",
+                type(exc).__name__,
+                exc,
+            )
 
     issues_dict = {}
     stats = {"total": 0, "opened": 0, "closed": 0, "assigned": 0}

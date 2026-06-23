@@ -63,19 +63,6 @@ def _fetch_user_related_issues_by_state(gl_client, user_id, state=None, limit=20
     return issues[:limit]
 
 
-def _get_total_count_from_api(gl_client, endpoint, query_data=None):
-    try:
-        items = gl_client._get_paginated(
-            endpoint,
-            params={**(query_data or {})},
-            per_page=100,
-            max_pages=3,
-        )
-        return len(items) if items is not None else None
-    except Exception:
-        return None
-
-
 def get_user_profile(gl_client, username_or_id):
     """Resolve a GitLab user profile via the shared glabflow-aware user lookup helper."""
     try:
@@ -99,29 +86,11 @@ def get_user_profile(gl_client, username_or_id):
         return None
 
 
-def get_user_projects_count(gl_client, user_id):
-    total = _get_total_count_from_api(gl_client, f"/users/{user_id}/projects")
-    return total if total is not None else 0
-
-
-def get_user_groups_count(gl_client, user_id):
-    total = _get_total_count_from_api(gl_client, f"/users/{user_id}/groups")
-    return total if total is not None else 0
-
-
-def get_user_open_mrs_count(gl_client, user_id):
-    total = _get_total_count_from_api(
-        gl_client, "/merge_requests", query_data={"author_id": user_id, "state": "opened", "scope": "all"}
-    )
-    return total if total is not None else 0
-
-
-def get_user_open_issues_count(gl_client, user_id):
-    try:
-        issues = _fetch_user_related_issues_by_state(gl_client, user_id, state="opened")
-        return len(issues)
-    except Exception:
-        return 0
+def get_user_associations_counts(gl_client, user_id: int) -> dict:
+    """Return projects_count, groups_count, issues_count, mr_count in one API call."""
+    from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
+    from internship_activity_tracker.infrastructure.gitlab.users import get_user_associations_counts_async
+    return run_on_loop(get_user_associations_counts_async(gl_client, user_id), timeout=15)
 
 
 # ---------------- ISSUE DETAILS ----------------

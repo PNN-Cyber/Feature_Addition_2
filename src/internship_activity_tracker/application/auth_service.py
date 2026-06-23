@@ -122,7 +122,8 @@ def exchange_gitlab_code(code: str) -> dict[str, Any]:
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        raise UnauthorizedError(f"GitLab OAuth token exchange failed: {exc}") from exc
+        detail = str(exc).strip() or type(exc).__name__
+        raise UnauthorizedError(f"GitLab OAuth token exchange failed: {detail}") from exc
 
     payload: dict[str, Any] = response.json()
     if not payload.get("access_token"):
@@ -130,11 +131,18 @@ def exchange_gitlab_code(code: str) -> dict[str, Any]:
     return payload
 
 
-def validate_gitlab_access_token(base_url: str, token: str, *, is_oauth: bool) -> dict[str, Any]:
+def validate_gitlab_access_token(
+    base_url: str,
+    token: str,
+    *,
+    is_oauth: bool,
+    prefer_rest: bool = False,
+) -> dict[str, Any]:
     try:
-        user = get_user_from_token(base_url, token, is_oauth=is_oauth)
+        user = get_user_from_token(base_url, token, is_oauth=is_oauth, prefer_rest=prefer_rest)
     except Exception as exc:
-        raise UnauthorizedError(f"GitLab authentication failed: {exc}") from exc
+        detail = str(exc).strip() or type(exc).__name__
+        raise UnauthorizedError(f"GitLab authentication failed: {detail}") from exc
     if not isinstance(user, dict):
         raise UnauthorizedError("GitLab authentication failed.")
     return user

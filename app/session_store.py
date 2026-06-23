@@ -34,6 +34,17 @@ class SessionData:
 _SESSIONS: dict[str, SessionData] = {}
 
 
+def _set_session_cookie(response: Response, sid: str) -> None:
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        sid,
+        httponly=True,
+        secure=SESSION_COOKIE_SECURE,
+        samesite=SESSION_COOKIE_SAMESITE,  # type: ignore[arg-type]
+        path="/",
+    )
+
+
 def get_session_id(request: Request) -> str:
     return request.cookies.get(SESSION_COOKIE_NAME, "")
 
@@ -52,14 +63,19 @@ def ensure_session(request: Request, response: Response) -> SessionData:
     sid = secrets.token_urlsafe(32)
     session = SessionData()
     _SESSIONS[sid] = session
-    response.set_cookie(
-        SESSION_COOKIE_NAME,
-        sid,
-        httponly=True,
-        secure=SESSION_COOKIE_SECURE,
-        samesite=SESSION_COOKIE_SAMESITE,  # type: ignore[arg-type]
-        path="/",
-    )
+    _set_session_cookie(response, sid)
+    return session
+
+
+def bind_session_cookie(request: Request, response: Response) -> SessionData:
+    """Ensure a session exists and the returned response carries the session cookie."""
+    sid = get_session_id(request)
+    session = _SESSIONS.get(sid) if sid else None
+    if session is None:
+        sid = secrets.token_urlsafe(32)
+        session = SessionData()
+        _SESSIONS[sid] = session
+    _set_session_cookie(response, sid)
     return session
 
 

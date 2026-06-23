@@ -82,7 +82,6 @@ dev = [
     "types-python-dateutil>=2.9.0.20250516",
     "types-pyyaml>=6.0.12.20250915",
     "types-requests>=2.32.0.20241016",
-    "uv>=0.11.6",
     "vulture>=2.14",
     "interrogate>=1.7.0",
 ]

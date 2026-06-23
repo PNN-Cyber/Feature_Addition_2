@@ -32,7 +32,7 @@ STANDUP_DEFAULT_ALIASES = ["standup", "stand-up"]
 INTERNSHIP_DEFAULT_ALIASES = ["internship"]
 CORPUS_TRANSIENT_STATUS_CODES = {502, 503, 504}
 CORPUS_FETCH_MAX_RETRIES = 2
-CORPUS_FETCH_WORKERS = 4
+CORPUS_FETCH_WORKERS = max(1, int(os.getenv("CORPUS_FETCH_WORKERS", "8")))
 
 STANDUP_SLOT_DEFINITIONS = [
     {
@@ -478,6 +478,34 @@ def _build_corpus_client(corpus_token: str) -> CorpusClient:
     return client
 
 
+def _resolve_submission_criteria_cached(
+    corpus_token: str,
+    *,
+    snapshot: dict[str, Any] | None = None,
+    snapshot_lock: Any | None = None,
+) -> tuple[set[str], set[str]]:
+    cache = snapshot if snapshot is not None else {}
+    lock = snapshot_lock if snapshot_lock is not None else Lock()
+
+    with lock:
+        cached = cache.get("criteria_cache")
+        if isinstance(cached, dict):
+            standup_values = cached.get("standup_aliases")
+            internship_values = cached.get("internship_aliases")
+            if isinstance(standup_values, list) and isinstance(internship_values, list):
+                logger.info("[Standup] Criteria cache hit")
+                return set(standup_values), set(internship_values)
+
+    standup_aliases, internship_aliases = _resolve_submission_criteria(corpus_token)
+    with lock:
+        cache["criteria_cache"] = {
+            "standup_aliases": sorted(standup_aliases),
+            "internship_aliases": sorted(internship_aliases),
+        }
+    logger.info("[Standup] Criteria cache miss")
+    return standup_aliases, internship_aliases
+
+
 def _is_audio_record(record: dict[str, Any]) -> bool:
     url = str(record.get("file_url") or "").strip()
     if not url:
@@ -873,10 +901,11 @@ def _load_cached_user_audios(
     corpus_token: str,
     users: list[User],
     *,
+    scope_users: list[User] | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]], dict[str, int]]:
-    scope_users = _accessible_users(session, actor, interns_only=True)
+    scope_users = scope_users or _accessible_users(session, actor, interns_only=True)
     scope_signature = _standup_scope_signature(actor, scope_users)
     cache = snapshot if snapshot is not None else {}
     lock = snapshot_lock if snapshot_lock is not None else Lock()
@@ -886,8 +915,10 @@ def _load_cached_user_audios(
             cache.clear()
             cache["scope_signature"] = scope_signature
             cache["audios_by_user"] = {}
+            cache["audio_fetch_meta_by_user"] = {}
 
         cached_audios = cache.setdefault("audios_by_user", {})
+        cached_audio_meta = cache.setdefault("audio_fetch_meta_by_user", {})
         usernames = [user.corpus_username for user in users if user.corpus_username]
         missing_usernames = [
             username for username in usernames if username not in cached_audios
@@ -895,6 +926,8 @@ def _load_cached_user_audios(
         fetch_errors: dict[str, str] = {}
         reused_count = len(usernames) - len(missing_usernames)
         fetched_count = 0
+        started_at = time.monotonic()
+        worker_count = 0
 
         if missing_usernames:
             worker_count = min(CORPUS_FETCH_WORKERS, len(missing_usernames))
@@ -914,6 +947,10 @@ def _load_cached_user_audios(
                         fetch_errors[username] = fetch_error
                         continue
                     cached_audios[username] = audios
+                    cached_audio_meta[username] = {
+                        "fetched_at": time.time(),
+                        "audio_count": len(audios),
+                    }
                     fetched_count += 1
 
         audios_by_user = {
@@ -932,6 +969,15 @@ def _load_cached_user_audios(
             "reused_count": reused_count,
             "failed_count": len(fetch_errors),
         }
+        logger.info(
+            "[Standup] Audio cache users=%d fetched=%d reused=%d failed=%d workers=%d fetch_time=%.2fs",
+            len(usernames),
+            fetched_count,
+            reused_count,
+            len(fetch_errors),
+            worker_count,
+            time.monotonic() - started_at,
+        )
         return audios_by_user, fetch_meta_by_user, stats
 
 
@@ -1041,7 +1087,11 @@ def _build_submission_snapshot(
     dict[str, Any],
 ]:
     target_date_keys = set(date_keys)
-    standup_aliases, internship_aliases = _resolve_submission_criteria(corpus_token)
+    standup_aliases, internship_aliases = _resolve_submission_criteria_cached(
+        corpus_token,
+        snapshot=snapshot,
+        snapshot_lock=snapshot_lock,
+    )
     criteria_signature = _criteria_signature(standup_aliases, internship_aliases)
     counts_by_intern_by_date: dict[str, dict[str, int]] = {}
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {}
@@ -1055,6 +1105,7 @@ def _build_submission_snapshot(
         actor,
         corpus_token,
         accessible_users,
+        scope_users=accessible_users,
         snapshot=cache,
         snapshot_lock=lock,
     )

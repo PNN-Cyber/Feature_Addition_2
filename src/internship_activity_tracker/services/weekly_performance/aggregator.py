@@ -219,10 +219,12 @@ async def aggregate_intern_data_async(
             existing_pids.add(pid)
 
     # 3. Timelogs — GraphQL first (one query), REST per-project fallback
+    timelogs: list[dict] = []
     try:
         timelogs = await fetch_user_timelogs_graphql(gl_client, gitlab_username, start_date, end_date)
     except Exception as exc:
         logger.warning("[Aggregator] GraphQL timelogs failed, falling back to REST: %s", exc)
+    if not timelogs:
         timelogs = await fetch_user_timelogs_from_projects_async(
             gl_client, user_id, all_projs, start_date, end_date
         )
@@ -242,13 +244,17 @@ async def aggregate_intern_data_async(
     )
     logger.info("[Aggregator] Timelogs: %d entries, daily_times=%s", len(timelogs), daily_times)
 
-    # 4. Commits — REST async (same path as the batch commits stream)
+    # 4. Commits — GraphQL-first via MRs (bypasses contributedProjects), REST supplement
     since_str = (start_date - timedelta(days=1)).isoformat()
     until_str = (end_date + timedelta(days=1)).isoformat()
-    all_commits, _, _ = await commits.get_user_commits_async(
+    all_commits, _ = await commits.get_user_commits_from_mrs_async(
+        gl_client, raw_mrs, since=since_str, until=until_str
+    )
+    rest_commits, _ = await commits.get_user_commits_async(
         gl_client, user_obj, all_projs, since=since_str, until=until_str
     )
-    logger.info("[Aggregator] Fetched %d commits for %s", len(all_commits or []), gitlab_username)
+    all_commits = commits._merge_commits(all_commits, rest_commits)
+    logger.info("[Aggregator] Fetched %d commits via MR-GraphQL for %s", len(all_commits), gitlab_username)
 
     # 5. Bucket everything into per-date slots
     start_date_str = start_date.isoformat()
@@ -307,6 +313,7 @@ async def aggregate_intern_data_async(
         corpus_uid=corpus_uid,
         daily_data=daily_data,
         total_weekly_time=total_weekly_time,
+        raw_commits=all_commits or [],
     )
 
 

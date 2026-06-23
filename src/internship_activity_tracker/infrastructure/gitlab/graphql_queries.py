@@ -3,7 +3,101 @@
 # builders/functions that replace the removed queries (user lookup,
 # bulk users, timelogs, merge requests, profile combined, current user).
 
-# ── Issues ────────────────────────────────────────────────────────────────────
+# ── Phase 2: MRs ─────────────────────────────────────────────────────────────
+
+GQL_USER_MRS_AUTHORED = """
+query GetAuthoredMRs($username: String!, $after: String) {
+  user(username: $username) {
+    id
+    username
+    name
+    avatarUrl
+    webUrl
+    authoredMergeRequests(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id
+        iid
+        title
+        description
+        state
+        webUrl
+        createdAt
+        mergedAt
+        closedAt
+        totalTimeSpent
+        upvotes
+        userNotesCount
+        headPipeline { status }
+        timelogs(first: 100) { nodes { timeSpent spentAt } }
+        commitsWithoutMergeCommits(first: 100) { nodes { sha title authorName authorEmail authoredDate webUrl } }
+        project { id fullPath }
+      }
+    }
+  }
+}
+"""
+
+GQL_USER_MRS_ASSIGNED = """
+query GetAssignedMRs($username: String!, $after: String) {
+  user(username: $username) {
+    assignedMergeRequests(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id
+        iid
+        title
+        description
+        state
+        webUrl
+        createdAt
+        mergedAt
+        closedAt
+        totalTimeSpent
+        upvotes
+        userNotesCount
+        headPipeline { status }
+        commits(first: 100) { nodes { title sha } }
+        project { id fullPath }
+      }
+    }
+  }
+}
+"""
+
+# ── Phase 2: Timelogs ─────────────────────────────────────────────────────────
+
+GQL_USER_TIMELOGS = """
+query GetUserTimelogs($username: String!, $startDate: Time, $endDate: Time, $after: String) {
+  timelogs(username: $username, startDate: $startDate, endDate: $endDate, first: 100, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      timeSpent
+      spentAt
+      summary
+      issue {
+        id
+        iid
+        title
+        webUrl
+        state
+        projectId
+      }
+      mergeRequest {
+        id
+        iid
+        title
+        webUrl
+        state
+        project { id fullPath }
+      }
+      project { id fullPath }
+    }
+  }
+}
+"""
+
+# ── Phase 3: Issues ───────────────────────────────────────────────────────────
 
 GQL_USER_ISSUES_AUTHORED = """
 query GetAuthoredIssues($username: String!, $after: String) {
@@ -60,6 +154,7 @@ query GetUserGroups($username: String!) {
         fullPath
         webUrl
         visibility
+        stats { members }
       }
     }
   }
@@ -93,7 +188,47 @@ query GetUserProjects($username: String!) {
 }
 """
 
-# ── Utility (no glabflow-native equivalents) ──────────────────────────────────
+# ── Commits (GraphQL) ────────────────────────────────────────────────────────────
+# GitLab GraphQL does NOT expose a full commit history (no equivalent of REST
+# /repository/commits).  The only paginated commit source is per-MR:
+# project → mergeRequest(iid) → commitsWithoutMergeCommits.
+
+GQL_MR_COMMITS = """
+query GetMRCommits($fullPath: ID!, $iid: String!, $after: String) {
+  project(fullPath: $fullPath) {
+    mergeRequest(iid: $iid) {
+      commitsWithoutMergeCommits(after: $after, first: 50) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          sha
+          title
+          authorName
+          authorEmail
+          authoredDate
+          webUrl
+        }
+      }
+    }
+  }
+}
+"""
+
+# ── Utilities ───────────────────────────────────────────────────────────────────
+
+GQL_CURRENT_USER = """
+query CurrentUser {
+  currentUser {
+    id
+    username
+    name
+    avatarUrl
+    webUrl
+    publicEmail
+    createdAt
+    state
+  }
+}
+"""
 
 GQL_PROJECT_FILE = """
 query GetProjectFile($fullPath: ID!, $path: String!, $ref: String!) {
