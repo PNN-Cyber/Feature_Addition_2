@@ -486,9 +486,6 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
                 }
             )
 
-    project_commit_counts: dict[int | str, int] = {
-        r["pid"]: r["count"] for r in results if r["pid"] is not None
-    }
     logger.info(
         "[commits] %s: projects=%d hits=%d queries=%d fallback=%d commits=%d time=%.2fs",
         user.get("username", "?"),
@@ -501,7 +498,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
     )
     stats["fetch_time_seconds"] = round(fanout_elapsed, 2)
 
-    return all_commits, project_commit_counts, stats
+    return all_commits, stats
 
 
 @on_http_error(ProjectAccessError, status_code=(403, 404))

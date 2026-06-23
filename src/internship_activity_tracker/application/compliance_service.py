@@ -491,7 +491,7 @@ async def _get_user_detail_async(
         async def _fetch_commits_payload() -> tuple[list[dict[str, Any]], dict[str, Any], float]:
             nonlocal fallback_used
             started_at = time.time()
-            all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
+            all_commits, commit_stats = await _commits.get_user_commits_async(
                 client, user_obj, commit_projects, since=since, until=until
             )
             if not explicit_scope and not all_commits and candidate_project_count < len(all_projs_list):
@@ -502,7 +502,7 @@ async def _get_user_detail_async(
                     candidate_project_count,
                     len(all_projs_list),
                 )
-                all_commits, _counts, commit_stats = await _commits.get_user_commits_async(
+                all_commits, commit_stats = await _commits.get_user_commits_async(
                     client, user_obj, all_projs_list, since=since, until=until
                 )
             return all_commits, commit_stats, time.time() - started_at
@@ -649,7 +649,7 @@ async def _get_user_detail_async(
         profile_data["profile_readme"] = readme_payload
         if corpus_token:
             profile_data["corpus_files"] = corpus_files_payload
-        commits_payload = _build_commits_payload_from_profile(profile, username)
+        commits_payload = _extract_commits_from_result(profile, username)
 
         # Phase 7 — Snapshot storage (non-fatal)
         try:
@@ -661,7 +661,7 @@ async def _get_user_detail_async(
         logger.info("[Compliance/%s] phase=snapshot time=%.2fs", username, t8 - t5)
     else:
         await _cancel_background_task(corpus_task)
-        commits_payload = _build_commits_payload_from_profile(profile, username)
+        commits_payload = _extract_commits_from_result(profile, username)
         t8 = time.time()
 
     logger.info("[Compliance/%s] total_time=%.2fs", username, t8 - t0)

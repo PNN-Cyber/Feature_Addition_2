@@ -6,6 +6,7 @@ commits) preserve the same output shapes expected by downstream consumers.
 
 from __future__ import annotations
 
+import pytest
 from typing import Any
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
@@ -263,7 +264,7 @@ class TestTimelogFallbackCallers:
             ]
 
         async def fake_commits(*args, **kwargs):
-            return [], {}, {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+            return [], {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
 
         monkeypatch.setattr(aggregator.users, "get_user_profile_combined_async", fake_profile)
         monkeypatch.setattr(aggregator.merge_requests, "get_user_mrs_async", fake_mrs)
@@ -290,7 +291,7 @@ class TestTimelogFallbackCallers:
     def test_batch_falls_back_to_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
         import asyncio
 
-        from internship_activity_tracker.infrastructure.gitlab import batch
+        from internship_activity_tracker.infrastructure.gitlab import batch, groups
         from internship_activity_tracker.infrastructure.gitlab import timelogs as timelog_module
 
         async def fake_user(*args, **kwargs):
@@ -309,7 +310,7 @@ class TestTimelogFallbackCallers:
             return [], {}
 
         async def fake_commits(*args, **kwargs):
-            return [], {}, {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+            return [], {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
 
         async def fake_graphql_timelogs(*args, **kwargs):
             return []
@@ -331,7 +332,7 @@ class TestTimelogFallbackCallers:
 
         monkeypatch.setattr(batch.users, "get_user_by_username_async", fake_user)
         monkeypatch.setattr(batch.projects, "get_user_projects_async", fake_projects)
-        monkeypatch.setattr(batch.groups, "get_user_groups_async", fake_groups)
+        monkeypatch.setattr(groups, "get_user_groups_async", fake_groups)
         monkeypatch.setattr(batch.merge_requests, "get_user_mrs_async", fake_mrs)
         monkeypatch.setattr(batch.issues, "get_user_issues_async", fake_issues)
         monkeypatch.setattr(batch.commits, "get_user_commits_async", fake_commits)
@@ -552,18 +553,20 @@ class TestFetchUserTimelogsGraphql:
             fetch_user_timelogs_graphql,
         )
 
+        import internship_activity_tracker.infrastructure.gitlab.timelogs as _tl_mod
+        _tl_mod._gql_timelogs_available = False
+
         class DummyClient:
             async def _ensure_graphql_client(self):
                 raise RuntimeError("_ensure_graphql_client should not be called")
 
-        result = await fetch_user_timelogs_graphql(
-            DummyClient(),
-            "jdoe",
-            date(2024, 6, 1),
-            date(2024, 6, 30),
-        )
-
-        assert result == []
+        with pytest.raises(RuntimeError, match="circuit open"):
+            await fetch_user_timelogs_graphql(
+                DummyClient(),
+                "jdoe",
+                date(2024, 6, 1),
+                date(2024, 6, 30),
+            )
 
 
 class TestProfileServiceLookup:
@@ -800,7 +803,7 @@ class TestComplianceService:
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
-            return [{"short_id": "abc123"}], {"proj1": 1}, {"total": 1}
+            return [{"short_id": "abc123"}], {"total": 1}
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -872,7 +875,7 @@ class TestComplianceService:
                 if readme_called.is_set() and corpus_called.is_set():
                     break
                 await asyncio.sleep(0.01)
-            return [{"short_id": "abc123"}], {"proj1": 1}, {"total": 1}
+            return [{"short_id": "abc123"}], {"total": 1}
 
         def _mock_check_profile_readme(_client, _username):
             readme_called.set()
@@ -932,7 +935,7 @@ class TestComplianceService:
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
-            return [], {}, {"total": 0}
+            return [], {"total": 0}
 
         async def _mock_timelogs(*args, **kwargs):
             return [{"issue_id": 10, "project_id": 1, "time_spent": 120, "spent_at": "2024-06-01"}]
@@ -989,7 +992,7 @@ class TestComplianceService:
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
-            return [], {}, {}
+            return [], {}
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -1034,7 +1037,7 @@ class TestComplianceService:
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
             calls.append([p.get("id") for p in projects])
-            return ([{"short_id": "abc123"}], {"proj1": 1}, {"total": 1})
+            return ([{"short_id": "abc123"}], {"total": 1})
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -1081,8 +1084,8 @@ class TestComplianceService:
             project_ids = [p.get("id") for p in projects]
             calls.append(project_ids)
             if project_ids == [2, 1]:
-                return ([], {}, {"total": 0})
-            return ([{"short_id": "fallback"}], {"proj3": 1}, {"total": 1})
+                return ([], {"total": 0})
+            return ([{"short_id": "fallback"}], {"total": 1})
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -1160,7 +1163,7 @@ class TestComplianceService:
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
-            return [{"short_id": "abc123"}], {"proj1": 1}, {"total": 1}
+            return [{"short_id": "abc123"}], {"total": 1}
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -1201,7 +1204,7 @@ class TestComplianceService:
             return copy.deepcopy(profile_result)
 
         async def _mock_get_user_commits(client, user_obj, projects, since=None, until=None):
-            return [{"short_id": "abc123"}], {"proj1": 1}, {"total": 1}
+            return [{"short_id": "abc123"}], {"total": 1}
 
         monkeypatch.setattr(compliance_service, "_get_gitlab_profile_async", _mock_get_gitlab_profile)
         monkeypatch.setattr(compliance_service._commits, "get_user_commits_async", _mock_get_user_commits)
@@ -1838,7 +1841,7 @@ class TestStagedCommitFetching:
         email_c = _MockCommit("aaa", author_email="j@x.com", author_name="jdoe")
         term_to_commits = {"j@x.com": [email_c], "jdoe": [], "api-jdoe": []}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1856,7 +1859,7 @@ class TestStagedCommitFetching:
         username_c = _MockCommit("bbb", author_email="", author_name="jdoe")
         term_to_commits = {"j@x.com": [], "jdoe": [username_c], "api-jdoe": []}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1875,7 +1878,7 @@ class TestStagedCommitFetching:
         fallback_c = _MockCommit("ccc", author_email="", author_name="jdoe")
         term_to_commits = {"j@x.com": [], "jdoe": [], "api-jdoe": [fallback_c]}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1889,7 +1892,7 @@ class TestStagedCommitFetching:
         user = {}
         projects = [{"id": 1}]
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, {})
         )
 
@@ -1908,7 +1911,7 @@ class TestStagedCommitFetching:
         c3 = _MockCommit("a3", author_email="nope@x.com", author_name="nobody")
         term_to_commits = {"j@x.com": [c1, c3], "jdoe": []}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1926,7 +1929,7 @@ class TestStagedCommitFetching:
         # email and username buckets empty, fallback recovers
         term_to_commits = {"j@x.com": [], "jdoe": [c2]}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1945,7 +1948,7 @@ class TestStagedCommitFetching:
         same_sha = _MockCommit("dup", author_email="j@x.com", author_name="jdoe")
         term_to_commits = {"j@x.com": [same_sha], "jdoe": [same_sha]}
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1967,7 +1970,7 @@ class TestStagedCommitFetching:
             "jdoe": [_MockCommit("c1", author_email="", author_name="jdoe")],
         }
 
-        (commits, counts, stats), calls = asyncio.run(
+        (commits, stats), calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
@@ -1988,7 +1991,7 @@ class TestStagedCommitFetching:
         c = _MockCommit("xyz", author_email="j@x.com")
         term_to_commits = {"j@x.com": [c]}
 
-        (commits, counts, stats), _calls = asyncio.run(
+        (commits, stats), _calls = asyncio.run(
             self._run(monkeypatch, user, projects, term_to_commits)
         )
 
