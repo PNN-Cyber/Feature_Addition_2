@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_allowed_gitlab_usernames, get_corpus_token, get_db, get_gitlab_client, get_current_user, require_mentor_or_admin
+from app.dependencies import get_allowed_gitlab_usernames, get_corpus_token, get_db, get_gitlab_client, get_current_user, get_optional_corpus_token, require_mentor_or_admin
 from app.schemas.weekly_performance import BatchWeeklyRequest, WeeklyActivityResponse, WeeklyPerformanceRequest
 from internship_activity_tracker.application import weekly_performance_service
 from internship_activity_tracker.infrastructure.models import User
@@ -60,7 +60,7 @@ def get_batch_weekly(
     client=Depends(get_gitlab_client),
     current_user: User = Depends(require_mentor_or_admin),
     allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
-    corpus_token: str = Depends(get_corpus_token),
+    corpus_token: str | None = Depends(get_optional_corpus_token),
 ) -> list[WeeklyActivityResponse]:
     return weekly_performance_service.get_batch_weekly_activity(
         db, current_user, client, body.interns,

@@ -151,7 +151,7 @@ def get_user_corpus_files(
     buckets = client.extract_all_media(records)
     return {
         "corpus_username": corpus_username,
-        "total": len(records),
+        "total": sum(len(v) for v in buckets.values()),
         "audio": buckets["audio"],
         "video": buckets["video"],
         "image": buckets["image"],
