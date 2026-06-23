@@ -20,6 +20,10 @@ from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
 
+# Circuit-breaker: set to False on first schema error so subsequent calls skip
+# the GQL attempt immediately instead of paying a full round-trip per request.
+_gql_timelogs_available: bool = True
+
 
 def _build_global_timelogs_query(start_str: str, end_str: str, username: str):
     """Extend glabflow's global timelog query with issue and merge request parent fields."""
@@ -52,7 +56,15 @@ async def fetch_user_timelogs_graphql(
     """
     Fetch timelogs via glabflow-native global timelogs GraphQL query.
     Returns list in the same shape consumed by aggregate_daily_time_categorized().
+
+    Uses a process-lifetime circuit-breaker: if the GitLab instance does not
+    expose globalTimelogs on the Query type, the flag is cleared on the first
+    failure so all subsequent calls skip the network round-trip immediately.
     """
+    global _gql_timelogs_available
+    if not _gql_timelogs_available:
+        raise RuntimeError("globalTimelogs unavailable on this GitLab instance (circuit open)")
+
     gql = await gl_client._ensure_graphql_client()
 
     start_str = start_date.isoformat() if isinstance(start_date, date) else str(start_date)
@@ -68,48 +80,59 @@ async def fetch_user_timelogs_graphql(
         "username": username,
     }
 
-    while True:
-        data = await gql.execute(str(q), variables)
-        conn = data.get("globalTimelogs") or {}
-        for node in conn.get("nodes") or []:
-            issue_node = node.get("issue") or {}
-            mr_node = node.get("mergeRequest") or {}
-            proj_node = node.get("project") or {}
+    try:
+        while True:
+            data = await gql.execute(str(q), variables)
+            conn = data.get("globalTimelogs") or {}
+            for node in conn.get("nodes") or []:
+                issue_node = node.get("issue") or {}
+                mr_node = node.get("mergeRequest") or {}
+                proj_node = node.get("project") or {}
 
-            all_timelogs.append(
-                {
-                    "id": None,
-                    "time_spent": node.get("duration") or 0,
-                    "spent_at": node.get("spentAt") or node.get("createdAt"),
-                    "summary": node.get("summary"),
-                    "issue_id": parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
-                    "issue_iid": issue_node.get("iid"),
-                    "issue": {
-                        "iid": issue_node.get("iid"),
-                        "title": issue_node.get("title"),
-                        "state": issue_node.get("state"),
-                        "project_id": parse_gid(issue_node.get("projectId")),
+                all_timelogs.append(
+                    {
+                        "id": None,
+                        "time_spent": node.get("duration") or 0,
+                        "spent_at": node.get("spentAt") or node.get("createdAt"),
+                        "summary": node.get("summary"),
+                        "issue_id": parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
+                        "issue_iid": issue_node.get("iid"),
+                        "issue": {
+                            "iid": issue_node.get("iid"),
+                            "title": issue_node.get("title"),
+                            "state": issue_node.get("state"),
+                            "project_id": parse_gid(issue_node.get("projectId")),
+                        }
+                        if issue_node
+                        else None,
+                        "merge_request_id": parse_gid(mr_node.get("id")) if mr_node.get("id") else None,
+                        "merge_request_iid": mr_node.get("iid"),
+                        "merge_request": {
+                            "iid": mr_node.get("iid"),
+                            "title": mr_node.get("title"),
+                            "state": mr_node.get("state"),
+                            "project_id": parse_gid((mr_node.get("project") or {}).get("id")),
+                        }
+                        if mr_node
+                        else None,
+                        "project_id": parse_gid(proj_node.get("id")) if proj_node else None,
                     }
-                    if issue_node
-                    else None,
-                    "merge_request_id": parse_gid(mr_node.get("id")) if mr_node.get("id") else None,
-                    "merge_request_iid": mr_node.get("iid"),
-                    "merge_request": {
-                        "iid": mr_node.get("iid"),
-                        "title": mr_node.get("title"),
-                        "state": mr_node.get("state"),
-                        "project_id": parse_gid((mr_node.get("project") or {}).get("id")),
-                    }
-                    if mr_node
-                    else None,
-                    "project_id": parse_gid(proj_node.get("id")) if proj_node else None,
-                }
+                )
+
+            pi = conn.get("pageInfo") or {}
+            if not pi.get("hasNextPage"):
+                break
+            variables["after"] = pi["endCursor"]
+
+    except Exception as exc:
+        err_str = str(exc)
+        if "doesn't exist on type" in err_str or "globalTimelogs" in err_str:
+            _gql_timelogs_available = False
+            logger.warning(
+                "[Timelogs] globalTimelogs not available on this GitLab instance — "
+                "circuit opened, all future calls will skip GQL and go directly to REST"
             )
-
-        pi = conn.get("pageInfo") or {}
-        if not pi.get("hasNextPage"):
-            break
-        variables["after"] = pi["endCursor"]
+        raise
 
     logger.info(f"[glabflow/GQL/Timelogs] Fetched {len(all_timelogs)} timelogs for {username}")
     return all_timelogs
