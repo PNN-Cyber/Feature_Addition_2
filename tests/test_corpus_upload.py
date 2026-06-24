@@ -160,3 +160,70 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
         assert "tagged_usernames" not in forwarded
         assert "hashtags" not in forwarded
         assert forwarded["user_id"] == "resolved-uuid"
+
+
+def _valid_payload() -> dict[str, str]:
+    return {
+        "upload_uuid": "uuid",
+        "title": "Test",
+        "description": "A test recording for the standup tracker",
+        "category_ids": '["cat1", "cat2"]',
+        "tags": '["alice", "#standup"]',
+        "user_id": "alice",
+        "media_type": "audio",
+        "latitude": "17.44",
+        "longitude": "78.35",
+        "use_uid_filename": "false",
+        "total_chunks": "1",
+        "filename": "test.webm",
+        "release_rights": "creator",
+        "language": "english",
+    }
+
+
+def test_finalize_upload_missing_upload_uuid_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    del payload["upload_uuid"]
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "upload_uuid" in response.text.lower()
+
+
+def test_finalize_upload_blank_title_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    payload["title"] = ""
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "title" in response.text.lower()
+
+
+def test_finalize_upload_blank_description_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    payload["description"] = ""
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "description" in response.text.lower()
+
+
+def test_finalize_upload_non_integer_total_chunks_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    payload["total_chunks"] = "not-a-number"
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "total_chunks" in response.text.lower()
+
+
+def test_finalize_upload_invalid_latitude_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    payload["latitude"] = "not-a-float"
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "latitude" in response.text.lower()
+
+
+def test_finalize_upload_invalid_longitude_returns_422(api_client: TestClient) -> None:
+    payload = _valid_payload()
+    payload["longitude"] = "not-a-float"
+    response = api_client.post("/api/corpus/records/upload", data=payload)
+    assert response.status_code == 422
+    assert "longitude" in response.text.lower()

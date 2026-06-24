@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from typing import Any
 
 import requests
@@ -153,37 +152,50 @@ async def finalize_upload(
     client = _corpus_client(corpus_token)
 
     form = await request.form()
-    form_logger = logging.getLogger("raw_form")
-    form_logger.info("=== ALL FORM FIELDS ===")
-    for key in form:
-        vals = form.getlist(key)
-        form_logger.info("  %s = %s", key, vals if len(vals) > 1 else vals[0])
-    form_logger.info("=== END FORM FIELDS ===")
 
-    def _get_first(key: str, default: str = "") -> str:
-        return str(form.get(key, default))
+    def _require(key: str) -> str:
+        val = form.get(key)
+        if val is None or str(val).strip() == "":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' is required and must not be blank.",
+            )
+        return str(val).strip()
 
-    def _get_float_optional(key: str) -> float | None:
+    def _parse_required_int(key: str) -> int:
+        raw = _require(key)
+        try:
+            return int(raw)
+        except (ValueError, TypeError):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' must be a valid integer.",
+            )
+
+    def _parse_optional_float(key: str) -> float | None:
         val = form.get(key)
         if val is None:
             return None
         try:
             return float(str(val))
         except (ValueError, TypeError):
-            return None
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' must be a valid number.",
+            )
 
-    upload_uuid = _get_first("upload_uuid")
-    title = _get_first("title")
-    description = _get_first("description")
-    user_id = _get_first("user_id")
-    media_type = _get_first("media_type")
-    latitude = _get_float_optional("latitude")
-    longitude = _get_float_optional("longitude")
-    use_uid_filename = _get_first("use_uid_filename", "false")
-    total_chunks = int(_get_first("total_chunks", "1"))
-    filename = _get_first("filename")
-    release_rights = _get_first("release_rights")
-    language = _get_first("language")
+    upload_uuid = _require("upload_uuid")
+    title = _require("title")
+    description = _require("description")
+    user_id = _require("user_id")
+    media_type = _require("media_type")
+    total_chunks = _parse_required_int("total_chunks")
+    filename = _require("filename")
+    release_rights = _require("release_rights")
+    language = _require("language")
+    latitude = _parse_optional_float("latitude")
+    longitude = _parse_optional_float("longitude")
+    use_uid_filename = str(form.get("use_uid_filename", "false"))
 
     parsed_category_ids = _parse_form_list(form, "category_ids")
     parsed_tags = _parse_form_list(form, "tags")
