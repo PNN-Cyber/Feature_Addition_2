@@ -189,6 +189,7 @@ def leave_team(session: Session, actor: User, team_id: int, *, target_user: User
         raise ForbiddenError("Interns can only change their own team membership.")
     if actor.role == "mentor":
         raise ForbiddenError("Mentors cannot change team membership.")
+    _require_intern_team_change_enabled(session, actor)
     if subject.team_id != team_id:
         raise ConflictError("User is not a member of that team.")
     today = date.today().isoformat()
