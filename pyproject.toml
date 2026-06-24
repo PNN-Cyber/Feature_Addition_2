@@ -130,6 +130,10 @@ omit = [
     "**/admin.py",
 ]
 
+[tool.basedpyright]
+pythonVersion = "3.13"
+extraPaths = ["src"]
+
 [tool.pyrefly]
 project-includes = [
     "**/*.py*",

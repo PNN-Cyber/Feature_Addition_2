@@ -40,7 +40,9 @@ class BatchListResponse(BaseModel):
 
 class BatchToggleTeamChangePayload(BaseModel):
     # pyrefly: ignore [no-matching-overload]
-    enabled: bool = Field(..., description="Enable or disable team join/create for interns in this batch.", example=True)
+    enabled: bool = Field(
+        ..., description="Enable or disable team join/create for interns in this batch.", example=True
+    )
 
 
 class CreateMyTeamPayload(BaseModel):
@@ -156,6 +158,14 @@ class UserCreatePayload(BaseModel):
 
 
 class UserUpdatePayload(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    name: Optional[str] = Field(default=None, example="Alice")
+    # pyrefly: ignore [no-matching-overload]
+    email: Optional[str] = Field(default=None, example="alice@example.com")
+    # pyrefly: ignore [no-matching-overload]
+    institution_id: Optional[str] = Field(default=None, example="INST001")
+    # pyrefly: ignore [no-matching-overload]
+    institution_name: Optional[str] = Field(default=None, example="ICFAI University")
     # pyrefly: ignore [no-matching-overload]
     gitlab_username: Optional[str] = Field(default=None, example="alice_gl")
     # pyrefly: ignore [no-matching-overload]

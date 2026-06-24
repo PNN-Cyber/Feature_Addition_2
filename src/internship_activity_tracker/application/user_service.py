@@ -90,10 +90,22 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
 def update_user_profile(session: Session, actor: User, user_id: int, payload: dict) -> dict:
     require_admin(actor)
     user = _get_user(session, user_id)
-    for field in ("gitlab_username", "global_username", "global_email", "date_of_joining"):
+    if "name" in payload:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ConflictError("Name cannot be empty.")
+        user.name = name
+    for field in (
+        "email",
+        "institution_id",
+        "institution_name",
+        "gitlab_username",
+        "global_username",
+        "global_email",
+        "date_of_joining",
+    ):
         if field in payload:
-            value = str(payload.get(field) or "").strip() or None
-            setattr(user, field, value)
+            setattr(user, field, str(payload.get(field) or "").strip() or None)
     if "batch_id" in payload:
         user.batch_id = payload.get("batch_id")
     if "team_id" in payload:
