@@ -4,9 +4,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin
-from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
-from internship_activity_tracker.application.serializers import user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, User
+from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
+from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
@@ -118,6 +118,23 @@ def set_self_batch(session: Session, actor: User, batch_id: int) -> dict:
     actor.batch_id = batch_id
     session.flush()
     return user_to_dict(actor)
+
+
+def get_user_membership_history(session: Session, actor: User, user_id: int) -> list[dict]:
+    if actor.role not in ("admin", "mentor"):
+        raise ForbiddenError("Only admins and mentors can view member history.")
+    user = _get_user(session, user_id)
+    if actor.role == "mentor":
+        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
+        if user.batch_id not in allowed:
+            raise ForbiddenError("You do not have access to this user.")
+    memberships = session.scalars(
+        select(TeamMembership)
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
+        .where(TeamMembership.user_id == user_id)
+        .order_by(TeamMembership.joined_at.desc())
+    ).all()
+    return [membership_to_dict(m) for m in memberships]
 
 
 def delete_user(session: Session, actor: User, user_id: int) -> None:

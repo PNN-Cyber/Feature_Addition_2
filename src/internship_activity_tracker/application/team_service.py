@@ -99,7 +99,7 @@ def get_team_detail(session: Session, actor: User, team_id: int) -> dict:
         raise ForbiddenError("You do not have access to this team.")
     memberships = session.scalars(
         select(TeamMembership)
-        .options(selectinload(TeamMembership.team))
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
         .where(TeamMembership.team_id == team_id)
         .order_by(TeamMembership.joined_at, TeamMembership.id)
     ).all()
@@ -194,3 +194,13 @@ def list_team_members(session: Session, actor: User, team_id: int) -> list[dict]
     if not can_access_batch(session, actor, team.batch_id) and actor.role != "admin":
         raise ForbiddenError("You do not have access to this team.")
     return [user_to_dict(member) for member in team.members]
+
+
+def get_my_membership_history(session: Session, actor: User) -> list[dict]:
+    memberships = session.scalars(
+        select(TeamMembership)
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
+        .where(TeamMembership.user_id == actor.id)
+        .order_by(TeamMembership.joined_at.desc())
+    ).all()
+    return [membership_to_dict(m) for m in memberships]

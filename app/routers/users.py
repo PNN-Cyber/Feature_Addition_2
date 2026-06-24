@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
@@ -120,6 +120,22 @@ async def import_users(
         except Exception as exc:
             errors.append(f"Row {index}: {exc}")
     return {"imported": imported, "errors": errors}
+
+
+@router.get(
+    "/{user_id}/memberships",
+    response_model=list[MembershipRecord],
+    summary="Get User Membership History",
+    description="Returns the full team membership history for a user. Admin and mentor access only.",
+    response_description="List of membership records ordered most-recent first.",
+    responses={**_401, **_404},
+)
+def get_user_memberships(
+    user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    return [
+        MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)
+    ]
 
 
 @router.get(

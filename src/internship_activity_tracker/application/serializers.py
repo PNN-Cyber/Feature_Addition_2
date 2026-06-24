@@ -51,6 +51,8 @@ def membership_to_dict(membership: TeamMembership) -> dict:
     return {
         "id": membership.id,
         "user_id": membership.user_id,
+        "user_name": membership.user.name if membership.user else "",
+        "user_corpus_username": membership.user.corpus_username if membership.user else "",
         "team_id": membership.team_id,
         "team_name": membership.team.name if membership.team else "",
         "joined_at": membership.joined_at,

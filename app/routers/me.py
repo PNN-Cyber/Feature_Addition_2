@@ -1,11 +1,18 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import SelfProfileUpdatePayload, SetBatchPayload, TeamRecord, UserRecord
+from app.schemas.roster import (
+    CreateMyTeamPayload,
+    MembershipRecord,
+    SelfProfileUpdatePayload,
+    SetBatchPayload,
+    TeamRecord,
+    UserRecord,
+)
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
@@ -83,3 +90,77 @@ def get_my_team(db: Session = Depends(get_db), current_user: User = Depends(get_
     team = team_service.get_team(db, current_user, current_user.team_id)
     users = team_service.list_team_members(db, current_user, current_user.team_id)
     return {"team": TeamRecord(**team), "users": [UserRecord(**app_user) for app_user in users]}
+
+
+@router.get(
+    "/team/history",
+    summary="My Team History",
+    description="Returns every team this user has ever been a member of, newest first.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def get_my_team_history(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    rows = team_service.get_my_membership_history(db, current_user)
+    return {"history": [MembershipRecord(**r) for r in rows]}
+
+
+@router.post(
+    "/team",
+    response_model=TeamRecord,
+    summary="Create My Team",
+    description=(
+        "Intern creates a new team inside their own batch and is automatically added as the first member. "
+        "Team names must be unique across all batches."
+    ),
+    response_description="The newly created team.",
+    responses={
+        **_401,
+        403: {"description": "Only interns can use this endpoint."},
+        409: {"description": "A team with that name already exists."},
+    },
+)
+def create_my_team(
+    payload: CreateMyTeamPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    result = team_service.create_my_team(db, current_user, name=payload.name, batch_id=current_user.batch_id)
+    return TeamRecord(**result)
+
+
+@router.post(
+    "/team/join/{team_id}",
+    response_model=UserRecord,
+    summary="Join a Team",
+    description=(
+        "Intern joins an existing team in their batch. "
+        "If the intern is already in another team, they are automatically moved."
+    ),
+    response_description="Updated user profile showing the new team.",
+    responses={
+        **_401,
+        403: {"description": "Interns can only join teams in their own batch."},
+        404: {"description": "Team not found."},
+    },
+)
+def join_team(
+    team_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    result = team_service.join_team(db, current_user, team_id)
+    return UserRecord(**result)
+
+
+@router.delete(
+    "/team",
+    response_model=UserRecord,
+    summary="Leave My Team",
+    description="Intern leaves their current team. Membership history is preserved.",
+    response_description="Updated user profile with team cleared.",
+    responses={
+        **_401,
+        409: {"description": "You are not in a team."},
+    },
+)
+def leave_my_team(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    if not current_user.team_id:
+        raise HTTPException(status_code=409, detail="You are not in a team.")
+    result = team_service.leave_team(db, current_user, current_user.team_id)
+    return UserRecord(**result)

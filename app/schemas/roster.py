@@ -36,6 +36,11 @@ class BatchListResponse(BaseModel):
     batches: list[BatchRecord]
 
 
+class CreateMyTeamPayload(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    name: str = Field(..., description="Team display name — must be unique across all batches.", example="Team Alpha")
+
+
 class TeamPayload(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     name: str = Field(..., description="Team display name — must be unique across all batches.", example="Team Alpha")
@@ -216,6 +221,10 @@ class MembershipRecord(BaseModel):
     id: int = Field(..., example=20)
     # pyrefly: ignore [no-matching-overload]
     user_id: int = Field(..., example=12)
+    # pyrefly: ignore [no-matching-overload]
+    user_name: str = Field(default="", example="Alice")
+    # pyrefly: ignore [no-matching-overload]
+    user_corpus_username: str = Field(default="", example="alice123")
     # pyrefly: ignore [no-matching-overload]
     team_id: int = Field(..., example=5)
     # pyrefly: ignore [no-matching-overload]
