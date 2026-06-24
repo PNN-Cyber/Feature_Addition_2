@@ -30,10 +30,17 @@ class BatchRecord(BaseModel):
     start_date: str = Field(default="", example="2025-06-01")
     # pyrefly: ignore [no-matching-overload]
     end_date: str = Field(default="", example="2025-08-31")
+    # pyrefly: ignore [no-matching-overload]
+    team_change_enabled: bool = Field(default=False, example=False)
 
 
 class BatchListResponse(BaseModel):
     batches: list[BatchRecord]
+
+
+class BatchToggleTeamChangePayload(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    enabled: bool = Field(..., description="Enable or disable team join/create for interns in this batch.", example=True)
 
 
 class CreateMyTeamPayload(BaseModel):
