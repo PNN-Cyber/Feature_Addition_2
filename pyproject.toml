@@ -28,6 +28,21 @@ dependencies = [
   "psycopg[binary]>=3.2.10",
 ]
 
+[project.optional-dependencies]
+dev = [
+  "ruff",
+  "mypy",
+  "types-python-dateutil",
+  "pytest>=9.0.3",
+  "pytest-asyncio",
+  "pytest-cov",
+  "pre-commit",
+  "openpyxl",
+  "vulture",
+  "Babel",
+  "nest-asyncio"
+]
+
 [tool.hatch.build]
 packages = ["src/internship_activity_tracker"]
 include = [
@@ -78,6 +93,7 @@ dev = [
     "vulture>=2.14",
     "interrogate>=1.7.0",
     "Babel>=2.16.0",
+    "httpx>=0.28.0",
 ]
 
 [tool.vulture]

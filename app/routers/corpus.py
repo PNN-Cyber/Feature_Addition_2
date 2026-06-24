@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import requests
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel
 
 # pyrefly: ignore [missing-import]
@@ -109,36 +110,110 @@ async def upload_chunk(
         raise _proxy_error(exc) from exc
 
 
+def _parse_form_list(form: Any, key: str) -> list[str]:
+    raw_values = form.getlist(key)
+    if not raw_values and not key.endswith("[]"):
+        raw_values = form.getlist(f"{key}[]")
+
+    parsed_items: list[str] = []
+    for val in raw_values:
+        val_str = str(val).strip()
+        if not val_str:
+            continue
+        if val_str.startswith("[") and val_str.endswith("]"):
+            try:
+                decoded = json.loads(val_str)
+                if isinstance(decoded, list):
+                    for item in decoded:
+                        if item is None:
+                            continue
+                        item_str = str(item).strip()
+                        if item_str:
+                            parsed_items.append(item_str)
+                else:
+                    if decoded is not None:
+                        decoded_str = str(decoded).strip()
+                        if decoded_str:
+                            parsed_items.append(decoded_str)
+            except json.JSONDecodeError:
+                parsed_items.append(val_str)
+        else:
+            parsed_items.append(val_str)
+    return parsed_items
+
+
 @router.post("/records/upload")
 async def finalize_upload(
-    upload_uuid: str = Form(...),
-    title: str = Form(...),
-    description: str = Form(...),
-    category_ids: str = Form(...),
-    tags: str = Form(...),
-    user_id: str = Form(...),
-    media_type: str = Form(...),
-    latitude: float = Form(...),
-    longitude: float = Form(...),
-    use_uid_filename: str = Form(...),
-    total_chunks: int = Form(...),
-    filename: str = Form(...),
-    release_rights: str = Form(...),
-    language: str = Form(...),
+    request: Request,
     corpus_token: str = Depends(get_corpus_token),
     current_user: User = Depends(get_current_user),
 ):
     _ = current_user
     client = _corpus_client(corpus_token)
+
+    form = await request.form()
+
+    def _require(key: str) -> str:
+        val = form.get(key)
+        if val is None or str(val).strip() == "":
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' is required and must not be blank.",
+            )
+        return str(val).strip()
+
+    def _parse_required_int(key: str) -> int:
+        raw = _require(key)
+        try:
+            return int(raw)
+        except (ValueError, TypeError):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' must be a valid integer.",
+            )
+
+    def _parse_optional_float(key: str) -> float | None:
+        val = form.get(key)
+        if val is None:
+            return None
+        try:
+            return float(str(val))
+        except (ValueError, TypeError):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Field '{key}' must be a valid number.",
+            )
+
+    upload_uuid = _require("upload_uuid")
+    title = _require("title")
+    description = _require("description")
+    user_id = _require("user_id")
+    media_type = _require("media_type")
+    total_chunks = _parse_required_int("total_chunks")
+    filename = _require("filename")
+    release_rights = _require("release_rights")
+    language = _require("language")
+    latitude = _parse_optional_float("latitude")
+    longitude = _parse_optional_float("longitude")
+    use_uid_filename = str(form.get("use_uid_filename", "false"))
+
+    parsed_category_ids = _parse_form_list(form, "category_ids")
+    parsed_tags = _parse_form_list(form, "tags")
+
+    try:
+        resolved_user_id = client._resolve_user_to_uuid(user_id)
+    except requests.HTTPError as exc:
+        raise _proxy_error(exc) from exc
+
     try:
         return client.finalize_upload(
             {
                 "upload_uuid": upload_uuid,
                 "title": title,
                 "description": description,
-                "category_ids": category_ids,
-                "tags": tags,
-                "user_id": user_id,
+                "category_ids": json.dumps(parsed_category_ids),
+                "tags": json.dumps(parsed_tags) if parsed_tags else None,
+                "user_id": resolved_user_id,
                 "media_type": media_type,
                 "latitude": latitude,
                 "longitude": longitude,

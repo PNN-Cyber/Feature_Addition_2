@@ -514,7 +514,9 @@ class CorpusClient:
         for key, value in form_fields.items():
             if value is None:
                 continue
-            if isinstance(value, (list, dict)):
+            if isinstance(value, list):
+                serialized_fields[key] = json.dumps([str(item) for item in value])
+            elif isinstance(value, dict):
                 serialized_fields[key] = json.dumps(value)
             else:
                 serialized_fields[key] = str(value)
