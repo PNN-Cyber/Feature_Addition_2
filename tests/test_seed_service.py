@@ -1,3 +1,6 @@
+import os
+
+import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
@@ -6,15 +9,21 @@ from internship_activity_tracker.infrastructure.database import Base
 from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
 
 
-def make_session():
-    engine = create_engine("sqlite:///:memory:")
+@pytest.fixture()
+def session():
+    url = os.environ["DATABASE_URL"]
+    engine = create_engine(url)
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine, expire_on_commit=False)()
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = factory()
+    yield db
+    db.close()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
-def test_seed_frontend_csvs_creates_one_batch_idempotently():
-    session = make_session()
-
+def test_seed_frontend_csvs_creates_one_batch_idempotently(session):
     first = seed_frontend_csvs(session, batch_name=DEFAULT_BATCH_NAME)
     second = seed_frontend_csvs(session, batch_name=DEFAULT_BATCH_NAME)
 
@@ -28,9 +37,7 @@ def test_seed_frontend_csvs_creates_one_batch_idempotently():
     assert session.query(TeamMembership).count() == 0
 
 
-def test_seed_frontend_csvs_allows_batch_name_override():
-    session = make_session()
-
+def test_seed_frontend_csvs_allows_batch_name_override(session):
     stats = seed_frontend_csvs(session, batch_name="Manual QA Batch")
 
     assert stats.batch_created is True

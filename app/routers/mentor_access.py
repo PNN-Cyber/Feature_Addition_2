@@ -1,9 +1,4 @@
-"""
-Deprecated — Mentor Access router.
-
-These endpoints are not consumed by the frontend and are kept only for
-backward compatibility. They may be removed in a future release.
-"""
+"""Mentor Access router — assign/unassign batches to mentors."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -16,7 +11,7 @@ from app.schemas.roster import MentorAccessListResponse, MentorAccessPayload, Me
 from internship_activity_tracker.application import mentor_access_service
 from internship_activity_tracker.infrastructure.models import User
 
-router = APIRouter(tags=["Mentor Access (Deprecated)"])
+router = APIRouter(tags=["Mentor Access"])
 
 
 @router.get("", response_model=MentorAccessListResponse)

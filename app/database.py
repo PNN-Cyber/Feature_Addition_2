@@ -1,3 +1,3 @@
-from internship_activity_tracker.infrastructure.database import _DB_URL, Base, get_session, init_db
+from internship_activity_tracker.infrastructure.database import Base, get_session
 
-__all__ = ["Base", "get_session", "init_db", "_DB_URL"]
+__all__ = ["Base", "get_session"]
