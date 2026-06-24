@@ -163,13 +163,22 @@ async def finalize_upload(
     def _get_first(key: str, default: str = "") -> str:
         return str(form.get(key, default))
 
+    def _get_float_optional(key: str) -> float | None:
+        val = form.get(key)
+        if val is None:
+            return None
+        try:
+            return float(str(val))
+        except (ValueError, TypeError):
+            return None
+
     upload_uuid = _get_first("upload_uuid")
     title = _get_first("title")
     description = _get_first("description")
     user_id = _get_first("user_id")
     media_type = _get_first("media_type")
-    latitude = float(_get_first("latitude", "0"))
-    longitude = float(_get_first("longitude", "0"))
+    latitude = _get_float_optional("latitude")
+    longitude = _get_float_optional("longitude")
     use_uid_filename = _get_first("use_uid_filename", "false")
     total_chunks = int(_get_first("total_chunks", "1"))
     filename = _get_first("filename")
