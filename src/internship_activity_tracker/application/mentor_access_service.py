@@ -37,6 +37,31 @@ def create_assignment(session: Session, actor: User, mentor_id: int, batch_id: i
     return mentor_access_to_dict(row)
 
 
+def create_bulk_assignments(session: Session, actor: User, mentor_id: int, batch_ids: list[int]) -> list[dict]:
+    require_admin(actor)
+    mentor = session.get(User, mentor_id)
+    if mentor is None:
+        raise NotFoundError("Mentor not found.")
+    existing_batch_ids = {
+        row.batch_id
+        for row in session.scalars(select(MentorBatch).where(MentorBatch.mentor_id == mentor_id)).all()
+    }
+    new_rows = []
+    for batch_id in batch_ids:
+        if batch_id in existing_batch_ids:
+            continue
+        batch = session.get(Batch, batch_id)
+        if batch is None:
+            raise NotFoundError(f"Batch {batch_id} not found.")
+        row = MentorBatch(mentor_id=mentor_id, batch_id=batch_id)
+        session.add(row)
+        new_rows.append(row)
+    session.flush()
+    for row in new_rows:
+        session.refresh(row)
+    return [mentor_access_to_dict(row) for row in new_rows]
+
+
 def delete_assignment(session: Session, actor: User, mentor_id: int, batch_id: int) -> None:
     require_admin(actor)
     row = session.scalar(

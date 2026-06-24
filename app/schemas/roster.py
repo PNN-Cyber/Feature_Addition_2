@@ -214,6 +214,13 @@ class MentorAccessPayload(BaseModel):
     batch_id: int = Field(..., example=1)
 
 
+class MentorBulkAccessPayload(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    mentor_id: int = Field(..., example=3)
+    # pyrefly: ignore [no-matching-overload]
+    batch_ids: list[int] = Field(..., example=[1, 2, 3])
+
+
 class MentorAccessRecord(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     id: int = Field(..., example=10)
