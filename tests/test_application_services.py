@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
-from internship_activity_tracker.application.batch_service import create_batch
+from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
 from internship_activity_tracker.application.team_service import create_my_team, create_team, join_team, leave_team
 from internship_activity_tracker.application.user_service import set_self_batch
 from internship_activity_tracker.infrastructure.database import Base
@@ -58,6 +58,7 @@ def test_intern_can_choose_batch_and_move_between_teams(session):
     session.flush()
 
     batch = create_batch(session, admin, name="Batch A", start_date="2026-01-01", end_date="2026-12-31")
+    set_team_change_enabled(session, admin, batch["id"], enabled=True)
     intern = sync_user_from_corpus(session, {"username": "intern1", "full_name": "Intern One"})
     set_self_batch(session, intern, batch["id"])
 
