@@ -43,8 +43,7 @@ def create_bulk_assignments(session: Session, actor: User, mentor_id: int, batch
     if mentor is None:
         raise NotFoundError("Mentor not found.")
     existing_batch_ids = {
-        row.batch_id
-        for row in session.scalars(select(MentorBatch).where(MentorBatch.mentor_id == mentor_id)).all()
+        row.batch_id for row in session.scalars(select(MentorBatch).where(MentorBatch.mentor_id == mentor_id)).all()
     }
     new_rows = []
     for batch_id in batch_ids:

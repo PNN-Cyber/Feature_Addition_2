@@ -141,9 +141,7 @@ def create_my_team(
         404: {"description": "Team not found."},
     },
 )
-def join_team(
-    team_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-):
+def join_team(team_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     result = team_service.join_team(db, current_user, team_id)
     return UserRecord(**result)
 

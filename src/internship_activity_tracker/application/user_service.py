@@ -116,9 +116,7 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
                 today = date.today().isoformat()
                 old_team_id = user.team_id
                 active_membership = session.scalar(
-                    select(TeamMembership).where(
-                        TeamMembership.user_id == user.id, TeamMembership.left_at.is_(None)
-                    )
+                    select(TeamMembership).where(TeamMembership.user_id == user.id, TeamMembership.left_at.is_(None))
                 )
                 if active_membership is not None:
                     active_membership.left_at = today

@@ -130,12 +130,8 @@ async def import_users(
     response_description="List of membership records ordered most-recent first.",
     responses={**_401, **_404},
 )
-def get_user_memberships(
-    user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-):
-    return [
-        MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)
-    ]
+def get_user_memberships(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return [MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)]
 
 
 @router.get(
