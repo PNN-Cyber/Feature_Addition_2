@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.mentor_group_service import remove_intern_from_all_groups_in_batch
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
 from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
 
@@ -126,6 +127,8 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
                 if not remaining:
                     if current_team.end_date is None:
                         current_team.end_date = today
+        if new_batch_id != user.batch_id and user.batch_id is not None:
+            remove_intern_from_all_groups_in_batch(session, user.id, user.batch_id)
         user.batch_id = new_batch_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
