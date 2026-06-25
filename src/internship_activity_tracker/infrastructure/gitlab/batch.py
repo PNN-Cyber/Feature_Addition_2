@@ -263,7 +263,6 @@ async def process_single_user_async(
     from internship_activity_tracker.infrastructure.gitlab.timelogs import (
         aggregate_daily_time_categorized,
         build_daily_time_from_time_stats,
-        fetch_user_timelogs_from_projects_async,
         fetch_user_timelogs_graphql,
     )
 
@@ -362,24 +361,9 @@ async def process_single_user_async(
             all_commits = commits._merge_commits(all_commits, rest_c)
             commit_stats = commits._commits_stats(all_commits)
 
-        # 5. Timelogs — already fetched in parallel (step 2); REST fallback if GraphQL returned empty
+        # 5. Timelogs — already fetched in parallel (step 2); use GraphQL result directly
         total_time_spent = 0
         try:
-            if not timelogs_raw:
-                _logging.getLogger(__name__).warning(
-                    "[Batch] GraphQL timelogs empty for %s, falling back to REST", username
-                )
-            if not timelogs_raw:
-                timelog_projs = list(all_projs_list)
-                seen_t_pids = {p.get("id") for p in timelog_projs if p.get("id")}
-                for item in user_mrs + user_issues:
-                    pid = item.get("project_id")
-                    if pid and pid not in seen_t_pids:
-                        timelog_projs.append({"id": pid})
-                        seen_t_pids.add(pid)
-                timelogs_raw = await fetch_user_timelogs_from_projects_async(
-                    client, user_id, timelog_projs, t_since, t_until, username=username
-                )
             daily_times, daily_categorized, i_formal, m_formal, _ = aggregate_daily_time_categorized(
                 timelogs_raw, user_issues, user_mrs
             )
