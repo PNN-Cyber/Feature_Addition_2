@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin
-from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
-from internship_activity_tracker.application.serializers import user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, User
+from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
+from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
@@ -90,14 +92,41 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
 def update_user_profile(session: Session, actor: User, user_id: int, payload: dict) -> dict:
     require_admin(actor)
     user = _get_user(session, user_id)
-    for field in ("gitlab_username", "global_username", "global_email", "date_of_joining"):
+    if "name" in payload:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise ConflictError("Name cannot be empty.")
+        user.name = name
+    for field in (
+        "email",
+        "institution_id",
+        "institution_name",
+        "gitlab_username",
+        "global_username",
+        "global_email",
+        "date_of_joining",
+    ):
         if field in payload:
-            value = str(payload.get(field) or "").strip() or None
-            setattr(user, field, value)
+            setattr(user, field, str(payload.get(field) or "").strip() or None)
     if "batch_id" in payload:
-        user.batch_id = payload.get("batch_id")
-    if "team_id" in payload:
-        user.team_id = payload.get("team_id")
+        new_batch_id = payload.get("batch_id")
+        if new_batch_id != user.batch_id and user.team_id is not None:
+            current_team = session.get(Team, user.team_id)
+            if current_team is not None and current_team.batch_id != new_batch_id:
+                today = date.today().isoformat()
+                old_team_id = user.team_id
+                active_membership = session.scalar(
+                    select(TeamMembership).where(TeamMembership.user_id == user.id, TeamMembership.left_at.is_(None))
+                )
+                if active_membership is not None:
+                    active_membership.left_at = today
+                user.team_id = None
+                session.flush()
+                remaining = session.scalars(select(User).where(User.team_id == old_team_id)).all()
+                if not remaining:
+                    if current_team.end_date is None:
+                        current_team.end_date = today
+        user.batch_id = new_batch_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
         if role not in {"intern", "mentor", "admin"}:
@@ -118,6 +147,23 @@ def set_self_batch(session: Session, actor: User, batch_id: int) -> dict:
     actor.batch_id = batch_id
     session.flush()
     return user_to_dict(actor)
+
+
+def get_user_membership_history(session: Session, actor: User, user_id: int) -> list[dict]:
+    if actor.role not in ("admin", "mentor"):
+        raise ForbiddenError("Only admins and mentors can view member history.")
+    user = _get_user(session, user_id)
+    if actor.role == "mentor":
+        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
+        if user.batch_id not in allowed:
+            raise ForbiddenError("You do not have access to this user.")
+    memberships = session.scalars(
+        select(TeamMembership)
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
+        .where(TeamMembership.user_id == user_id)
+        .order_by(TeamMembership.joined_at.desc())
+    ).all()
+    return [membership_to_dict(m) for m in memberships]
 
 
 def delete_user(session: Session, actor: User, user_id: int) -> None:

@@ -85,6 +85,14 @@ def list_batch_teams(session: Session, actor: User, batch_id: int) -> list[dict]
     return [team_to_dict(team) for team in teams]
 
 
+def set_team_change_enabled(session: Session, actor: User, batch_id: int, *, enabled: bool) -> dict:
+    require_admin(actor)
+    batch = get_batch(session, actor, batch_id)
+    batch.team_change_enabled = enabled
+    session.flush()
+    return batch_to_dict(batch)
+
+
 def list_batch_users(session: Session, actor: User, batch_id: int) -> list[dict]:
     get_batch(session, actor, batch_id)
     users = session.scalars(
