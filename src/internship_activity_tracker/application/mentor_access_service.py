@@ -56,6 +56,7 @@ def create_bulk_assignments(session: Session, actor: User, mentor_id: int, batch
         row = MentorBatch(mentor_id=mentor_id, batch_id=batch_id)
         session.add(row)
         new_rows.append(row)
+        existing_batch_ids.add(batch_id)
     session.flush()
     for row in new_rows:
         session.refresh(row)

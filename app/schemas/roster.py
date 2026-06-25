@@ -177,8 +177,6 @@ class UserUpdatePayload(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     batch_id: Optional[int] = Field(default=None, example=1)
     # pyrefly: ignore [no-matching-overload]
-    team_id: Optional[int] = Field(default=None, example=5)
-    # pyrefly: ignore [no-matching-overload]
     role: Optional[str] = Field(default=None, description="intern, mentor, or admin.", example="intern")
 
 
