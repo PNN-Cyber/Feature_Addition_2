@@ -13,8 +13,7 @@ from glabflow._retry import make_retry
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_MR_COMMITS
 
-# Stronger retry for commit fetches: up to 6 attempts, wait up to 60 s (respects Retry-After).
-_commit_retry = make_retry(attempts=6, wait_initial=2.0, wait_max=60.0, wait_exp_base=2.0)
+_commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
 
 # IST time-slot boundaries (module-level so they're not reconstructed per call).
 _MORN_START = datetime.strptime("09:00", "%H:%M").time()
