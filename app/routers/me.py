@@ -122,6 +122,8 @@ def get_my_team_history(db: Session = Depends(get_db), current_user: User = Depe
 def create_my_team(
     payload: CreateMyTeamPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
+    if current_user.batch_id is None:
+        raise HTTPException(status_code=403, detail="You must be assigned to a batch before creating a team.")
     result = team_service.create_my_team(db, current_user, name=payload.name, batch_id=current_user.batch_id)
     return TeamRecord(**result)
 
