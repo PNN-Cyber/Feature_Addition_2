@@ -39,6 +39,14 @@ pyrefly:
 
 pytest:
   stage: test
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: test_intern_tracker
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/test_intern_tracker
   script:
     - uv run pytest
   coverage: /(?i)total.*? (100(?:\.0+)?%)?>/

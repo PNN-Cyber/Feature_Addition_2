@@ -6,7 +6,7 @@ repos:
         args: [--fix]
       - id: ruff-format
   - repo: https://github.com/DetachHead/basedpyright-pre-commit-mirror
-    rev: v1.1.1
+    rev: v1.13.0
     hooks:
       - id: basedpyright
-        args: [--verifytypes, internship_activity_tracker, --ignoreexternal]
+        args: [src/]

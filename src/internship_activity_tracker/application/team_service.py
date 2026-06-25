@@ -22,6 +22,14 @@ def _get_team(session: Session, team_id: int) -> Team:
     return team
 
 
+def _require_intern_team_change_enabled(session: Session, actor: User) -> None:
+    if actor.role != "intern" or not actor.batch_id:
+        return
+    batch = session.get(Batch, actor.batch_id)
+    if batch is not None and not batch.team_change_enabled:
+        raise ForbiddenError("Team changes are currently disabled by the admin for your batch.")
+
+
 def _assert_unique_team_name(session: Session, name: str, excluding_team_id: int | None = None) -> None:
     query = select(Team).where(Team.name == name.strip())
     if excluding_team_id is not None:
@@ -99,7 +107,7 @@ def get_team_detail(session: Session, actor: User, team_id: int) -> dict:
         raise ForbiddenError("You do not have access to this team.")
     memberships = session.scalars(
         select(TeamMembership)
-        .options(selectinload(TeamMembership.team))
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
         .where(TeamMembership.team_id == team_id)
         .order_by(TeamMembership.joined_at, TeamMembership.id)
     ).all()
@@ -137,6 +145,7 @@ def create_my_team(session: Session, actor: User, *, name: str, batch_id: int) -
     require_role(actor, "intern")
     if actor.batch_id != batch_id:
         raise ForbiddenError("You can only create a team in your own batch.")
+    _require_intern_team_change_enabled(session, actor)
     return _create_team(session, actor, name=name, batch_id=batch_id, attach_actor=True)
 
 
@@ -167,6 +176,7 @@ def join_team(session: Session, actor: User, team_id: int, *, target_user: User 
         raise ForbiddenError("Mentors cannot change team membership.")
     if actor.role == "intern" and actor.batch_id != team.batch_id:
         raise ForbiddenError("You can only join a team in your own batch.")
+    _require_intern_team_change_enabled(session, actor)
     if actor.role == "admin" and target_user and target_user.batch_id and target_user.batch_id != team.batch_id:
         target_user.batch_id = team.batch_id
     _move_user_to_team(session, subject, team)
@@ -179,6 +189,7 @@ def leave_team(session: Session, actor: User, team_id: int, *, target_user: User
         raise ForbiddenError("Interns can only change their own team membership.")
     if actor.role == "mentor":
         raise ForbiddenError("Mentors cannot change team membership.")
+    _require_intern_team_change_enabled(session, actor)
     if subject.team_id != team_id:
         raise ConflictError("User is not a member of that team.")
     today = date.today().isoformat()
@@ -194,3 +205,13 @@ def list_team_members(session: Session, actor: User, team_id: int) -> list[dict]
     if not can_access_batch(session, actor, team.batch_id) and actor.role != "admin":
         raise ForbiddenError("You do not have access to this team.")
     return [user_to_dict(member) for member in team.members]
+
+
+def get_my_membership_history(session: Session, actor: User) -> list[dict]:
+    memberships = session.scalars(
+        select(TeamMembership)
+        .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
+        .where(TeamMembership.user_id == actor.id)
+        .order_by(TeamMembership.joined_at.desc())
+    ).all()
+    return [membership_to_dict(m) for m in memberships]

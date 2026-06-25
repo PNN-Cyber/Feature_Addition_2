@@ -18,7 +18,7 @@ Tables
 
 from typing import List, Optional
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -36,6 +36,7 @@ class Batch(Base):
     date: Mapped[Optional[str]] = mapped_column(String)  # ISO date — set once on creation, never updated
     start_date: Mapped[Optional[str]] = mapped_column(String)
     end_date: Mapped[Optional[str]] = mapped_column(String)
+    team_change_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
 
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")

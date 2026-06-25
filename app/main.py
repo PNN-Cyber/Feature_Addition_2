@@ -28,6 +28,7 @@ from app.routers import (
 )
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
+from internship_activity_tracker.infrastructure.db_bootstrap import initialize_runtime_database
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -119,8 +120,8 @@ if _IS_DEV:
 
 @app.on_event("startup")
 def startup_event():
-    db.init_db()
-    logger.info("Database configured at %s", db._DB_URL)
+    initialize_runtime_database()
+    logger.info("Database configured at %s", db.resolve_database_url())
     gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
     gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
     gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()

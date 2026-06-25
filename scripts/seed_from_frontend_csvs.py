@@ -263,10 +263,9 @@ def main() -> int:
         seed_frontend_csvs,
         seed_intern_roster,
     )
-    from internship_activity_tracker.infrastructure.database import get_session, init_db
+    from internship_activity_tracker.infrastructure.database import get_session
 
     args = parse_args()
-    init_db()
     with get_session() as session:
         stats = seed_frontend_csvs(session, batch_name=args.batch_name)
         print(f"batch_name={args.batch_name}")

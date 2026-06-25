@@ -19,7 +19,13 @@ from app.dependencies import (
 from app.schemas.batch import ResolveProjectsRequest, ResolveProjectsResponse
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import BatchListResponse, BatchPayload, BatchRecord, BatchUpdatePayload
+from app.schemas.roster import (
+    BatchListResponse,
+    BatchPayload,
+    BatchRecord,
+    BatchToggleTeamChangePayload,
+    BatchUpdatePayload,
+)
 from internship_activity_tracker.application import batch_analytics_service, batch_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -78,6 +84,23 @@ def update_batch(
             db, current_user, batch_id, name=payload.name, start_date=payload.start_date, end_date=payload.end_date
         )
     )
+
+
+@router.patch(
+    "/{batch_id}/team-change",
+    response_model=BatchRecord,
+    summary="Toggle Team Change",
+    description="Enable or disable team join and create for interns in this batch. Admin only.",
+    response_description="The updated batch.",
+    responses={**_401, **_403, **_404},
+)
+def toggle_team_change(
+    batch_id: int,
+    payload: BatchToggleTeamChangePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return BatchRecord(**batch_service.set_team_change_enabled(db, current_user, batch_id, enabled=payload.enabled))
 
 
 @router.delete(
