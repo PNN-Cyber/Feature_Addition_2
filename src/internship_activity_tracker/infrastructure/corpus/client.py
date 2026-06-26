@@ -49,6 +49,62 @@ def _cache_set(
         cache[key] = (time.monotonic(), value)
 
 
+def _pick_string(source: dict[str, Any], keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        value = source.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        if isinstance(value, (int, float)):
+            return str(value)
+    return None
+
+
+def _parse_timestamp(source: dict[str, Any]) -> str | None:
+    for key in ("timestamp", "uploaded_at", "uploadedAt", "created_at", "createdAt", "submitted_at", "submittedAt", "recorded_at", "recordedAt", "date", "datetime"):
+        raw = source.get(key)
+        if not raw:
+            continue
+        if isinstance(raw, (int, float)):
+            try:
+                from datetime import datetime, timezone
+                return datetime.fromtimestamp(float(raw), tz=timezone.utc).isoformat()
+            except Exception:
+                continue
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip().replace("Z", "+00:00")
+    return None
+
+
+def _unique_non_empty_strings(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    results: list[str] = []
+    for value in values:
+        candidate = value.strip()
+        if not candidate or candidate in seen:
+            continue
+        seen.add(candidate)
+        results.append(candidate)
+    return results
+
+
+def _parse_text_values(value: Any, depth: int = 0) -> list[str]:
+    if depth > 6 or value is None:
+        return []
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, list):
+        vals: list[str] = []
+        for entry in value:
+            vals.extend(_parse_text_values(entry, depth + 1))
+        return _unique_non_empty_strings(vals)
+    if isinstance(value, dict):
+        for key in ("name", "slug", "title", "value", "label"):
+            vals = _parse_text_values(value.get(key), depth + 1)
+            if vals:
+                return vals
+    return []
+
+
 class CorpusClient:
     def __init__(self, base_url: str | None = None):
         resolved_base_url = base_url or os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org")
@@ -262,13 +318,16 @@ class CorpusClient:
         return all_records
 
     def fetch_audio_contributions(self, user_identifier: str) -> list[dict[str, Any]]:
-        """Fetch audio contributions for a user via the same endpoint used by the old frontend.
+        """Fetch audio contributions for a user via /contributions/audio.
+
+        Parses the ContributionFilterRead payload shape where items are under a
+        ``contributions`` key, with fallback for legacy list/dict variants.
 
         Args:
             user_identifier: Corpus username or UUID
 
         Returns:
-            List of contribution dicts from `/api/v1/users/{user_identifier}/contributions/audio`
+            List of raw contribution dicts from the Corpus server.
         """
         if not self.token:
             raise Exception("Authentication required. Please login first.")
@@ -286,7 +345,7 @@ class CorpusClient:
 
         url = f"{self.base_url}/api/v1/users/{user_identifier}/contributions/audio"
         headers = {"Authorization": f"Bearer {self.token}"}
-        logger.info(f"[Corpus] GET {url}")
+        logger.info("[Corpus] GET %s", url)
         response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         if response.status_code == 404:
             logger.info(
@@ -299,67 +358,91 @@ class CorpusClient:
 
         data = response.json()
         contributions: list[dict[str, Any]] = []
-        if isinstance(data, list):
+
+        raw = data.get("contributions") if isinstance(data, dict) else data
+        if isinstance(raw, list):
+            contributions = [item for item in raw if isinstance(item, dict)]
+        elif isinstance(raw, dict):
+            for candidate in (raw.get(k) for k in ("items", "results", "records", "contributions", "data", "audio")):
+                if isinstance(candidate, list):
+                    contributions = [item for item in candidate if isinstance(item, dict)]
+                    break
+        elif isinstance(data, list):
             contributions = [item for item in data if isinstance(item, dict)]
-            _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
-            logger.info(
-                "[Corpus] Audio contributions user=%s count=%d",
-                user_identifier,
-                len(contributions),
-            )
-            return contributions
-        if not isinstance(data, dict):
-            logger.info(
-                "[Corpus] Audio contributions user=%s count=0 payload=invalid",
-                user_identifier,
-            )
-            return []
 
-        direct_candidates = [
-            data.get("data"),
-            data.get("items"),
-            data.get("results"),
-            data.get("records"),
-            data.get("contributions"),
-        ]
-        for candidate in direct_candidates:
-            if isinstance(candidate, list):
-                contributions = [item for item in candidate if isinstance(item, dict)]
-                logger.info(
-                    "[Corpus] Audio contributions user=%s count=%d",
-                    user_identifier,
-                    len(contributions),
-                )
-                return contributions
-
-        for candidate in direct_candidates:
-            if not isinstance(candidate, dict):
-                continue
-            nested_candidates = [
-                candidate.get("items"),
-                candidate.get("results"),
-                candidate.get("records"),
-                candidate.get("contributions"),
-                candidate.get("data"),
-                candidate.get("audio"),
-            ]
-            for nested in nested_candidates:
-                if isinstance(nested, list):
-                    contributions = [item for item in nested if isinstance(item, dict)]
-                    _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
-                    logger.info(
-                        "[Corpus] Audio contributions user=%s count=%d",
-                        user_identifier,
-                        len(contributions),
-                    )
-                    return contributions
-
+        _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
         logger.info(
-            "[Corpus] Audio contributions user=%s count=0 payload=no-list",
+            "[Corpus] Audio contributions user=%s count=%d",
             user_identifier,
+            len(contributions),
         )
-        _cache_set(_AUDIO_CACHE, cache_key, [])
-        return []
+        return contributions
+
+    @staticmethod
+    def normalize_audio_contribution(
+        item: dict[str, Any],
+        index: int,
+        *,
+        uploader_username: str | None = None,
+    ) -> dict[str, Any]:
+        """Normalize a raw ContributionResponse item into the internal standup-audio shape.
+
+        The Corpus ``/contributions/audio`` endpoint returns ``ContributionResponse``
+        items (see corpus-server-app ``app/schemas/__init__.py``).  Unlike the legacy
+        ``/records/`` payload, these items carry ``category_ids`` (list of UUIDs) and
+        ``record_tags`` (list of strings) instead of inline ``category``/``tag``
+        scalars.  This helper maps both shapes to the normalized dictionary expected
+        by the standup service.
+        """
+        record_id = str(item.get("id") or item.get("_id") or item.get("record_id") or item.get("uuid") or "")
+        if not record_id:
+            record_id = f"audio-{index + 1}"
+
+        category_ids: list[str] = [
+            str(cid) for cid in (item.get("category_ids") or []) if cid
+        ]
+        inline_categories: list[str] = [
+            str(v) for v in _parse_text_values(item.get("category")) if v
+        ] + [
+            str(v) for v in _parse_text_values(item.get("categories")) if v
+        ]
+        all_categories = category_ids + inline_categories
+
+        tag_ids: list[str] = [
+            str(t) for t in (item.get("record_tags") or item.get("tags") or []) if t
+        ]
+        inline_tags: list[str] = [
+            str(v) for v in _parse_text_values(item.get("tag")) if v
+        ]
+        all_tags = tag_ids + inline_tags
+
+        labels = _unique_non_empty_strings(all_categories + all_tags)
+
+        uploaded_at = _parse_timestamp(item)
+        audio_url = _pick_string(item, ("audio_url", "file_url", "record_url", "url", "audioUrl", "fileUrl", "recordUrl"))
+
+        tagged_usernames = [
+            u.strip().lower()
+            for u in (item.get("tagged_usernames") or [])
+            if u and str(u).strip()
+        ]
+
+        normalized_uploader = (
+            (uploader_username or "").strip().lower()
+            or _pick_string(item, ("username", "corpus_username", "user_username", "creator"))
+            or ""
+        )
+
+        return {
+            "id": record_id,
+            "category": all_categories[0] if all_categories else "",
+            "tag": all_tags[0] if all_tags else "",
+            "labels": labels,
+            "uploaded_at": uploaded_at,
+            "audio_url": audio_url or "",
+            "tagged_usernames": _unique_non_empty_strings(tagged_usernames),
+            "uploader_username": normalized_uploader,
+        }
 
     def fetch_categories(self) -> list[dict[str, Any]]:
         """Fetch available Corpus categories."""

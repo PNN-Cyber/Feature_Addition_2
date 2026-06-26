@@ -767,12 +767,12 @@ def _fetch_normalized_user_audios(
     for index, record in enumerate(contributions):
         if not isinstance(record, dict):
             continue
-        normalized = _normalize_audio_record(
+        normalized = client.normalize_audio_contribution(
             record,
             index,
             uploader_username=corpus_username,
         )
-        if normalized is not None:
+        if normalized:
             audios.append(normalized)
     return audios
 
