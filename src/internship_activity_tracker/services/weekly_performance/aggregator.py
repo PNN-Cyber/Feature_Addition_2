@@ -14,6 +14,7 @@ All GraphQL functions fall back to REST automatically when GraphQL is unavailabl
 
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from datetime import date, timedelta, timezone
 
@@ -42,6 +43,25 @@ from internship_activity_tracker.services.weekly_performance.models import (
 
 IST = timezone(timedelta(hours=5, minutes=30))
 logger = logging.getLogger(__name__)
+
+# ── Activity cache (TTL in-memory, keyed by username + date range) ─────────────
+_CACHE_TTL = 300  # seconds
+_activity_cache: dict[tuple, tuple[float, "WeeklyActivity"]] = {}
+
+
+def _cache_get(key: tuple) -> "WeeklyActivity | None":
+    entry = _activity_cache.get(key)
+    if entry is None:
+        return None
+    ts, value = entry
+    if time.time() - ts > _CACHE_TTL:
+        _activity_cache.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: tuple, value: "WeeklyActivity") -> None:
+    _activity_cache[key] = (time.time(), value)
 
 
 # ── Timestamp helpers ──────────────────────────────────────────────────────────
@@ -191,6 +211,12 @@ async def aggregate_intern_data_async(
     global_email: str | None = None,
 ) -> WeeklyActivity:
     """Aggregate all GitLab activity for one intern using GraphQL fast paths."""
+    cache_key = (gitlab_username, start_date.isoformat(), end_date.isoformat())
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        logger.debug("[Aggregator] Cache hit for %s (%s → %s)", gitlab_username, start_date, end_date)
+        return cached
+
     logger.debug(
         "[Aggregator] aggregate_intern_data_async: user=%s, %s → %s",
         gitlab_username,
@@ -233,13 +259,16 @@ async def aggregate_intern_data_async(
             all_projs.append({"id": pid})
             existing_pids.add(pid)
 
-    # 3. Timelogs — GraphQL first (one query), REST per-project fallback
+    # 3. Timelogs — GraphQL first (one query), REST only if GraphQL raised an exception.
+    # An empty GraphQL result means the user genuinely logged no time — skip REST.
     timelogs: list[dict] = []
+    gql_timelogs_failed = False
     try:
         timelogs = await fetch_user_timelogs_graphql(gl_client, gitlab_username, start_date, end_date)
     except Exception as exc:
         logger.warning("[Aggregator] GraphQL timelogs failed, falling back to REST: %s", exc)
-    if not timelogs:
+        gql_timelogs_failed = True
+    if gql_timelogs_failed:
         timelogs = await fetch_user_timelogs_from_projects_async(gl_client, user_id, all_projs, start_date, end_date)
     daily_times, daily_categorized, seen_iss, seen_mrs, activity_timestamps = aggregate_daily_time_categorized(
         timelogs, raw_issues, raw_mrs
@@ -257,12 +286,12 @@ async def aggregate_intern_data_async(
     )
     logger.info("[Aggregator] Timelogs: %d entries, daily_times=%s", len(timelogs), daily_times)
 
-    # 4. Commits — GraphQL-first via MRs (bypasses contributedProjects), REST supplement
+    # 4. Commits — both sources run in parallel
     since_str = (start_date - timedelta(days=1)).isoformat()
     until_str = (end_date + timedelta(days=1)).isoformat()
-    all_commits, _ = await commits.get_user_commits_from_mrs_async(gl_client, raw_mrs, since=since_str, until=until_str)
-    rest_commits, _ = await commits.get_user_commits_async(
-        gl_client, user_obj, all_projs, since=since_str, until=until_str
+    (all_commits, _), (rest_commits, _) = await asyncio.gather(
+        commits.get_user_commits_from_mrs_async(gl_client, raw_mrs, since=since_str, until=until_str),
+        commits.get_user_commits_async(gl_client, user_obj, all_projs, since=since_str, until=until_str),
     )
     all_commits = commits._merge_commits(all_commits, rest_commits)
     logger.info("[Aggregator] Fetched %d commits via MR-GraphQL for %s", len(all_commits), gitlab_username)
@@ -318,7 +347,7 @@ async def aggregate_intern_data_async(
         total_weekly_time += daily_times.get(date_str, 0)
 
     logger.debug("[Aggregator] Done for %s, total_weekly_time=%d", intern_name, total_weekly_time)
-    return WeeklyActivity(
+    result = WeeklyActivity(
         intern_name=intern_name,
         gitlab_username=gitlab_username,
         corpus_uid=corpus_uid,
@@ -326,6 +355,8 @@ async def aggregate_intern_data_async(
         total_weekly_time=total_weekly_time,
         raw_commits=all_commits or [],
     )
+    _cache_set(cache_key, result)
+    return result
 
 
 # ── Sync wrappers (keep the router unchanged) ──────────────────────────────────

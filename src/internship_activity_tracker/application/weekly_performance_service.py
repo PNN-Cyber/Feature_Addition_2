@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta, timezone
 
 import dateutil.parser
@@ -174,6 +175,17 @@ def get_single_weekly_activity(
     return response
 
 
+def _fetch_corpus_media(corpus_uid: str, corpus_token: str, start_iso: str, end_iso: str) -> dict:
+    """Fetch and extract Corpus media for one user. Safe to call from a thread pool."""
+    try:
+        client = CorpusClient()
+        client.token = corpus_token
+        records = client.fetch_records(corpus_uid, start_date=start_iso, end_date=end_iso)
+        return client.extract_all_media(records)
+    except Exception:
+        return {}
+
+
 def get_batch_weekly_activity(
     session,
     actor,
@@ -231,33 +243,34 @@ def get_batch_weekly_activity(
     # Augment with corpus data (active_hours + events_by_hour) if a token is available
     if corpus_token:
         corpus_username_map = {row["gitlab_username"]: row["corpus_username"] for row in intern_rows}
-        corpus_client = CorpusClient()
-        corpus_client.token = corpus_token
-        for response in responses:
-            corpus_uid = corpus_username_map.get(response.gitlab_username, "")
-            if not corpus_uid:
-                continue
-            try:
-                records = corpus_client.fetch_records(
-                    corpus_uid,
-                    start_date=start.isoformat(),
-                    end_date=end.isoformat(),
-                )
-                all_media = corpus_client.extract_all_media(records)
-                for bucket in all_media.values():
-                    for entry in bucket:
-                        date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]
-                        if not date_str:
-                            continue
-                        if date_str not in response.daily_data:
-                            response.daily_data[date_str] = DailyData(
-                                gitlab=GitLabDailyData(),
-                                corpus=CorpusDailyData(audio_urls=[]),
-                            )
-                        response.daily_data[date_str].corpus.audio_urls.append(entry)
-                        _apply_corpus_hour(response.daily_data[date_str], entry)
+        start_iso = start.isoformat()
+        end_iso = end.isoformat()
+        corpus_uids = [corpus_username_map.get(r.gitlab_username, "") for r in responses]
+
+        def _fetch(uid: str) -> dict:
+            return _fetch_corpus_media(uid, corpus_token, start_iso, end_iso) if uid else {}
+
+        workers = min(sum(1 for u in corpus_uids if u), 8)
+        if workers:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                media_list = list(pool.map(_fetch, corpus_uids))
+        else:
+            media_list = [{} for _ in corpus_uids]
+
+        for response, all_media in zip(responses, media_list):
+            for bucket in all_media.values():
+                for entry in bucket:
+                    date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]
+                    if not date_str:
+                        continue
+                    if date_str not in response.daily_data:
+                        response.daily_data[date_str] = DailyData(
+                            gitlab=GitLabDailyData(),
+                            corpus=CorpusDailyData(audio_urls=[]),
+                        )
+                    response.daily_data[date_str].corpus.audio_urls.append(entry)
+                    _apply_corpus_hour(response.daily_data[date_str], entry)
+            if all_media:
                 response.audio_fetched = True
-            except Exception:
-                pass
 
     return responses
