@@ -2189,10 +2189,10 @@ class TestCorpusSharedCaches:
         assert len(c2.fetch_records("Alice", start_date="2024-06-01", end_date="2024-06-30")) == 1
         assert len(calls) == 2
 
-    def test_audio_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
+    def test_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
         from internship_activity_tracker.infrastructure.corpus import client as corpus_client
 
-        corpus_client._AUDIO_CACHE.clear()
+        corpus_client._CONTRIBUTIONS_CACHE.clear()
         calls: list[str] = []
 
         class FakeResponse:
@@ -2215,8 +2215,8 @@ class TestCorpusSharedCaches:
         c2 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
         c2.token = "token"
 
-        assert c1.fetch_audio_contributions("Alice") == [{"id": "a1"}]
-        assert c2.fetch_audio_contributions("Alice") == [{"id": "a1"}]
+        assert c1.fetch_user_contributions("Alice") == [{"id": "a1"}]
+        assert c2.fetch_user_contributions("Alice") == [{"id": "a1"}]
         assert len(calls) == 1
 
 

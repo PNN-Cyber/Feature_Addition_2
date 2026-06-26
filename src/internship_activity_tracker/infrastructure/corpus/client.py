@@ -15,11 +15,11 @@ DEFAULT_TIMEOUT = 15
 _UUID_CACHE: dict[str, str] = {}
 _UUID_CACHE_LOCK = Lock()
 _CATEGORY_CACHE_TTL_SECONDS = 15 * 60
-_AUDIO_CACHE_TTL_SECONDS = 10 * 60
+_CONTRIBUTIONS_CACHE_TTL_SECONDS = 10 * 60
 _RECORDS_CACHE_TTL_SECONDS = 10 * 60
 _SHARED_CACHE_LOCK = Lock()
 _CATEGORY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
-_AUDIO_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_CONTRIBUTIONS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _RECORDS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
 
@@ -317,14 +317,21 @@ class CorpusClient:
         _cache_set(_RECORDS_CACHE, cache_key, list(all_records))
         return all_records
 
-    def fetch_audio_contributions(self, user_identifier: str) -> list[dict[str, Any]]:
-        """Fetch audio contributions for a user via /contributions/audio.
+    def fetch_user_contributions(
+        self,
+        user_identifier: str,
+        media_type: str = "audio",
+    ) -> list[dict[str, Any]]:
+        """Fetch contributions for a user filtered by media type.
 
-        Parses the ContributionFilterRead payload shape where items are under a
-        ``contributions`` key, with fallback for legacy list/dict variants.
+        Hits ``/api/v1/users/{user_identifier}/contributions/{media_type}`` which
+        returns a ``ContributionFilterRead`` payload (items under a ``contributions``
+        key), with fallback for legacy list/dict variants.
 
         Args:
             user_identifier: Corpus username or UUID
+            media_type: Media type filter (``audio``, ``video``, ``text``,
+                ``image``, ``document``).  Defaults to ``audio``.
 
         Returns:
             List of raw contribution dicts from the Corpus server.
@@ -333,26 +340,29 @@ class CorpusClient:
             raise Exception("Authentication required. Please login first.")
 
         normalized_user = user_identifier.strip().lower()
-        cache_key = f"{self.base_url}|{normalized_user}"
-        cached = _cache_get(_AUDIO_CACHE, cache_key, _AUDIO_CACHE_TTL_SECONDS)
+        normalized_media = media_type.strip().lower()
+        cache_key = f"{self.base_url}|{normalized_user}|{normalized_media}"
+        cached = _cache_get(_CONTRIBUTIONS_CACHE, cache_key, _CONTRIBUTIONS_CACHE_TTL_SECONDS)
         if cached is not None:
             logger.debug(
-                "[Corpus] Audio contributions cache hit user=%s count=%d",
+                "[Corpus] Contributions (%s) cache hit user=%s count=%d",
+                normalized_media,
                 user_identifier,
                 len(cached),
             )
             return list(cached)
 
-        url = f"{self.base_url}/api/v1/users/{user_identifier}/contributions/audio"
+        url = f"{self.base_url}/api/v1/users/{user_identifier}/contributions/{normalized_media}"
         headers = {"Authorization": f"Bearer {self.token}"}
         logger.info("[Corpus] GET %s", url)
         response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
         if response.status_code == 404:
             logger.info(
-                "[Corpus] Audio contributions user=%s count=0 status=404",
+                "[Corpus] Contributions (%s) user=%s count=0 status=404",
+                normalized_media,
                 user_identifier,
             )
-            _cache_set(_AUDIO_CACHE, cache_key, [])
+            _cache_set(_CONTRIBUTIONS_CACHE, cache_key, [])
             return []
         response.raise_for_status()
 
@@ -363,36 +373,35 @@ class CorpusClient:
         if isinstance(raw, list):
             contributions = [item for item in raw if isinstance(item, dict)]
         elif isinstance(raw, dict):
-            for candidate in (raw.get(k) for k in ("items", "results", "records", "contributions", "data", "audio")):
+            for candidate in (raw.get(k) for k in ("items", "results", "records", "contributions", "data", normalized_media)):
                 if isinstance(candidate, list):
                     contributions = [item for item in candidate if isinstance(item, dict)]
                     break
         elif isinstance(data, list):
             contributions = [item for item in data if isinstance(item, dict)]
 
-        _cache_set(_AUDIO_CACHE, cache_key, list(contributions))
+        _cache_set(_CONTRIBUTIONS_CACHE, cache_key, list(contributions))
         logger.info(
-            "[Corpus] Audio contributions user=%s count=%d",
+            "[Corpus] Contributions (%s) user=%s count=%d",
+            normalized_media,
             user_identifier,
             len(contributions),
         )
         return contributions
 
     @staticmethod
-    def normalize_audio_contribution(
+    def normalize_contribution(
         item: dict[str, Any],
         index: int,
         *,
         uploader_username: str | None = None,
     ) -> dict[str, Any]:
-        """Normalize a raw ContributionResponse item into the internal standup-audio shape.
+        """Normalize a raw ``ContributionResponse`` item into internal standup-audio shape.
 
-        The Corpus ``/contributions/audio`` endpoint returns ``ContributionResponse``
-        items (see corpus-server-app ``app/schemas/__init__.py``).  Unlike the legacy
-        ``/records/`` payload, these items carry ``category_ids`` (list of UUIDs) and
-        ``record_tags`` (list of strings) instead of inline ``category``/``tag``
-        scalars.  This helper maps both shapes to the normalized dictionary expected
-        by the standup service.
+        Unlike legacy ``/records/`` payloads, ``ContributionResponse`` items carry
+        ``category_ids`` (list of UUIDs) and ``record_tags`` (list of strings) instead
+        of inline ``category``/``tag`` scalars.  This helper maps both shapes to the
+        normalized dictionary expected by the standup service.
         """
         record_id = str(item.get("id") or item.get("_id") or item.get("record_id") or item.get("uuid") or "")
         if not record_id:

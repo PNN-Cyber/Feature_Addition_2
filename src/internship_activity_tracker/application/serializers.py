@@ -9,6 +9,8 @@ def batch_to_dict(batch: Batch) -> dict:
         "name": batch.name,
         "start_date": batch.start_date or "",
         "end_date": batch.end_date or "",
+        "team_count": len(batch.teams),
+        "member_count": len(batch.users),
         "team_change_enabled": batch.team_change_enabled,
     }
 

@@ -22,11 +22,11 @@ _401 = {401: {"description": "Corpus login required."}}
     response_model=StandupResponse,
     summary="Standup Overview",
     description=(
-        "Returns a high-level standup dashboard for the current user's scope. "
-        "Interns see only their own team. Mentors see their assigned batches. Admins see all. "
-        "Includes team list, member details, and summary counts."
+        "Returns the current user's standup scope, accessible batches, and visible interns. "
+        "Interns see only themselves. Mentors see interns from their assigned batches. "
+        "Admins can work across all batches."
     ),
-    response_description="Standup dashboard with teams and summary.",
+    response_description="Standup workspace scope with batch options and visible interns.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
@@ -54,6 +54,10 @@ def get_standup_daily_status(
         # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
+    batch_id: int | None = Query(
+        default=None,
+        description="Optional batch filter. Ignored for interns.",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -64,6 +68,7 @@ def get_standup_daily_status(
         current_user,
         corpus_token,
         date,
+        batch_id=batch_id,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -89,6 +94,10 @@ def get_standup_weekly_status(
         # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
+    batch_id: int | None = Query(
+        default=None,
+        description="Optional batch filter. Ignored for interns.",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -99,6 +108,7 @@ def get_standup_weekly_status(
         current_user,
         corpus_token,
         date,
+        batch_id=batch_id,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
@@ -108,7 +118,7 @@ def get_standup_weekly_status(
     "/analytics",
     summary="Standup Analytics",
     description=(
-        "Returns standup analytics — attendance rates, submission patterns, and per-team breakdowns — "
+        "Returns standup analytics — attendance rates and submission patterns — "
         "for a date range. Both `start` and `end` are required in YYYY-MM-DD format."
     ),
     response_description="Standup analytics over the requested date range.",
@@ -129,6 +139,10 @@ def get_standup_analytics(
         # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "2025-06-14"}},
     ),
+    batch_id: int | None = Query(
+        default=None,
+        description="Optional batch filter. Ignored for interns.",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
@@ -140,6 +154,7 @@ def get_standup_analytics(
         corpus_token,
         start,
         end,
+        batch_id=batch_id,
         snapshot=browser_session.standup_snapshot if browser_session else None,
         snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
     )
