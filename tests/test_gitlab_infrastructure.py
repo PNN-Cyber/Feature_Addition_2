@@ -1634,6 +1634,21 @@ class TestGitLabClientGraphqlInit:
             def __init__(self, gl):
                 self.gl = gl
 
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
         gitlab_client = client_module.GitLabClient(
             "https://code.swecha.org",
             "oauth-token",

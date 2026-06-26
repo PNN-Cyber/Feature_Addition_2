@@ -79,6 +79,7 @@ class GitLabClient:
         self._last_rest_init_total_seconds = 0.0
         self._last_graphql_init_total_seconds = 0.0
         self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
+        self._gql_rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
         commits.register_rest_cache(self._rest_cache)
 
         # All operations are now bridged to a single, persistent global loop.
@@ -114,7 +115,6 @@ class GitLabClient:
                     cache=self._rest_cache,
                     safe_mode=True,
                     adaptive_concurrency=True,
-                    enable_metrics=True,
                 )
                 await gl.__aenter__()
                 self._gl = gl
@@ -164,6 +164,9 @@ class GitLabClient:
                     concurrency=25,
                     timeout=30.0,
                     ssl=ssl_verify,
+                    cache=self._gql_rest_cache,
+                    safe_mode=True,
+                    adaptive_concurrency=True,
                 )
                 construct_elapsed = time.monotonic() - construct_started_at
                 enter_started_at = time.monotonic()
@@ -171,6 +174,11 @@ class GitLabClient:
                 enter_elapsed = time.monotonic() - enter_started_at
                 self._gql_gl = gql_gl
                 gql = GlabflowGraphQLClient(gql_gl)
+                gql.configure_cache(enabled=True, ttl=600, max_size=1000)
+                gql.configure_retry(max_attempts=3, base_delay=1.0, max_delay=30.0, exponential_base=2)
+                gql.configure_rate_limiting(enabled=True, min_delay=0.1, max_delay=5.0)
+                gql.configure_tracing(enabled=False)
+                gql.configure_complexity(max_score=None)
                 self._gql = gql
                 self._last_graphql_init_total_seconds = time.monotonic() - started_at
                 logger.info(

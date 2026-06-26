@@ -1,108 +1,13 @@
 # Remaining raw GraphQL query strings for operations that have no
 # glabflow-native equivalent yet. See glabflow.graphql for the query
 # builders/functions that replace the removed queries (user lookup,
-# bulk users, timelogs, merge requests, profile combined, current user).
+# bulk users, merge requests, profile combined, current user).
 
-# ── Phase 2: MRs ─────────────────────────────────────────────────────────────
-
-GQL_USER_MRS_AUTHORED = """
-query GetAuthoredMRs($username: String!, $after: String) {
-  user(username: $username) {
-    id
-    username
-    name
-    avatarUrl
-    webUrl
-    authoredMergeRequests(first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id
-        iid
-        title
-        description
-        state
-        webUrl
-        createdAt
-        mergedAt
-        closedAt
-        totalTimeSpent
-        upvotes
-        userNotesCount
-        headPipeline { status }
-        timelogs(first: 100) { nodes { timeSpent spentAt } }
-        commitsWithoutMergeCommits(first: 100) { nodes { sha title authorName authorEmail authoredDate webUrl } }
-        project { id fullPath }
-      }
-    }
-  }
-}
-"""
-
-GQL_USER_MRS_ASSIGNED = """
-query GetAssignedMRs($username: String!, $after: String) {
-  user(username: $username) {
-    assignedMergeRequests(first: 100, after: $after) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id
-        iid
-        title
-        description
-        state
-        webUrl
-        createdAt
-        mergedAt
-        closedAt
-        totalTimeSpent
-        upvotes
-        userNotesCount
-        headPipeline { status }
-        commits(first: 100) { nodes { title sha } }
-        timelogs(first: 100) { nodes { timeSpent spentAt } }
-        project { id fullPath }
-      }
-    }
-  }
-}
-"""
-
-# ── Phase 2: Timelogs ─────────────────────────────────────────────────────────
-
-GQL_USER_TIMELOGS = """
-query GetUserTimelogs($username: String!, $startDate: Time, $endDate: Time, $after: String) {
-  timelogs(username: $username, startDate: $startDate, endDate: $endDate, first: 100, after: $after) {
-    pageInfo { hasNextPage endCursor }
-    nodes {
-      timeSpent
-      spentAt
-      summary
-      issue {
-        id
-        iid
-        title
-        webUrl
-        state
-        projectId
-      }
-      mergeRequest {
-        id
-        iid
-        title
-        webUrl
-        state
-        project { id fullPath }
-      }
-      project { id fullPath }
-    }
-  }
-}
-"""
-
-# ── Phase 3: Issues ───────────────────────────────────────────────────────────
+# ── Issues ────────────────────────────────────────────────────────────────────
 
 GQL_USER_ISSUES_AUTHORED = """
-query GetAuthoredIssues($username: String!, $after: String) {
-  issues(authorUsername: $username, first: 100, after: $after) {
+query GetAuthoredIssues($username: String!, $after: String, $first: Int) {
+  issues(authorUsername: $username, first: $first, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id
@@ -125,8 +30,8 @@ query GetAuthoredIssues($username: String!, $after: String) {
 """
 
 GQL_USER_ISSUES_ASSIGNED = """
-query GetAssignedIssues($username: String!, $after: String) {
-  issues(assigneeUsernames: [$username], first: 100, after: $after) {
+query GetAssignedIssues($username: String!, $after: String, $first: Int) {
+  issues(assigneeUsernames: [$username], first: $first, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id
@@ -217,21 +122,6 @@ query GetMRCommits($fullPath: ID!, $iid: String!, $after: String) {
 """
 
 # ── Utilities ───────────────────────────────────────────────────────────────────
-
-GQL_CURRENT_USER = """
-query CurrentUser {
-  currentUser {
-    id
-    username
-    name
-    avatarUrl
-    webUrl
-    publicEmail
-    createdAt
-    state
-  }
-}
-"""
 
 GQL_PROJECT_FILE = """
 query GetProjectFile($fullPath: ID!, $path: String!, $ref: String!) {

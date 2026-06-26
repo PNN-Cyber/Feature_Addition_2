@@ -75,18 +75,15 @@ async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, di
         gql = await client._ensure_graphql_client()
         user_map: dict[str, dict] = {}
         q = _build_users_query(include_public_email=False)
-        variables: dict = {"usernames": usernames, "after": None, "first": 100}
-        while True:
-            data = await gql.execute(str(q), variables)
-            conn = data.get("users") or {}
-            for node in conn.get("nodes") or []:
-                uname = (node.get("username") or "").lower()
-                if uname:
-                    user_map[uname] = _gql_user_to_dict(node)
-            pi = conn.get("pageInfo") or {}
-            if not pi.get("hasNextPage"):
-                break
-            variables["after"] = pi["endCursor"]
+        async for node in gql.stream(
+            q,
+            connection_path=["users"],
+            variables={"usernames": usernames},
+            page_size=100,
+        ):
+            uname = (node.get("username") or "").lower()
+            if uname:
+                user_map[uname] = _gql_user_to_dict(node)
         logger.info(f"[glabflow/GQL/Users/Bulk] Resolved {len(user_map)}/{len(usernames)} users")
         return user_map
     except Exception as exc:
