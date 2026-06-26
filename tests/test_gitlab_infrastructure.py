@@ -2440,6 +2440,7 @@ class TestIssueStreamPagination:
 
     def test_calls_stream_with_correct_args(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2455,6 +2456,7 @@ class TestIssueStreamPagination:
 
     def test_merges_authored_and_assigned(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2473,6 +2475,7 @@ class TestIssueStreamPagination:
 
     def test_dedup_same_issue_in_both(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2489,6 +2492,7 @@ class TestIssueStreamPagination:
 
     def test_empty_graphql_response(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2501,6 +2505,7 @@ class TestIssueStreamPagination:
 
     def test_project_id_filter(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2519,6 +2524,7 @@ class TestIssueStreamPagination:
 
     def test_tracks_closed_issues(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.issues import (
             get_user_issues_graphql,
         )
@@ -2611,6 +2617,7 @@ class TestMergeRequestStreamPagination:
 
     def test_calls_stream_with_correct_connection_paths(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
             get_user_mrs_graphql,
         )
@@ -2628,6 +2635,7 @@ class TestMergeRequestStreamPagination:
 
     def test_merges_authored_and_assigned_mrs(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
             get_user_mrs_graphql,
         )
@@ -2645,6 +2653,7 @@ class TestMergeRequestStreamPagination:
 
     def test_dedup_same_mr_in_both(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
             get_user_mrs_graphql,
         )
@@ -2661,6 +2670,7 @@ class TestMergeRequestStreamPagination:
 
     def test_tracks_mr_states(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
             get_user_mrs_graphql,
         )
@@ -2682,6 +2692,7 @@ class TestMergeRequestStreamPagination:
 
     def test_empty_graphql_response(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
             get_user_mrs_graphql,
         )
@@ -2756,6 +2767,7 @@ class TestUsersBulkStreamPagination:
 
     def test_calls_stream_with_correct_args(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.users import (
             resolve_users_bulk_async,
         )
@@ -2771,6 +2783,7 @@ class TestUsersBulkStreamPagination:
 
     def test_resolves_usernames(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.users import (
             resolve_users_bulk_async,
         )
@@ -2789,6 +2802,7 @@ class TestUsersBulkStreamPagination:
 
     def test_skips_graphql_when_usernames_empty(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.users import (
             resolve_users_bulk_async,
         )
@@ -2801,6 +2815,7 @@ class TestUsersBulkStreamPagination:
 
     def test_empty_graphql_response(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.users import (
             resolve_users_bulk_async,
         )
@@ -2812,6 +2827,7 @@ class TestUsersBulkStreamPagination:
 
     def test_uses_lowercase_key(self):
         import asyncio
+
         from internship_activity_tracker.infrastructure.gitlab.users import (
             resolve_users_bulk_async,
         )
@@ -2823,3 +2839,240 @@ class TestUsersBulkStreamPagination:
 
         assert "john.doe" in result
         assert result["john.doe"]["username"] == "John.Doe"
+
+
+class TestCommitsStreamPagination:
+    """Regression tests for gql.stream() pagination in commits.get_user_commits_from_mrs_async."""
+
+    def _make_commit_node(self, sha, authored_date="2024-06-15T10:00:00Z"):
+        return {
+            "sha": sha,
+            "title": f"commit {sha[:6]}",
+            "authorName": "John Doe",
+            "authorEmail": "jdoe@example.com",
+            "authoredDate": authored_date,
+            "webUrl": f"https://example.com/commit/{sha}",
+        }
+
+    def _make_mr(self, iid, n_commits=5, project_path="group/project", role="Authored"):
+        return {
+            "iid": iid,
+            "project_path": project_path,
+            "role": role,
+            "_commit_nodes": [self._make_commit_node(f"sha{iid}_{j}") for j in range(n_commits)],
+        }
+
+    def _make_client(self, stream_nodes=None):
+        class FakeStream:
+            def __init__(self):
+                self.nodes = stream_nodes or []
+                self.calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                for node in self.nodes:
+                    yield node
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = FakeStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        client = FakeClient()
+        return client, client._gql
+
+    def test_empty_mrs_list(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        client, gql = self._make_client()
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, []))
+
+        assert commits == []
+        assert stats["total"] == 0
+        assert len(gql.calls) == 0
+
+    def test_all_inline_mrs_no_truncated(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mrs = [self._make_mr(1, n_commits=5), self._make_mr(2, n_commits=3)]
+        client, gql = self._make_client()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, mrs))
+
+        assert len(commits) == 8
+        assert stats["total"] == 8
+        assert len(gql.calls) == 0
+
+    def test_truncated_mr_calls_stream_with_correct_args(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mr = self._make_mr(1, n_commits=100)
+        stream_nodes = [
+            self._make_commit_node("extra1"),
+            self._make_commit_node("extra2"),
+        ]
+        client, gql = self._make_client(stream_nodes)
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert len(gql.calls) == 1
+        call = gql.calls[0]
+        assert call["connection_path"] == [
+            "project",
+            "mergeRequest",
+            "commitsWithoutMergeCommits",
+        ]
+        assert call["variables"] == {"fullPath": "group/project", "iid": "1"}
+        assert call["page_size"] == 50
+        # stream() output replaces the inline 100 truncated nodes
+        assert len(commits) == 2
+        assert stats["total"] == 2
+
+    def test_dedup_across_inline_and_truncated_mrs(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        inline_mr = self._make_mr(1, n_commits=5)
+        truncated_mr = self._make_mr(2, n_commits=100)
+        # Stream returns a node with same sha as inline MR's first commit
+        dup_node = self._make_commit_node("sha1_0")
+        client, gql = self._make_client([dup_node])
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [inline_mr, truncated_mr]))
+
+        # 5 from inline MR + 0 from stream (sha already seen) = 5
+        assert len(commits) == 5
+        assert stats["total"] == 5
+
+    def test_stream_failure_falls_back_to_inline(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        class BrokenStream:
+            calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                if False:
+                    yield
+                raise RuntimeError("GraphQL down")
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = BrokenStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        mr = self._make_mr(1, n_commits=100)
+        client = FakeClient()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert len(commits) == 100  # fell back to inline data
+        assert stats["total"] == 100
+        assert len(BrokenStream.calls) == 1
+
+    def test_mixed_inline_and_truncated(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        inline_mr = self._make_mr(1, n_commits=3)
+        truncated_mr = self._make_mr(2, n_commits=100)
+        mrs = [inline_mr, truncated_mr]
+
+        stream_nodes = [
+            self._make_commit_node("extra1"),
+            self._make_commit_node("extra2"),
+        ]
+        client, gql = self._make_client(stream_nodes)
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, mrs))
+
+        # stream() output replaces truncated MR's inline data
+        assert len(commits) == 5  # 3 from inline MR + 2 from stream
+        assert stats["total"] == 5
+        assert len(gql.calls) == 1
+
+    def test_non_authored_mrs_skipped(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mr = self._make_mr(1, n_commits=5, role="Assigned")
+        client, gql = self._make_client()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert commits == []
+        assert stats["total"] == 0
+        assert len(gql.calls) == 0
