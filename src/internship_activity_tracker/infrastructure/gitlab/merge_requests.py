@@ -134,69 +134,55 @@ async def get_user_mrs_graphql(
     assigned_query = _build_mr_query("Assigned")
 
     async def _paginate_authored() -> None:
-        after = None
-        while True:
-            data = await gql.execute(
-                authored_query,
-                {"username": username, "after": after},
-                skip_complexity_check=True,
-            )
-            conn = ((data.get("user") or {}).get("authoredMergeRequests")) or {}
-            for node in conn.get("nodes") or []:
-                mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
-                if pid_set is not None and mr["project_id"] not in pid_set:
-                    continue
-                if mr_int_id in mrs_dict:
-                    if mrs_dict[mr_int_id]["role"] == "Assigned":
-                        mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
-                else:
-                    mrs_dict[mr_int_id] = mr
-                    stats["total"] += 1
-                    state = mr["state"]
-                    if state == "merged":
-                        stats["merged"] += 1
-                    elif state == "closed":
-                        stats["closed"] += 1
-                    elif state == "opened":
-                        stats["opened"] += 1
-                        stats["pending"] += 1
-            pi = conn.get("pageInfo") or {}
-            if not pi.get("hasNextPage"):
-                break
-            after = pi["endCursor"]
+        async for node in gql.stream(
+            authored_query,
+            connection_path=["user", "authoredMergeRequests"],
+            variables={"username": username},
+            page_size=100,
+        ):
+            mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
+            if pid_set is not None and mr["project_id"] not in pid_set:
+                continue
+            if mr_int_id in mrs_dict:
+                if mrs_dict[mr_int_id]["role"] == "Assigned":
+                    mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
+            else:
+                mrs_dict[mr_int_id] = mr
+                stats["total"] += 1
+                state = mr["state"]
+                if state == "merged":
+                    stats["merged"] += 1
+                elif state == "closed":
+                    stats["closed"] += 1
+                elif state == "opened":
+                    stats["opened"] += 1
+                    stats["pending"] += 1
 
     async def _paginate_assigned() -> None:
-        after = None
-        while True:
-            data = await gql.execute(
-                assigned_query,
-                {"username": username, "after": after},
-                skip_complexity_check=True,
-            )
-            conn = ((data.get("user") or {}).get("assignedMergeRequests")) or {}
-            for node in conn.get("nodes") or []:
-                mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
-                if pid_set is not None and mr["project_id"] not in pid_set:
-                    continue
-                stats["assigned"] += 1
-                if mr_int_id in mrs_dict:
-                    if mrs_dict[mr_int_id]["role"] == "Authored":
-                        mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
-                else:
-                    mrs_dict[mr_int_id] = mr
-                    stats["total"] += 1
-                    state = mr["state"]
-                    if state == "merged":
-                        stats["merged"] += 1
-                    elif state == "closed":
-                        stats["closed"] += 1
-                    elif state == "opened":
-                        stats["opened"] += 1
-                        stats["pending"] += 1
-            pi = conn.get("pageInfo") or {}
-            if not pi.get("hasNextPage"):
-                break
-            after = pi["endCursor"]
+        async for node in gql.stream(
+            assigned_query,
+            connection_path=["user", "assignedMergeRequests"],
+            variables={"username": username},
+            page_size=100,
+        ):
+            mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
+            if pid_set is not None and mr["project_id"] not in pid_set:
+                continue
+            stats["assigned"] += 1
+            if mr_int_id in mrs_dict:
+                if mrs_dict[mr_int_id]["role"] == "Authored":
+                    mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
+            else:
+                mrs_dict[mr_int_id] = mr
+                stats["total"] += 1
+                state = mr["state"]
+                if state == "merged":
+                    stats["merged"] += 1
+                elif state == "closed":
+                    stats["closed"] += 1
+                elif state == "opened":
+                    stats["opened"] += 1
+                    stats["pending"] += 1
 
     await asyncio.gather(_paginate_authored(), _paginate_assigned())
     logger.info(f"[glabflow/GQL/MRs] Fetched {stats['total']} MRs for {username}")

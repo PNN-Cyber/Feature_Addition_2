@@ -87,53 +87,47 @@ async def get_user_issues_graphql(
         }
 
     async def _paginate_authored() -> None:
-        after = None
-        while True:
-            data = await gql.execute(GQL_USER_ISSUES_AUTHORED, {"username": username, "after": after})
-            conn = data.get("issues") or {}
-            for node in conn.get("nodes") or []:
-                iid, issue = _node_to_issue(node, "Author", False)
-                if pid_set is not None and issue["project_id"] not in pid_set:
-                    continue
-                if iid in issues_dict:
-                    if issues_dict[iid]["role"] == "Assigned":
-                        issues_dict[iid]["role"] = "Authored & Assigned"
-                else:
-                    issues_dict[iid] = issue
-                    stats["total"] += 1
-                    if issue["state"] == "opened":
-                        stats["opened"] += 1
-                    elif issue["state"] == "closed":
-                        stats["closed"] += 1
-            pi = conn.get("pageInfo") or {}
-            if not pi.get("hasNextPage"):
-                break
-            after = pi["endCursor"]
+        async for node in gql.stream(
+            GQL_USER_ISSUES_AUTHORED,
+            connection_path=["issues"],
+            variables={"username": username},
+            page_size=100,
+        ):
+            iid, issue = _node_to_issue(node, "Author", False)
+            if pid_set is not None and issue["project_id"] not in pid_set:
+                continue
+            if iid in issues_dict:
+                if issues_dict[iid]["role"] == "Assigned":
+                    issues_dict[iid]["role"] = "Authored & Assigned"
+            else:
+                issues_dict[iid] = issue
+                stats["total"] += 1
+                if issue["state"] == "opened":
+                    stats["opened"] += 1
+                elif issue["state"] == "closed":
+                    stats["closed"] += 1
 
     async def _paginate_assigned() -> None:
-        after = None
-        while True:
-            data = await gql.execute(GQL_USER_ISSUES_ASSIGNED, {"username": username, "after": after})
-            conn = data.get("issues") or {}
-            for node in conn.get("nodes") or []:
-                iid, issue = _node_to_issue(node, "Assigned", True)
-                if pid_set is not None and issue["project_id"] not in pid_set:
-                    continue
-                stats["assigned"] += 1
-                if iid in issues_dict:
-                    if issues_dict[iid]["role"] == "Author":
-                        issues_dict[iid]["role"] = "Authored & Assigned"
-                else:
-                    issues_dict[iid] = issue
-                    stats["total"] += 1
-                    if issue["state"] == "opened":
-                        stats["opened"] += 1
-                    elif issue["state"] == "closed":
-                        stats["closed"] += 1
-            pi = conn.get("pageInfo") or {}
-            if not pi.get("hasNextPage"):
-                break
-            after = pi["endCursor"]
+        async for node in gql.stream(
+            GQL_USER_ISSUES_ASSIGNED,
+            connection_path=["issues"],
+            variables={"username": username},
+            page_size=100,
+        ):
+            iid, issue = _node_to_issue(node, "Assigned", True)
+            if pid_set is not None and issue["project_id"] not in pid_set:
+                continue
+            stats["assigned"] += 1
+            if iid in issues_dict:
+                if issues_dict[iid]["role"] == "Author":
+                    issues_dict[iid]["role"] = "Authored & Assigned"
+            else:
+                issues_dict[iid] = issue
+                stats["total"] += 1
+                if issue["state"] == "opened":
+                    stats["opened"] += 1
+                elif issue["state"] == "closed":
+                    stats["closed"] += 1
 
     await asyncio.gather(_paginate_authored(), _paginate_assigned())
     logger.info(f"[GraphQL/Issues] Fetched {stats['total']} issues for {username}")
