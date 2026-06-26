@@ -468,6 +468,41 @@ class CorpusClient:
         data = response.json()
         return data if isinstance(data, dict) else {}
 
+    def resolve_standup_category_ids(self) -> dict[str, str]:
+        """Resolve Internship and Stand-Up category names to their Corpus IDs.
+
+        Returns:
+            Dict mapping canonical name ("Internship", "Stand-Up") to category ID.
+
+        Raises:
+            Exception if either category cannot be resolved.
+        """
+        categories = self.fetch_categories()
+        result: dict[str, str] = {}
+
+        def _norm(value: str) -> str:
+            return re.sub(r"[^a-z0-9]", "", value.strip().lower())
+
+        target_keys = {_norm("Internship"): "Internship", _norm("Standup"): "Stand-Up", _norm("Stand-Up"): "Stand-Up"}
+
+        for cat in categories:
+            cat_id: str | None = cat.get("id")
+            if not cat_id:
+                continue
+            for field in ("name", "title"):
+                val = cat.get(field)
+                if val:
+                    normalized = _norm(str(val))
+                    canon = target_keys.get(normalized)
+                    if canon and canon not in result:
+                        result[canon] = cat_id
+
+        for name in ("Internship", "Stand-Up"):
+            if name not in result:
+                raise Exception(f"Could not resolve category '{name}' from Corpus categories")
+
+        return result
+
     def verify_location(self, latitude: float, longitude: float) -> dict[str, Any]:
         url = f"{self.base_url}/api/v1/location/verify-location"
         headers = self._headers()

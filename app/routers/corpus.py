@@ -197,7 +197,14 @@ async def finalize_upload(
     longitude = _parse_optional_float("longitude")
     use_uid_filename = str(form.get("use_uid_filename", "false"))
 
-    parsed_category_ids = _parse_form_list(form, "category_ids")
+    try:
+        cat_ids = client.resolve_standup_category_ids()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Cannot resolve standup categories: {exc}",
+        )
+
     parsed_tags = _parse_form_list(form, "tags")
 
     try:
@@ -211,7 +218,7 @@ async def finalize_upload(
                 "upload_uuid": upload_uuid,
                 "title": title,
                 "description": description,
-                "category_ids": json.dumps(parsed_category_ids),
+                "category_ids": json.dumps([cat_ids["Internship"], cat_ids["Stand-Up"]]),
                 "tags": json.dumps(parsed_tags) if parsed_tags else None,
                 "user_id": resolved_user_id,
                 "media_type": media_type,

@@ -743,31 +743,29 @@ def _fetch_normalized_user_audios(
 ) -> list[dict[str, Any]]:
     client = _build_corpus_client(corpus_token)
     last_exc: Exception | None = None
-    records: list[dict[str, Any]] = []
+    contributions: list[dict[str, Any]] = []
 
     for attempt in range(CORPUS_FETCH_MAX_RETRIES + 1):
         try:
-            records = client.fetch_records(corpus_username)
+            contributions = client.fetch_audio_contributions(corpus_username)
             break
         except Exception as exc:
             last_exc = exc
             if attempt >= CORPUS_FETCH_MAX_RETRIES or not _is_transient_corpus_error(exc):
                 raise AppError(
-                    f"Unable to load Corpus records for {corpus_username}: {exc}",
+                    f"Unable to load Corpus audio contributions for {corpus_username}: {exc}",
                     status_code=502,
                 ) from exc
             time.sleep(0.25 * (attempt + 1))
     else:  # pragma: no cover - loop exits via break or raise
         raise AppError(
-            f"Unable to load Corpus records for {corpus_username}: {last_exc or 'Unknown error'}",
+            f"Unable to load Corpus audio contributions for {corpus_username}: {last_exc or 'Unknown error'}",
             status_code=502,
         )
 
     audios: list[dict[str, Any]] = []
-    for index, record in enumerate(records):
+    for index, record in enumerate(contributions):
         if not isinstance(record, dict):
-            continue
-        if not _is_audio_record(record):
             continue
         normalized = _normalize_audio_record(
             record,
