@@ -1634,6 +1634,21 @@ class TestGitLabClientGraphqlInit:
             def __init__(self, gl):
                 self.gl = gl
 
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
         gitlab_client = client_module.GitLabClient(
             "https://code.swecha.org",
             "oauth-token",
@@ -2174,10 +2189,10 @@ class TestCorpusSharedCaches:
         assert len(c2.fetch_records("Alice", start_date="2024-06-01", end_date="2024-06-30")) == 1
         assert len(calls) == 2
 
-    def test_audio_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
+    def test_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
         from internship_activity_tracker.infrastructure.corpus import client as corpus_client
 
-        corpus_client._AUDIO_CACHE.clear()
+        corpus_client._CONTRIBUTIONS_CACHE.clear()
         calls: list[str] = []
 
         class FakeResponse:
@@ -2200,8 +2215,8 @@ class TestCorpusSharedCaches:
         c2 = corpus_client.CorpusClient("https://api.corpus.swecha.org")
         c2.token = "token"
 
-        assert c1.fetch_audio_contributions("Alice") == [{"id": "a1"}]
-        assert c2.fetch_audio_contributions("Alice") == [{"id": "a1"}]
+        assert c1.fetch_user_contributions("Alice") == [{"id": "a1"}]
+        assert c2.fetch_user_contributions("Alice") == [{"id": "a1"}]
         assert len(calls) == 1
 
 
@@ -2351,3 +2366,713 @@ class TestStandupAudioCacheReuse:
         )
 
         assert stats["fetched_count"] == 1
+
+
+# ── gql.stream() pagination regression tests ──
+
+
+class TestIssueStreamPagination:
+    """Regression tests for gql.stream() pagination in issues.get_user_issues_graphql."""
+
+    @staticmethod
+    def _make_issue_node(gid, iid, project_id=100, state="opened"):
+        return {
+            "id": f"gid://gitlab/Issue/{gid}",
+            "iid": iid,
+            "title": f"Issue {gid}",
+            "description": f"Desc {gid}",
+            "state": state,
+            "webUrl": f"https://example.com/{gid}",
+            "createdAt": "2024-06-01T00:00:00Z",
+            "closedAt": None if state == "opened" else "2024-06-05T00:00:00Z",
+            "totalTimeSpent": 0,
+            "projectId": f"gid://gitlab/Project/{project_id}",
+            "labels": {"nodes": []},
+            "milestone": None,
+            "timelogs": {"nodes": []},
+        }
+
+    @staticmethod
+    def _make_client(authored_nodes=None, assigned_nodes=None):
+        class FakeStream:
+            def __init__(self):
+                self.authored = authored_nodes or []
+                self.assigned = assigned_nodes or []
+                self.calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                src = self.authored if "Authored" in query else self.assigned
+                for node in src:
+                    yield node
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = FakeStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        client = FakeClient()
+        return client, client._gql
+
+    def test_calls_stream_with_correct_args(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        client, gql = self._make_client()
+        asyncio.run(get_user_issues_graphql(client, "jdoe"))
+
+        assert len(gql.calls) == 2
+        for call in gql.calls:
+            assert call["connection_path"] == ["issues"]
+            assert call["variables"] == {"username": "jdoe"}
+            assert call["page_size"] == 100
+
+    def test_merges_authored_and_assigned(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        n1 = self._make_issue_node(1, 1)
+        n2 = self._make_issue_node(2, 2)
+        client, _ = self._make_client([n1], [n2])
+
+        issues, stats = asyncio.run(get_user_issues_graphql(client, "jdoe"))
+
+        assert len(issues) == 2
+        assert stats["total"] == 2
+        assert stats["assigned"] == 1
+        assert stats["opened"] == 2
+        assert {i["role"] for i in issues} == {"Author", "Assigned"}
+
+    def test_dedup_same_issue_in_both(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        n = self._make_issue_node(1, 1)
+        client, _ = self._make_client([n], [n])
+
+        issues, stats = asyncio.run(get_user_issues_graphql(client, "jdoe"))
+
+        assert len(issues) == 1
+        assert issues[0]["role"] == "Authored & Assigned"
+        assert stats["total"] == 1
+        assert stats["assigned"] == 1
+
+    def test_empty_graphql_response(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        client, _ = self._make_client()
+        issues, stats = asyncio.run(get_user_issues_graphql(client, "jdoe"))
+
+        assert issues == []
+        assert stats == {"total": 0, "opened": 0, "closed": 0, "assigned": 0}
+
+    def test_project_id_filter(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        authored = [
+            self._make_issue_node(1, 1, project_id=100),
+            self._make_issue_node(2, 2, project_id=200),
+        ]
+        client, _ = self._make_client(authored_nodes=authored)
+
+        issues, stats = asyncio.run(get_user_issues_graphql(client, "jdoe", project_ids=[100]))
+
+        assert len(issues) == 1
+        assert issues[0]["project_id"] == 100
+        assert stats["total"] == 1
+
+    def test_tracks_closed_issues(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.issues import (
+            get_user_issues_graphql,
+        )
+
+        authored = [self._make_issue_node(1, 1, state="closed")]
+        assigned = [self._make_issue_node(2, 2, state="opened")]
+        client, _ = self._make_client(authored, assigned)
+
+        _, stats = asyncio.run(get_user_issues_graphql(client, "jdoe"))
+
+        assert stats["opened"] == 1
+        assert stats["closed"] == 1
+        assert stats["total"] == 2
+
+
+class TestMergeRequestStreamPagination:
+    """Regression tests for gql.stream() pagination in merge_requests.get_user_mrs_graphql."""
+
+    @staticmethod
+    def _make_mr_node(gid, iid, project_id=10, state="opened"):
+        return {
+            "id": f"gid://gitlab/MergeRequest/{gid}",
+            "iid": iid,
+            "title": f"MR {gid}",
+            "description": f"Desc {gid}",
+            "state": state,
+            "webUrl": f"https://example.com/{gid}",
+            "createdAt": "2024-06-01T00:00:00Z",
+            "mergedAt": None if state != "merged" else "2024-06-10T00:00:00Z",
+            "closedAt": None if state != "closed" else "2024-06-10T00:00:00Z",
+            "updatedAt": "2024-06-02T00:00:00Z",
+            "totalTimeSpent": 0,
+            "upvotes": 0,
+            "userNotesCount": 0,
+            "headPipeline": None,
+            "commits": {"nodes": []},
+            "timelogs": {"nodes": []},
+            "project": {
+                "id": f"gid://gitlab/Project/{project_id}",
+                "fullPath": "group/project",
+            },
+            "author": {"username": "jdoe", "name": "jdoe"},
+        }
+
+    @staticmethod
+    def _make_client(authored_nodes=None, assigned_nodes=None):
+        class FakeStream:
+            def __init__(self):
+                self.authored = authored_nodes or []
+                self.assigned = assigned_nodes or []
+                self.calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                src = self.authored if "Authored" in query else self.assigned
+                for node in src:
+                    yield node
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = FakeStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        client = FakeClient()
+        return client, client._gql
+
+    def test_calls_stream_with_correct_connection_paths(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
+            get_user_mrs_graphql,
+        )
+
+        client, gql = self._make_client()
+        asyncio.run(get_user_mrs_graphql(client, "jdoe"))
+
+        assert len(gql.calls) == 2
+        paths = {tuple(c["connection_path"]) for c in gql.calls}
+        assert ("user", "authoredMergeRequests") in paths
+        assert ("user", "assignedMergeRequests") in paths
+        for call in gql.calls:
+            assert call["variables"] == {"username": "jdoe"}
+            assert call["page_size"] == 100
+
+    def test_merges_authored_and_assigned_mrs(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
+            get_user_mrs_graphql,
+        )
+
+        n1 = self._make_mr_node(1, 1)
+        n2 = self._make_mr_node(2, 2)
+        client, _ = self._make_client([n1], [n2])
+
+        mrs, stats = asyncio.run(get_user_mrs_graphql(client, "jdoe"))
+
+        assert len(mrs) == 2
+        assert stats["total"] == 2
+        assert stats["assigned"] == 1
+        assert {m["role"] for m in mrs} == {"Authored", "Assigned"}
+
+    def test_dedup_same_mr_in_both(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
+            get_user_mrs_graphql,
+        )
+
+        n = self._make_mr_node(1, 1)
+        client, _ = self._make_client([n], [n])
+
+        mrs, stats = asyncio.run(get_user_mrs_graphql(client, "jdoe"))
+
+        assert len(mrs) == 1
+        assert mrs[0]["role"] == "Authored & Assigned"
+        assert stats["total"] == 1
+        assert stats["assigned"] == 1
+
+    def test_tracks_mr_states(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
+            get_user_mrs_graphql,
+        )
+
+        authored = [
+            self._make_mr_node(1, 1, state="merged"),
+            self._make_mr_node(2, 2, state="closed"),
+            self._make_mr_node(3, 3, state="opened"),
+        ]
+        client, _ = self._make_client(authored_nodes=authored)
+
+        _, stats = asyncio.run(get_user_mrs_graphql(client, "jdoe"))
+
+        assert stats["total"] == 3
+        assert stats["merged"] == 1
+        assert stats["closed"] == 1
+        assert stats["opened"] == 1
+        assert stats["pending"] == 1
+
+    def test_empty_graphql_response(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import (
+            get_user_mrs_graphql,
+        )
+
+        client, _ = self._make_client()
+        mrs, stats = asyncio.run(get_user_mrs_graphql(client, "jdoe"))
+
+        assert mrs == []
+        expected = {"total": 0, "merged": 0, "closed": 0, "opened": 0, "pending": 0, "assigned": 0}
+        assert stats == expected
+
+
+class TestUsersBulkStreamPagination:
+    """Regression tests for gql.stream() pagination in users.resolve_users_bulk_async."""
+
+    @staticmethod
+    def _make_user_node(gid, username):
+        return {
+            "id": f"gid://gitlab/User/{gid}",
+            "username": username,
+            "name": username,
+            "avatarUrl": None,
+            "webUrl": f"https://example.com/{username}",
+            "publicEmail": None,
+            "createdAt": "2024-01-01T00:00:00Z",
+            "state": "active",
+        }
+
+    @staticmethod
+    def _make_client(users_nodes=None):
+        class FakeStream:
+            def __init__(self):
+                self.nodes = users_nodes or []
+                self.calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                for node in self.nodes:
+                    yield node
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = FakeStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        client = FakeClient()
+        return client, client._gql
+
+    def test_calls_stream_with_correct_args(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            resolve_users_bulk_async,
+        )
+
+        client, gql = self._make_client()
+        asyncio.run(resolve_users_bulk_async(client, ["jdoe"]))
+
+        assert len(gql.calls) == 1
+        call = gql.calls[0]
+        assert call["connection_path"] == ["users"]
+        assert call["variables"] == {"usernames": ["jdoe"]}
+        assert call["page_size"] == 100
+
+    def test_resolves_usernames(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            resolve_users_bulk_async,
+        )
+
+        nodes = [
+            self._make_user_node(1, "jdoe"),
+            self._make_user_node(2, "alice"),
+        ]
+        client, _ = self._make_client(nodes)
+
+        result = asyncio.run(resolve_users_bulk_async(client, ["jdoe", "alice"]))
+
+        assert len(result) == 2
+        assert result["jdoe"]["id"] == 1
+        assert result["alice"]["id"] == 2
+
+    def test_skips_graphql_when_usernames_empty(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            resolve_users_bulk_async,
+        )
+
+        client, gql = self._make_client()
+        result = asyncio.run(resolve_users_bulk_async(client, []))
+
+        assert result == {}
+        assert len(gql.calls) == 0
+
+    def test_empty_graphql_response(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            resolve_users_bulk_async,
+        )
+
+        client, _ = self._make_client()
+        result = asyncio.run(resolve_users_bulk_async(client, ["nobody"]))
+
+        assert result == {}
+
+    def test_uses_lowercase_key(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.users import (
+            resolve_users_bulk_async,
+        )
+
+        nodes = [self._make_user_node(1, "John.Doe")]
+        client, _ = self._make_client(nodes)
+
+        result = asyncio.run(resolve_users_bulk_async(client, ["John.Doe"]))
+
+        assert "john.doe" in result
+        assert result["john.doe"]["username"] == "John.Doe"
+
+
+class TestCommitsStreamPagination:
+    """Regression tests for gql.stream() pagination in commits.get_user_commits_from_mrs_async."""
+
+    def _make_commit_node(self, sha, authored_date="2024-06-15T10:00:00Z"):
+        return {
+            "sha": sha,
+            "title": f"commit {sha[:6]}",
+            "authorName": "John Doe",
+            "authorEmail": "jdoe@example.com",
+            "authoredDate": authored_date,
+            "webUrl": f"https://example.com/commit/{sha}",
+        }
+
+    def _make_mr(self, iid, n_commits=5, project_path="group/project", role="Authored"):
+        return {
+            "iid": iid,
+            "project_path": project_path,
+            "role": role,
+            "_commit_nodes": [self._make_commit_node(f"sha{iid}_{j}") for j in range(n_commits)],
+        }
+
+    def _make_client(self, stream_nodes=None):
+        class FakeStream:
+            def __init__(self):
+                self.nodes = stream_nodes or []
+                self.calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                for node in self.nodes:
+                    yield node
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = FakeStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        client = FakeClient()
+        return client, client._gql
+
+    def test_empty_mrs_list(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        client, gql = self._make_client()
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, []))
+
+        assert commits == []
+        assert stats["total"] == 0
+        assert len(gql.calls) == 0
+
+    def test_all_inline_mrs_no_truncated(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mrs = [self._make_mr(1, n_commits=5), self._make_mr(2, n_commits=3)]
+        client, gql = self._make_client()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, mrs))
+
+        assert len(commits) == 8
+        assert stats["total"] == 8
+        assert len(gql.calls) == 0
+
+    def test_truncated_mr_calls_stream_with_correct_args(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mr = self._make_mr(1, n_commits=100)
+        stream_nodes = [
+            self._make_commit_node("extra1"),
+            self._make_commit_node("extra2"),
+        ]
+        client, gql = self._make_client(stream_nodes)
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert len(gql.calls) == 1
+        call = gql.calls[0]
+        assert call["connection_path"] == [
+            "project",
+            "mergeRequest",
+            "commitsWithoutMergeCommits",
+        ]
+        assert call["variables"] == {"fullPath": "group/project", "iid": "1"}
+        assert call["page_size"] == 50
+        # stream() output replaces the inline 100 truncated nodes
+        assert len(commits) == 2
+        assert stats["total"] == 2
+
+    def test_dedup_across_inline_and_truncated_mrs(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        inline_mr = self._make_mr(1, n_commits=5)
+        truncated_mr = self._make_mr(2, n_commits=100)
+        # Stream returns a node with same sha as inline MR's first commit
+        dup_node = self._make_commit_node("sha1_0")
+        client, gql = self._make_client([dup_node])
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [inline_mr, truncated_mr]))
+
+        # 5 from inline MR + 0 from stream (sha already seen) = 5
+        assert len(commits) == 5
+        assert stats["total"] == 5
+
+    def test_stream_failure_falls_back_to_inline(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        class BrokenStream:
+            calls = []
+
+            async def stream(self, query, *, connection_path, variables, page_size=100):
+                self.calls.append(
+                    {
+                        "query": query[:60],
+                        "connection_path": connection_path,
+                        "variables": variables,
+                        "page_size": page_size,
+                    }
+                )
+                if False:
+                    yield
+                raise RuntimeError("GraphQL down")
+
+            def configure_cache(self, **kwargs):
+                pass
+
+            def configure_retry(self, **kwargs):
+                pass
+
+            def configure_rate_limiting(self, **kwargs):
+                pass
+
+            def configure_tracing(self, **kwargs):
+                pass
+
+            def configure_complexity(self, **kwargs):
+                pass
+
+        class FakeClient:
+            def __init__(self):
+                self._gql = BrokenStream()
+
+            async def _ensure_graphql_client(self):
+                return self._gql
+
+        mr = self._make_mr(1, n_commits=100)
+        client = FakeClient()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert len(commits) == 100  # fell back to inline data
+        assert stats["total"] == 100
+        assert len(BrokenStream.calls) == 1
+
+    def test_mixed_inline_and_truncated(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        inline_mr = self._make_mr(1, n_commits=3)
+        truncated_mr = self._make_mr(2, n_commits=100)
+        mrs = [inline_mr, truncated_mr]
+
+        stream_nodes = [
+            self._make_commit_node("extra1"),
+            self._make_commit_node("extra2"),
+        ]
+        client, gql = self._make_client(stream_nodes)
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, mrs))
+
+        # stream() output replaces truncated MR's inline data
+        assert len(commits) == 5  # 3 from inline MR + 2 from stream
+        assert stats["total"] == 5
+        assert len(gql.calls) == 1
+
+    def test_non_authored_mrs_skipped(self):
+        import asyncio
+
+        from internship_activity_tracker.infrastructure.gitlab.commits import (
+            get_user_commits_from_mrs_async,
+        )
+
+        mr = self._make_mr(1, n_commits=5, role="Assigned")
+        client, gql = self._make_client()
+
+        commits, stats = asyncio.run(get_user_commits_from_mrs_async(client, [mr]))
+
+        assert commits == []
+        assert stats["total"] == 0
+        assert len(gql.calls) == 0

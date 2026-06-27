@@ -299,14 +299,13 @@ async def get_user_commits_from_mrs_async(
                 iid = str(mr["iid"])
                 nodes: list[tuple[dict, str]] = []
                 try:
-                    async for page in gql.paginate(
+                    async for node in gql.stream(
                         GQL_MR_COMMITS,
+                        connection_path=["project", "mergeRequest", "commitsWithoutMergeCommits"],
                         variables={"fullPath": pname, "iid": iid},
-                        page_info_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "pageInfo"],
-                        nodes_path=["project", "mergeRequest", "commitsWithoutMergeCommits", "nodes"],
+                        page_size=50,
                     ):
-                        for node in page or []:
-                            nodes.append((node, pname))
+                        nodes.append((node, pname))
                 except Exception as exc:
                     logger.warning("[commits/gql] Full fetch failed for %s!%s, using inline: %s", pname, iid, exc)
                     # Fallback: use the truncated inline data we already have

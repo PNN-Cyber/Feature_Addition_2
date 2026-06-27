@@ -129,6 +129,10 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
     with patch("app.routers.corpus.CorpusClient") as MockClient:
         instance = MockClient.return_value
         instance._resolve_user_to_uuid.return_value = "resolved-uuid"
+        instance.resolve_standup_category_ids.return_value = {
+            "Internship": "cat-intern",
+            "Stand-Up": "cat-standup",
+        }
         instance.finalize_upload.return_value = {"id": "rec1"}
 
         response = api_client.post(
@@ -155,7 +159,7 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
         instance._resolve_user_to_uuid.assert_called_once_with("alice")
 
         forwarded = instance.finalize_upload.call_args[0][0]
-        assert forwarded["category_ids"] == json.dumps(["cat1", "cat2"])
+        assert forwarded["category_ids"] == json.dumps(["cat-intern", "cat-standup"])
         assert forwarded["tags"] == json.dumps(["alice", "#standup"])
         assert "tagged_usernames" not in forwarded
         assert "hashtags" not in forwarded
@@ -227,3 +231,103 @@ def test_finalize_upload_invalid_longitude_returns_422(api_client: TestClient) -
     response = api_client.post("/api/corpus/records/upload", data=payload)
     assert response.status_code == 422
     assert "longitude" in response.text.lower()
+
+
+def test_resolve_standup_category_ids_resolves_both(monkeypatch: pytest.MonkeyPatch) -> None:
+    from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+    corpus_client._CATEGORY_CACHE.clear()
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [
+                {"id": "cat-intern", "name": "Internship"},
+                {"id": "cat-standup", "name": "Stand-Up"},
+            ]
+
+    def fake_get(url, headers=None, timeout=None, params=None):
+        return FakeResponse()
+
+    monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+    c = corpus_client.CorpusClient("https://example.com")
+    c.token = "token"
+    result = c.resolve_standup_category_ids()
+    assert result == {"Internship": "cat-intern", "Stand-Up": "cat-standup"}
+
+
+def test_resolve_standup_category_ids_raises_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+    corpus_client._CATEGORY_CACHE.clear()
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [{"id": "cat-other", "name": "Other"}]
+
+    def fake_get(url, headers=None, timeout=None, params=None):
+        return FakeResponse()
+
+    monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+    c = corpus_client.CorpusClient("https://example.com")
+    c.token = "token"
+    with pytest.raises(Exception, match="Could not resolve category 'Internship'"):
+        c.resolve_standup_category_ids()
+
+
+def test_finalize_upload_auto_injects_standup_categories(api_client: TestClient) -> None:
+    with patch("app.routers.corpus.CorpusClient") as MockClient:
+        instance = MockClient.return_value
+        instance._resolve_user_to_uuid.return_value = "resolved-uuid"
+        instance.resolve_standup_category_ids.return_value = {
+            "Internship": "cat-intern",
+            "Stand-Up": "cat-standup",
+        }
+        instance.finalize_upload.return_value = {"id": "rec1"}
+
+        response = api_client.post(
+            "/api/corpus/records/upload",
+            data={
+                "upload_uuid": "uuid",
+                "title": "Test",
+                "description": "A test recording",
+                "category_ids": '["ignored-cat"]',
+                "tags": '["alice"]',
+                "user_id": "alice",
+                "media_type": "audio",
+                "latitude": "17.44",
+                "longitude": "78.35",
+                "use_uid_filename": "false",
+                "total_chunks": "1",
+                "filename": "test.webm",
+                "release_rights": "creator",
+                "language": "english",
+            },
+        )
+
+        assert response.status_code == 200
+        forwarded = instance.finalize_upload.call_args[0][0]
+        assert forwarded["category_ids"] == json.dumps(["cat-intern", "cat-standup"])
+        assert forwarded["tags"] == json.dumps(["alice"])
+        assert forwarded["user_id"] == "resolved-uuid"
+
+
+def test_finalize_upload_fails_when_categories_unresolvable(api_client: TestClient) -> None:
+    with patch("app.routers.corpus.CorpusClient") as MockClient:
+        instance = MockClient.return_value
+        instance.resolve_standup_category_ids.side_effect = Exception("Category 'Internship' not found")
+
+        response = api_client.post(
+            "/api/corpus/records/upload",
+            data=_valid_payload(),
+        )
+
+        assert response.status_code == 502
+        assert "Internship" in response.text

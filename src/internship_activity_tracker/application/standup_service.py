@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
-from typing import Any
+from typing import Any, Sequence
 from zoneinfo import ZoneInfo
 
 import requests
@@ -16,9 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.exceptions import AppError, ForbiddenError, NotFoundError
-from internship_activity_tracker.application.serializers import team_to_dict, user_to_dict
+from internship_activity_tracker.application.serializers import batch_to_dict, user_to_dict
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
-from internship_activity_tracker.infrastructure.models import Team, User
+from internship_activity_tracker.infrastructure.models import Batch, Team, User
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +38,9 @@ STANDUP_SLOT_DEFINITIONS = [
     {
         "slot_id": "S1",
         "label": "Standup 1",
-        "window_label": "08:00-09:30",
+        "window_label": "08:00-08:30",
         "start_minutes": 8 * 60,
-        "end_minutes": 9 * 60 + 30,
-        "late_cutoff_minutes": 12 * 60,
+        "end_minutes": 8 * 60 + 30,
     },
     {
         "slot_id": "S2",
@@ -49,7 +48,6 @@ STANDUP_SLOT_DEFINITIONS = [
         "window_label": "12:00-12:30",
         "start_minutes": 12 * 60,
         "end_minutes": 12 * 60 + 30,
-        "late_cutoff_minutes": 14 * 60,
     },
     {
         "slot_id": "S3",
@@ -57,7 +55,6 @@ STANDUP_SLOT_DEFINITIONS = [
         "window_label": "14:00-14:30",
         "start_minutes": 14 * 60,
         "end_minutes": 14 * 60 + 30,
-        "late_cutoff_minutes": 16 * 60 + 30,
     },
     {
         "slot_id": "S4",
@@ -65,9 +62,10 @@ STANDUP_SLOT_DEFINITIONS = [
         "window_label": "16:30-17:00",
         "start_minutes": 16 * 60 + 30,
         "end_minutes": 17 * 60,
-        "late_cutoff_minutes": 23 * 60 + 59,
     },
 ]
+STANDUP_ACCEPTANCE_START_SECONDS = 8 * 60 * 60
+STANDUP_ACCEPTANCE_END_SECONDS = 17 * 60 * 60 + 30 * 60
 
 
 def _parse_date_key(value: str) -> date:
@@ -336,23 +334,40 @@ def _normalize_audio_record(
     }
 
 
-def _scoped_teams(session: Session, actor: User) -> list[Team]:
-    query = select(Team).options(selectinload(Team.members), selectinload(Team.batch)).order_by(Team.name)
-    teams = session.scalars(query).all()
+def _standup_accessible_batches(session: Session, actor: User) -> Sequence[Batch]:
+    query = select(Batch).options(selectinload(Batch.teams), selectinload(Batch.users)).order_by(Batch.name)
+    batches = session.scalars(query).all()
     if actor.role == "admin":
-        # pyrefly: ignore [bad-return]
-        return teams
+        return batches
     if actor.role == "mentor":
-        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
-        return [team for team in teams if team.batch_id in allowed]
-    if actor.team_id:
-        return [team for team in teams if team.id == actor.team_id]
-    return [team for team in teams if actor.batch_id and team.batch_id == actor.batch_id]
+        allowed_batch_ids = {assignment.batch_id for assignment in actor.mentor_batches}
+        return [batch for batch in batches if batch.id in allowed_batch_ids]
+    if actor.batch_id:
+        return [batch for batch in batches if batch.id == actor.batch_id]
+    return []
 
 
-def _accessible_users(session: Session, actor: User, *, interns_only: bool = False) -> list[User]:
-    teams = _scoped_teams(session, actor)
-    batch_ids = {team.batch_id for team in teams}
+def _resolve_standup_batch_id(session: Session, actor: User, requested_batch_id: int | None) -> int | None:
+    if actor.role == "intern":
+        return actor.batch_id
+
+    accessible_batches = _standup_accessible_batches(session, actor)
+    accessible_batch_ids = {batch.id for batch in accessible_batches}
+    if requested_batch_id is None:
+        return accessible_batches[0].id if accessible_batches else None
+    if requested_batch_id not in accessible_batch_ids:
+        raise ForbiddenError("You do not have access to this batch.")
+    return requested_batch_id
+
+
+def _accessible_users(
+    session: Session,
+    actor: User,
+    *,
+    interns_only: bool = False,
+    batch_id: int | None = None,
+) -> list[User]:
+    selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
     query = (
         select(User)
         .options(selectinload(User.team), selectinload(User.batch), selectinload(User.mentor_batches))
@@ -364,78 +379,41 @@ def _accessible_users(session: Session, actor: User, *, interns_only: bool = Fal
         if interns_only and user.role != "intern":
             continue
         if actor.role == "admin":
+            if selected_batch_id is not None and user.batch_id != selected_batch_id:
+                continue
             filtered.append(user)
             continue
         if actor.role == "mentor":
-            if user.batch_id and user.batch_id in batch_ids:
+            if selected_batch_id is not None and user.batch_id == selected_batch_id:
                 filtered.append(user)
-            continue
-        if actor.team_id:
-            if user.team_id == actor.team_id:
-                filtered.append(user)
-            continue
-        if actor.batch_id and user.batch_id == actor.batch_id:
-            filtered.append(user)
             continue
         if user.id == actor.id:
             filtered.append(user)
-    return filtered
-
-
-def _standup_dashboard(session: Session, actor: User) -> dict[str, Any]:
-    teams = _scoped_teams(session, actor)
-    members = [member for team in teams for member in team.members]
-    return {
-        "teams": [
-            {
-                "id": team.id,
-                "name": team.name,
-                "batch_id": team.batch_id,
-                "batch_name": team.batch.name if team.batch else "",
-                "member_count": len(team.members),
-                "members": [
-                    {
-                        "id": member.id,
-                        "name": member.name,
-                        "corpus_username": member.corpus_username,
-                        "gitlab_username": member.gitlab_username or "",
-                    }
-                    for member in sorted(team.members, key=lambda item: item.name.lower())
-                ],
-            }
-            for team in teams
-        ],
-        "summary": {"team_count": len(teams), "member_count": len(members)},
-    }
-
-
-def _standup_analytics(session: Session, actor: User) -> dict[str, Any]:
-    teams = _scoped_teams(session, actor)
-    batch_counts = Counter(team.batch.name if team.batch else "Unassigned" for team in teams)
-    return {
-        "scope": actor.role,
-        "team_count": len(teams),
-        "batch_breakdown": [{"batch_name": name, "team_count": count} for name, count in sorted(batch_counts.items())],
-    }
+    return sorted(filtered, key=lambda user: user.name.lower())
 
 
 def standup_overview(session: Session, actor: User) -> dict[str, Any]:
-    teams = _scoped_teams(session, actor)
-    users = [
-        user_to_dict(member) for team in teams for member in sorted(team.members, key=lambda item: item.name.lower())
-    ]
-    current_team = None
-    if actor.team_id:
-        for team in teams:
-            if team.id == actor.team_id:
-                current_team = team_to_dict(team)
-                break
+    batches = _standup_accessible_batches(session, actor)
+    users = [user_to_dict(user) for user in _accessible_users(session, actor, interns_only=True)]
+    selected_batch_id = _resolve_standup_batch_id(session, actor, None)
+    selected_batch = next((batch for batch in batches if batch.id == selected_batch_id), None)
+    batch_breakdown = Counter(user.get("batch_name") or "Unassigned" for user in users)
     return {
         "scope": actor.role,
-        "dashboard": _standup_dashboard(session, actor),
-        "analytics": _standup_analytics(session, actor),
-        "team": current_team,
-        "teams": [team_to_dict(team) for team in teams],
+        "actor": user_to_dict(actor),
+        "batches": [batch_to_dict(batch) for batch in batches],
+        "selected_batch_id": selected_batch_id,
+        "selected_batch_name": selected_batch.name if selected_batch else "",
+        "summary": {
+            "intern_count": len(users),
+            "batch_count": len(batches),
+        },
+        "analytics": {
+            "scope": actor.role,
+            "batch_breakdown": [
+                {"batch_name": name, "intern_count": count} for name, count in sorted(batch_breakdown.items())
+            ],
+        },
         "users": users,
     }
 
@@ -446,10 +424,6 @@ def _can_access_user(actor: User, target: User) -> bool:
     if actor.role == "mentor":
         allowed_batch_ids = {assignment.batch_id for assignment in actor.mentor_batches}
         return bool(target.batch_id and target.batch_id in allowed_batch_ids)
-    if actor.team_id:
-        return target.team_id == actor.team_id
-    if actor.batch_id:
-        return target.batch_id == actor.batch_id
     return target.id == actor.id
 
 
@@ -648,7 +622,7 @@ def _resolve_slot(total_seconds: int, filled_slot_ids: set[str]) -> dict[str, An
     current = _resolve_current_slot(total_seconds)
     if current is None:
         return None
-    if total_seconds >= current["late_cutoff_minutes"] * 60:
+    if total_seconds < STANDUP_ACCEPTANCE_START_SECONDS or total_seconds > STANDUP_ACCEPTANCE_END_SECONDS:
         return None
     if current["slot_id"] not in filled_slot_ids:
         return current
@@ -743,38 +717,36 @@ def _fetch_normalized_user_audios(
 ) -> list[dict[str, Any]]:
     client = _build_corpus_client(corpus_token)
     last_exc: Exception | None = None
-    records: list[dict[str, Any]] = []
+    contributions: list[dict[str, Any]] = []
 
     for attempt in range(CORPUS_FETCH_MAX_RETRIES + 1):
         try:
-            records = client.fetch_records(corpus_username)
+            contributions = client.fetch_user_contributions(corpus_username, media_type="audio")
             break
         except Exception as exc:
             last_exc = exc
             if attempt >= CORPUS_FETCH_MAX_RETRIES or not _is_transient_corpus_error(exc):
                 raise AppError(
-                    f"Unable to load Corpus records for {corpus_username}: {exc}",
+                    f"Unable to load Corpus audio contributions for {corpus_username}: {exc}",
                     status_code=502,
                 ) from exc
             time.sleep(0.25 * (attempt + 1))
     else:  # pragma: no cover - loop exits via break or raise
         raise AppError(
-            f"Unable to load Corpus records for {corpus_username}: {last_exc or 'Unknown error'}",
+            f"Unable to load Corpus audio contributions for {corpus_username}: {last_exc or 'Unknown error'}",
             status_code=502,
         )
 
     audios: list[dict[str, Any]] = []
-    for index, record in enumerate(records):
+    for index, record in enumerate(contributions):
         if not isinstance(record, dict):
             continue
-        if not _is_audio_record(record):
-            continue
-        normalized = _normalize_audio_record(
+        normalized = client.normalize_contribution(
             record,
             index,
             uploader_username=corpus_username,
         )
-        if normalized is not None:
+        if normalized:
             audios.append(normalized)
     return audios
 
@@ -1033,7 +1005,7 @@ def verify_user_standup(
         raise AppError(str(fetch_error), status_code=502)
     audios = audios_by_intern_by_date.get(normalized_username, {}).get(checked_date, [])
     slot_statuses = _build_slot_results(audios, checked_date)
-    valid_count = counts_by_intern_by_date.get(normalized_username, {}).get(checked_date, 0)
+    valid_count = _count_completed_slots(slot_statuses)
     return {
         "intern_id": normalized_username,
         "intern_name": target.name,
@@ -1304,23 +1276,27 @@ def _serialize_intern_analytics_row(
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
 ) -> tuple[dict[str, Any], dict[str, int]]:
     corpus_username = _normalize_username(user.corpus_username)
-    good_count = 0
-    delayed_count = 0
-    missing_count = 0
+    total_good = 0
+    total_delayed = 0
+    total_missing = 0
     daily_totals: dict[str, int] = {}
     for date_key in date_keys:
         member_audios = audios_by_intern_by_date.get(corpus_username, {}).get(date_key, [])
         slot_statuses = _build_slot_results(member_audios, date_key)
         total = _count_completed_slots(slot_statuses)
         daily_totals[date_key] = min(total, REQUIRED_STANDUP_COUNT)
+        date_good = 0
+        date_delayed = 0
         for slot in slot_statuses:
             status = slot.get("status")
             if status == "GOOD":
-                good_count += 1
+                date_good += 1
             elif status == "DELAYED":
-                delayed_count += 1
-            else:
-                missing_count += 1
+                date_delayed += 1
+        date_missing = len(slot_statuses) - date_good - date_delayed
+        total_good += date_good
+        total_delayed += date_delayed
+        total_missing += date_missing
 
     return (
         {
@@ -1328,14 +1304,49 @@ def _serialize_intern_analytics_row(
             "intern_name": user.name,
             "batch_id": user.batch_id,
             "batch_name": user.batch.name if user.batch else "",
-            "good_count": good_count,
-            "delayed_count": delayed_count,
-            "missing_count": missing_count,
-            "score": good_count * 2 + delayed_count,
+            "good_count": total_good,
+            "delayed_count": total_delayed,
+            "missing_count": total_missing,
+            "upload_count": total_good + total_delayed,
+            "score": total_good * 2 + total_delayed,
             "daily_totals": daily_totals,
         },
         daily_totals,
     )
+
+
+def _align_selected_date_analytics_total(
+    user: User,
+    selected_date_key: str,
+    row: dict[str, Any],
+    daily_totals: dict[str, int],
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
+    fetch_meta_by_intern: dict[str, dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, int]]:
+    """Keep analytics selected-day totals aligned with the daily-status contract.
+
+    Analytics is a range view, but the selected day should always agree with
+    daily status for the same user and scope. If a future code path diverges,
+    correct the selected-day total here and log it.
+    """
+    selected_day = _serialize_intern_daily_status(
+        user,
+        selected_date_key,
+        audios_by_intern_by_date,
+        fetch_meta_by_intern,
+    )
+    selected_total = selected_day["valid_count"]
+    existing_total = daily_totals.get(selected_date_key, 0)
+    if existing_total != selected_total:
+        logger.warning(
+            "[Standup] Selected-day analytics mismatch user=%s date=%s analytics=%s daily=%s; correcting analytics total",
+            _normalize_username(user.corpus_username),
+            selected_date_key,
+            existing_total,
+            selected_total,
+        )
+        daily_totals[selected_date_key] = selected_total
+    return row, daily_totals
 
 
 def _serialize_team_daily_status(
@@ -1389,11 +1400,13 @@ def get_daily_team_status(
     corpus_token: str,
     date_key: str,
     *,
+    batch_id: int | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
 ) -> dict[str, Any]:
     checked_date = _date_key(_parse_date_key(date_key))
-    interns = _accessible_users(session, actor, interns_only=True)
+    selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
+    interns = _accessible_users(session, actor, interns_only=True, batch_id=selected_batch_id)
     logger.info(
         "[Standup] Daily status start actor=%s role=%s date=%s intern_count=%d",
         actor.corpus_username or actor.id,
@@ -1436,6 +1449,7 @@ def get_daily_team_status(
     )
     return {
         "date": checked_date,
+        "batch_id": selected_batch_id,
         "interns": intern_rows,
         "partial": partial,
         "warnings": warnings,
@@ -1454,12 +1468,14 @@ def get_weekly_team_status(
     corpus_token: str,
     anchor_date_key: str,
     *,
+    batch_id: int | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
 ) -> dict[str, Any]:
     checked_date = _date_key(_parse_date_key(anchor_date_key))
     week_date_keys = _week_date_keys(checked_date)
-    interns = _accessible_users(session, actor, interns_only=True)
+    selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
+    interns = _accessible_users(session, actor, interns_only=True, batch_id=selected_batch_id)
     logger.info(
         "[Standup] Weekly status start actor=%s role=%s anchor_date=%s intern_count=%d",
         actor.corpus_username or actor.id,
@@ -1501,6 +1517,7 @@ def get_weekly_team_status(
     )
     return {
         "anchor_date": checked_date,
+        "batch_id": selected_batch_id,
         "week_dates": week_date_keys,
         "interns": rows,
         "partial": partial,
@@ -1521,6 +1538,7 @@ def get_standup_analytics(
     start_date_key: str,
     end_date_key: str,
     *,
+    batch_id: int | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
 ) -> dict[str, Any]:
@@ -1534,7 +1552,8 @@ def get_standup_analytics(
         date_keys.append(_date_key(cursor))
         cursor += timedelta(days=1)
 
-    interns = _accessible_users(session, actor, interns_only=True)
+    selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
+    interns = _accessible_users(session, actor, interns_only=True, batch_id=selected_batch_id)
     logger.info(
         "[Standup] Analytics start actor=%s role=%s start=%s end=%s intern_count=%d",
         actor.corpus_username or actor.id,
@@ -1555,8 +1574,8 @@ def get_standup_analytics(
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
     intern_daily_totals: dict[str, dict[str, int]] = {}
-    intern_daily_totals = counts_by_intern_by_date
     rows: list[dict[str, Any]] = []
+    selected_date_key = _date_key(end_date)
 
     for user in interns:
         if not user.corpus_username:
@@ -1565,6 +1584,14 @@ def get_standup_analytics(
             user,
             date_keys,
             audios_by_intern_by_date,
+        )
+        row, daily_totals = _align_selected_date_analytics_total(
+            user,
+            selected_date_key,
+            row,
+            daily_totals,
+            audios_by_intern_by_date,
+            fetch_meta_by_intern,
         )
         rows.append(row)
         intern_daily_totals[_normalize_username(user.corpus_username)] = daily_totals
@@ -1585,6 +1612,7 @@ def get_standup_analytics(
     return {
         "start": _date_key(start_date),
         "end": _date_key(end_date),
+        "batch_id": selected_batch_id,
         "date_keys": date_keys,
         "interns": rows,
         "intern_daily_totals": intern_daily_totals,
