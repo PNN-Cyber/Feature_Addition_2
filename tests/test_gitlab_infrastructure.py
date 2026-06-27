@@ -229,11 +229,14 @@ class TestFetchUserTimelogsFromProjectsAsync:
 
 
 class TestTimelogFallbackCallers:
-    def test_aggregator_falls_back_to_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
+    def test_aggregator_skips_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
+        """Empty GraphQL timelog list means the user logged no time — REST should NOT be called."""
         import asyncio
         from datetime import date
 
         from internship_activity_tracker.services.weekly_performance import aggregator
+
+        aggregator._activity_cache.clear()
 
         async def fake_profile(*args, **kwargs):
             return (
@@ -250,6 +253,61 @@ class TestTimelogFallbackCallers:
 
         async def fake_graphql_timelogs(*args, **kwargs):
             return []
+
+        rest_called: dict[str, bool] = {"value": False}
+
+        async def fake_rest_timelogs(*args, **kwargs):
+            rest_called["value"] = True
+            return []
+
+        async def fake_commits(*args, **kwargs):
+            return [], {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+
+        monkeypatch.setattr(aggregator.users, "get_user_profile_combined_async", fake_profile)
+        monkeypatch.setattr(aggregator.merge_requests, "get_user_mrs_async", fake_mrs)
+        monkeypatch.setattr(aggregator.issues, "get_user_issues_async", fake_issues)
+        monkeypatch.setattr(aggregator, "fetch_user_timelogs_graphql", fake_graphql_timelogs)
+        monkeypatch.setattr(aggregator, "fetch_user_timelogs_from_projects_async", fake_rest_timelogs)
+        monkeypatch.setattr(aggregator.commits, "get_user_commits_async", fake_commits)
+
+        result = asyncio.run(
+            aggregator.aggregate_intern_data_async(
+                gl_client=object(),
+                gitlab_username="jdoe",
+                corpus_uid="corp-1",
+                intern_name="John Doe",
+                start_date=date(2024, 6, 1),
+                end_date=date(2024, 6, 1),
+            )
+        )
+
+        assert rest_called["value"] is False
+        assert result.total_weekly_time == 0
+
+    def test_aggregator_falls_back_to_rest_when_graphql_raises(self, monkeypatch) -> None:
+        """When GraphQL raises (e.g. field unavailable), REST fallback must be called."""
+        import asyncio
+        from datetime import date
+
+        from internship_activity_tracker.services.weekly_performance import aggregator
+
+        aggregator._activity_cache.clear()
+
+        async def fake_profile(*args, **kwargs):
+            return (
+                {"id": 42, "username": "jdoe", "name": "John Doe"},
+                {"all": [{"id": 1}]},
+                [],
+            )
+
+        async def fake_mrs(*args, **kwargs):
+            return [], {}
+
+        async def fake_issues(*args, **kwargs):
+            return [], {}
+
+        async def fake_graphql_timelogs(*args, **kwargs):
+            raise RuntimeError("globalTimelogs unavailable on this GitLab instance (circuit open)")
 
         rest_called: dict[str, bool] = {"value": False}
 

@@ -91,28 +91,35 @@ class WeeklyPerformanceRequest(BaseModel):
 
 
 class InternWeeklyRequest(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    gitlab_username: str = Field(..., description="GitLab username used to fetch activity.", example="alice_gl")
-    # pyrefly: ignore [no-matching-overload]
+    gitlab_username: str = Field(
+        ..., description="GitLab username used to fetch activity.", json_schema_extra={"example": "alice_gl"}
+    )
     corpus_username: Optional[str] = Field(
-        default="", description="Corpus username for standup audio lookup.", example="alice123"
+        default="",
+        description="Corpus username for standup audio lookup.",
+        json_schema_extra={"example": "alice123"},
     )
-    # pyrefly: ignore [no-matching-overload]
-    name: Optional[str] = Field(default="", description="Display name for the response.", example="Alice")
-    # pyrefly: ignore [no-matching-overload]
+    name: Optional[str] = Field(
+        default="", description="Display name for the response.", json_schema_extra={"example": "Alice"}
+    )
     global_username: Optional[str] = Field(
-        default=None, description="GitHub/global username for commit matching.", example="alice_gh"
+        default=None,
+        description="GitHub/global username for commit matching.",
+        json_schema_extra={"example": "alice_gh"},
     )
-    # pyrefly: ignore [no-matching-overload]
     global_email: Optional[str] = Field(
-        default=None, description="Email used in git commits for matching.", example="alice@gmail.com"
+        default=None,
+        description="Email used in git commits for matching.",
+        json_schema_extra={"example": "alice@gmail.com"},
     )
 
 
 class BatchWeeklyRequest(BaseModel):
     interns: List[InternWeeklyRequest] = Field(..., description="List of interns to generate reports for.")
-    # pyrefly: ignore [no-matching-overload]
-    start_date: str = Field(..., description="Start of the date range (YYYY-MM-DD).", example="2025-06-01")
-    # pyrefly: ignore [no-matching-overload]
-    end_date: str = Field(..., description="End of the date range (YYYY-MM-DD).", example="2025-06-07")
+    start_date: str = Field(
+        ..., description="Start of the date range (YYYY-MM-DD).", json_schema_extra={"example": "2025-06-01"}
+    )
+    end_date: str = Field(
+        ..., description="End of the date range (YYYY-MM-DD).", json_schema_extra={"example": "2025-06-07"}
+    )
     include_commits: bool = Field(default=False, description="Set to true to include full commit lists. Adds latency.")

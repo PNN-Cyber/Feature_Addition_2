@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -66,6 +67,28 @@ _TAGS = [
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_runtime_database()
+    logger.info("Database configured at %s", db.resolve_database_url())
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
+    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
+    logger.info(
+        "GitLab OAuth config loaded client_id=%s client_secret=%s redirect_uri=%s",
+        bool(gitlab_client_id),
+        bool(gitlab_client_secret),
+        gitlab_redirect_uri or "<missing>",
+    )
+    if gitlab_redirect_uri and not gitlab_redirect_uri.endswith(_EXPECTED_GITLAB_CALLBACK_PATH):
+        logger.warning(
+            "GitLab OAuth redirect URI should end with %s but is %s",
+            _EXPECTED_GITLAB_CALLBACK_PATH,
+            gitlab_redirect_uri,
+        )
+    yield
+
+
 app = FastAPI(
     title="Internship Activity Tracker API",
     version="3.0.0",
@@ -75,6 +98,7 @@ app = FastAPI(
         "When running with `DEBUG=true`, use the Authorize button to paste tokens directly for Swagger testing."
     ),
     openapi_tags=_TAGS,
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -118,26 +142,6 @@ if _IS_DEV:
 
     app.openapi = _dev_openapi  # type: ignore[method-assign]
 
-
-@app.on_event("startup")
-def startup_event():
-    initialize_runtime_database()
-    logger.info("Database configured at %s", db.resolve_database_url())
-    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
-    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
-    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
-    logger.info(
-        "GitLab OAuth config loaded client_id=%s client_secret=%s redirect_uri=%s",
-        bool(gitlab_client_id),
-        bool(gitlab_client_secret),
-        gitlab_redirect_uri or "<missing>",
-    )
-    if gitlab_redirect_uri and not gitlab_redirect_uri.endswith(_EXPECTED_GITLAB_CALLBACK_PATH):
-        logger.warning(
-            "GitLab OAuth redirect URI should end with %s but is %s",
-            _EXPECTED_GITLAB_CALLBACK_PATH,
-            gitlab_redirect_uri,
-        )
 
 
 @app.exception_handler(AppError)
