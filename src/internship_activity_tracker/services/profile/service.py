@@ -158,11 +158,23 @@ def check_profile_readme(gl_client, username):
 
         # Check file existence via generic GET
         # encoded path for README.md is README%2Emd
-        gl_client._get(f"/projects/{project_path}/repository/files/README%2Emd", params={"ref": default_branch})
+        file_info = gl_client._get(
+            f"/projects/{project_path}/repository/files/README%2Emd", params={"ref": default_branch}
+        )
+
+        content = ""
+        if isinstance(file_info, dict) and file_info.get("content"):
+            import base64
+
+            try:
+                content = base64.b64decode(file_info["content"]).decode("utf-8", errors="ignore")
+            except Exception:
+                pass
 
         return {
             "exists": True,
             "url": f"{project.get('web_url')}/-/blob/{default_branch}/README.md",
+            "content": content,
         }
     except Exception:
         return {"exists": False}
