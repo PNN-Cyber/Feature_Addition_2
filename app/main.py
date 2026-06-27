@@ -67,6 +67,7 @@ _TAGS = [
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize_runtime_database()
@@ -141,7 +142,6 @@ if _IS_DEV:
         return schema
 
     app.openapi = _dev_openapi  # type: ignore[method-assign]
-
 
 
 @app.exception_handler(AppError)
