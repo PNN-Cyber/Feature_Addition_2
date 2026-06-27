@@ -8,7 +8,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock
-from typing import Any
+from typing import Any, Sequence
 from zoneinfo import ZoneInfo
 
 import requests
@@ -334,7 +334,7 @@ def _normalize_audio_record(
     }
 
 
-def _standup_accessible_batches(session: Session, actor: User) -> list[Batch]:
+def _standup_accessible_batches(session: Session, actor: User) -> Sequence[Batch]:
     query = select(Batch).options(selectinload(Batch.teams), selectinload(Batch.users)).order_by(Batch.name)
     batches = session.scalars(query).all()
     if actor.role == "admin":
@@ -411,8 +411,7 @@ def standup_overview(session: Session, actor: User) -> dict[str, Any]:
         "analytics": {
             "scope": actor.role,
             "batch_breakdown": [
-                {"batch_name": name, "intern_count": count}
-                for name, count in sorted(batch_breakdown.items())
+                {"batch_name": name, "intern_count": count} for name, count in sorted(batch_breakdown.items())
             ],
         },
         "users": users,
@@ -623,10 +622,7 @@ def _resolve_slot(total_seconds: int, filled_slot_ids: set[str]) -> dict[str, An
     current = _resolve_current_slot(total_seconds)
     if current is None:
         return None
-    if (
-        total_seconds < STANDUP_ACCEPTANCE_START_SECONDS
-        or total_seconds > STANDUP_ACCEPTANCE_END_SECONDS
-    ):
+    if total_seconds < STANDUP_ACCEPTANCE_START_SECONDS or total_seconds > STANDUP_ACCEPTANCE_END_SECONDS:
         return None
     if current["slot_id"] not in filled_slot_ids:
         return current

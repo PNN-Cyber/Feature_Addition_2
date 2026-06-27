@@ -12,7 +12,7 @@ def make_session():
     return sessionmaker(bind=engine, expire_on_commit=False)()
 
 
-def test_prune_to_single_user_keeps_lakshy_history_and_prunes_unrelated_structure():
+def test_prune_to_single_user_keeps_target_history_and_prunes_unrelated_structure():
     session = make_session()
 
     old_batch = Batch(name="Old Batch", date="2026-01-01", start_date="2026-01-01", end_date="2026-02-01")
@@ -27,10 +27,10 @@ def test_prune_to_single_user_keeps_lakshy_history_and_prunes_unrelated_structur
     session.add_all([old_team, current_team, unrelated_team])
     session.flush()
 
-    lakshy = User(
-        name="Lakshy Yarlagadda",
-        corpus_username="lakshy",
-        email="lakshy@example.com",
+    target_user = User(
+        name="Target User",
+        corpus_username="target",
+        email="target@example.com",
         role="admin",
         batch_id=current_batch.id,
         team_id=current_team.id,
@@ -51,33 +51,33 @@ def test_prune_to_single_user_keeps_lakshy_history_and_prunes_unrelated_structur
         batch_id=None,
         team_id=None,
     )
-    session.add_all([lakshy, other_intern, other_admin])
+    session.add_all([target_user, other_intern, other_admin])
     session.flush()
 
     session.add_all(
         [
-            TeamMembership(user_id=lakshy.id, team_id=old_team.id, joined_at="2026-01-01", left_at="2026-02-01"),
-            TeamMembership(user_id=lakshy.id, team_id=current_team.id, joined_at="2026-02-02", left_at=None),
+            TeamMembership(user_id=target_user.id, team_id=old_team.id, joined_at="2026-01-01", left_at="2026-02-01"),
+            TeamMembership(user_id=target_user.id, team_id=current_team.id, joined_at="2026-02-02", left_at=None),
             TeamMembership(user_id=other_intern.id, team_id=unrelated_team.id, joined_at="2026-03-03", left_at=None),
         ]
     )
     session.flush()
 
-    summary = prune_to_single_user(session, corpus_username="lakshy")
+    summary = prune_to_single_user(session, corpus_username="target")
 
     remaining_users = session.scalars(select(User).order_by(User.id)).all()
     remaining_teams = session.scalars(select(Team).order_by(Team.name)).all()
     remaining_batches = session.scalars(select(Batch).order_by(Batch.name)).all()
     remaining_memberships = session.scalars(select(TeamMembership).order_by(TeamMembership.joined_at)).all()
 
-    assert summary.kept_corpus_username == "lakshy"
+    assert summary.kept_corpus_username == "target"
     assert summary.deleted_users == 2
     assert summary.remaining_users == 1
     assert summary.remaining_teams == 2
     assert summary.remaining_batches == 2
     assert summary.remaining_memberships == 2
 
-    assert [user.corpus_username for user in remaining_users] == ["lakshy"]
+    assert [user.corpus_username for user in remaining_users] == ["target"]
     assert [team.name for team in remaining_teams] == ["Current Team", "Old Team"]
     assert [batch.name for batch in remaining_batches] == ["Current Batch", "Old Batch"]
-    assert [membership.user_id for membership in remaining_memberships] == [lakshy.id, lakshy.id]
+    assert [membership.user_id for membership in remaining_memberships] == [target_user.id, target_user.id]

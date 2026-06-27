@@ -60,13 +60,26 @@ def _pick_string(source: dict[str, Any], keys: tuple[str, ...]) -> str | None:
 
 
 def _parse_timestamp(source: dict[str, Any]) -> str | None:
-    for key in ("timestamp", "uploaded_at", "uploadedAt", "created_at", "createdAt", "submitted_at", "submittedAt", "recorded_at", "recordedAt", "date", "datetime"):
+    for key in (
+        "timestamp",
+        "uploaded_at",
+        "uploadedAt",
+        "created_at",
+        "createdAt",
+        "submitted_at",
+        "submittedAt",
+        "recorded_at",
+        "recordedAt",
+        "date",
+        "datetime",
+    ):
         raw = source.get(key)
         if not raw:
             continue
         if isinstance(raw, (int, float)):
             try:
                 from datetime import datetime, timezone
+
                 return datetime.fromtimestamp(float(raw), tz=timezone.utc).isoformat()
             except Exception:
                 continue
@@ -373,7 +386,9 @@ class CorpusClient:
         if isinstance(raw, list):
             contributions = [item for item in raw if isinstance(item, dict)]
         elif isinstance(raw, dict):
-            for candidate in (raw.get(k) for k in ("items", "results", "records", "contributions", "data", normalized_media)):
+            for candidate in (
+                raw.get(k) for k in ("items", "results", "records", "contributions", "data", normalized_media)
+            ):
                 if isinstance(candidate, list):
                     contributions = [item for item in candidate if isinstance(item, dict)]
                     break
@@ -407,34 +422,24 @@ class CorpusClient:
         if not record_id:
             record_id = f"audio-{index + 1}"
 
-        category_ids: list[str] = [
-            str(cid) for cid in (item.get("category_ids") or []) if cid
-        ]
-        inline_categories: list[str] = [
-            str(v) for v in _parse_text_values(item.get("category")) if v
-        ] + [
+        category_ids: list[str] = [str(cid) for cid in (item.get("category_ids") or []) if cid]
+        inline_categories: list[str] = [str(v) for v in _parse_text_values(item.get("category")) if v] + [
             str(v) for v in _parse_text_values(item.get("categories")) if v
         ]
         all_categories = category_ids + inline_categories
 
-        tag_ids: list[str] = [
-            str(t) for t in (item.get("record_tags") or item.get("tags") or []) if t
-        ]
-        inline_tags: list[str] = [
-            str(v) for v in _parse_text_values(item.get("tag")) if v
-        ]
+        tag_ids: list[str] = [str(t) for t in (item.get("record_tags") or item.get("tags") or []) if t]
+        inline_tags: list[str] = [str(v) for v in _parse_text_values(item.get("tag")) if v]
         all_tags = tag_ids + inline_tags
 
         labels = _unique_non_empty_strings(all_categories + all_tags)
 
         uploaded_at = _parse_timestamp(item)
-        audio_url = _pick_string(item, ("audio_url", "file_url", "record_url", "url", "audioUrl", "fileUrl", "recordUrl"))
+        audio_url = _pick_string(
+            item, ("audio_url", "file_url", "record_url", "url", "audioUrl", "fileUrl", "recordUrl")
+        )
 
-        tagged_usernames = [
-            u.strip().lower()
-            for u in (item.get("tagged_usernames") or [])
-            if u and str(u).strip()
-        ]
+        tagged_usernames = [u.strip().lower() for u in (item.get("tagged_usernames") or []) if u and str(u).strip()]
 
         normalized_uploader = (
             (uploader_username or "").strip().lower()

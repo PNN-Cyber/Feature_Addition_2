@@ -1,3 +1,5 @@
+from typing import Any
+
 from internship_activity_tracker.application.standup_service import (
     _align_selected_date_analytics_total,
     _build_slot_results,
@@ -7,7 +9,7 @@ from internship_activity_tracker.application.standup_service import (
 from internship_activity_tracker.infrastructure.models import User
 
 
-def _audio(audio_id: str, uploaded_at: str) -> dict[str, str]:
+def _audio(audio_id: str, uploaded_at: str) -> dict[str, Any]:
     return {
         "id": audio_id,
         "uploaded_at": uploaded_at,
@@ -19,9 +21,9 @@ def _audio(audio_id: str, uploaded_at: str) -> dict[str, str]:
 
 
 def test_selected_date_analytics_total_matches_daily_slot_count() -> None:
-    user = User(name="Lakshy", corpus_username="lakshy", role="intern")
+    user = User(name="Test User", corpus_username="test_user", role="intern")
     audios_by_intern_by_date = {
-        "lakshy": {
+        "test_user": {
             "2026-06-26": [
                 _audio("a1", "2026-06-26T08:30:00+05:30"),
                 _audio("a2", "2026-06-26T12:15:00+05:30"),
@@ -41,24 +43,24 @@ def test_selected_date_analytics_total_matches_daily_slot_count() -> None:
         row,
         daily_totals,
         audios_by_intern_by_date,
-        {"lakshy": {"fetch_status": "ok", "fetch_error": None}},
+        {"test_user": {"fetch_status": "ok", "fetch_error": None}},
     )
 
     assert aligned_totals["2026-06-26"] == 2
 
 
 def test_selected_date_analytics_total_is_corrected_when_mismatched() -> None:
-    user = User(name="Lakshy", corpus_username="lakshy", role="intern")
+    user = User(name="Test User", corpus_username="test_user", role="intern")
     audios_by_intern_by_date = {
-        "lakshy": {
+        "test_user": {
             "2026-06-26": [
                 _audio("a1", "2026-06-26T08:30:00+05:30"),
             ]
         }
     }
     row = {
-        "intern_id": "lakshy",
-        "intern_name": "Lakshy",
+        "intern_id": "test_user",
+        "intern_name": "Test User",
         "batch_id": None,
         "batch_name": "",
         "good_count": 0,
@@ -76,7 +78,7 @@ def test_selected_date_analytics_total_is_corrected_when_mismatched() -> None:
         row,
         daily_totals,
         audios_by_intern_by_date,
-        {"lakshy": {"fetch_status": "ok", "fetch_error": None}},
+        {"test_user": {"fetch_status": "ok", "fetch_error": None}},
     )
 
     assert aligned_totals["2026-06-26"] == 1
