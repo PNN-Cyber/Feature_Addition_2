@@ -286,3 +286,38 @@ def get_standup_record_url(
 ):
     _ = current_user
     return standup_service.get_record_url(corpus_token, record_id)
+
+
+@router.get(
+    "/taggable-interns/search",
+    summary="Search Taggable Interns",
+    description=(
+        "Search all interns across batches for standup tagging. "
+        "Returns a compact payload for the upload-form dropdown. "
+        "Unlike the general user search, this endpoint is intentionally "
+        "cross-batch — no mentor scoping is applied."
+    ),
+    response_description="List of matching interns with id, name, corpus_username.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def search_taggable_interns(
+    query: str = Query(
+        default="",
+        min_length=0,
+        description="Search term (matches name, corpus_username, email).",
+        # pyrefly: ignore [bad-argument-type]
+        examples={"default": {"summary": "Example", "value": "alice"}},
+    ),
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=100,
+        description="Maximum number of results.",
+        # pyrefly: ignore [bad-argument-type]
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _ = current_user
+    return standup_service.search_taggable_interns(db, query, limit=limit)
