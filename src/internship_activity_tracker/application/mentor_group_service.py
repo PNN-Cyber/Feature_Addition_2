@@ -45,9 +45,10 @@ def create_group(
 ) -> dict:
     if actor.role not in ("mentor", "admin"):
         raise ForbiddenError("Only mentors and admins can create groups.")
-    if not name.strip():
+    name = name.strip()
+    if not name:
         raise ConflictError("Group name cannot be empty.")
-    if len(name.strip()) > 50:
+    if len(name) > 50:
         raise ConflictError("Group name cannot exceed 50 characters.")
     if not intern_ids:
         raise ConflictError("A group must have at least one intern.")
@@ -58,13 +59,15 @@ def create_group(
     if not can_access_batch(session, actor, batch_id):
         raise ForbiddenError("You do not have access to this batch.")
 
-    # Admin can create on behalf of another user; validate target user exists
+    # Admin can create on behalf of another user; validate target user exists and has batch access
     if mentor_id is not None and mentor_id != actor.id:
         if actor.role != "admin":
             raise ForbiddenError("Only admins can create groups on behalf of others.")
         target = session.get(User, mentor_id)
         if target is None:
             raise NotFoundError(f"User {mentor_id} not found.")
+        if not can_access_batch(session, target, batch_id):
+            raise ForbiddenError("Target user does not have access to this batch.")
     else:
         mentor_id = actor.id
 
@@ -73,11 +76,11 @@ def create_group(
         select(MentorGroup).where(
             MentorGroup.mentor_id == mentor_id,
             MentorGroup.batch_id == batch_id,
-            MentorGroup.name == name.strip(),
+            MentorGroup.name == name,
         )
     )
     if existing is not None:
-        raise ConflictError(f"You already have a group named '{name.strip()}' in this batch.")
+        raise ConflictError(f"You already have a group named '{name}' in this batch.")
 
     # Validate all interns exist and belong to this batch
     for uid in intern_ids:
@@ -88,7 +91,7 @@ def create_group(
             raise ConflictError(f"User '{intern.name}' does not belong to this batch.")
 
     group = MentorGroup(
-        name=name.strip(),
+        name=name,
         mentor_id=mentor_id,
         batch_id=batch_id,
         created_at=date.today().isoformat(),

@@ -25,7 +25,7 @@ Tables
 
 from typing import List, Optional
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -263,6 +263,7 @@ class MentorGroup(Base):
     """
 
     __tablename__ = "mentor_groups"
+    __table_args__ = (UniqueConstraint("mentor_id", "batch_id", "name", name="uq_mentor_group_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -290,6 +291,7 @@ class MentorGroupMember(Base):
     """
 
     __tablename__ = "mentor_group_members"
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_mentor_group_member"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     group_id: Mapped[int] = mapped_column(
