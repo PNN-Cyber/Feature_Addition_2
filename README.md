@@ -260,7 +260,16 @@ Once saved, Swagger sends both headers automatically on every request. No OAuth 
 ```bash
 # Seed users from frontend CSV exports
 uv run python scripts/seed_from_frontend_csvs.py
+
+# Standalone seed — creates "Sample Batch" with teams, interns, and memberships
+# No external files needed (data embedded inline)
+uv run python -m scripts.seed_from_csv_dumps
+
+# With Docker (no volume mounts required)
+docker compose exec api uv run python -m scripts.seed_from_csv_dumps
 ```
+
+See `.gitlab/merge_request_templates/fix-seeding.md` for the full MR description of the seed script.
 
 ---
 
@@ -320,7 +329,8 @@ intern-activity-tracker/
 │       └── weekly_performance/  # Weekly aggregation models
 │
 ├── scripts/
-│   └── seed_from_frontend_csvs.py  # Seed DB from CSV exports
+│   ├── seed_from_frontend_csvs.py  # Seed DB from frontend CSV exports
+│   └── seed_from_csv_dumps.py     # Standalone seed: Sample Batch with inline data
 ├── tests/                       # pytest test suite
 ├── Dockerfile
 ├── docker-compose.yml
