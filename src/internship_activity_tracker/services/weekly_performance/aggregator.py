@@ -238,9 +238,11 @@ async def aggregate_intern_data_async(
         user_obj["global_email"] = global_email
 
     # 2. Concurrently fetch MRs + issues (GraphQL → REST fallback)
+    # Use a 45-day look-back so we catch MRs/issues opened before the range but still active.
+    fetch_since = (start_date - timedelta(days=45)).isoformat()
     (raw_mrs, _), (raw_issues, _) = await asyncio.gather(
-        merge_requests.get_user_mrs_async(gl_client, user_id, username=gitlab_username),
-        issues.get_user_issues_async(gl_client, user_id, username=gitlab_username),
+        merge_requests.get_user_mrs_async(gl_client, user_id, username=gitlab_username, since=fetch_since),
+        issues.get_user_issues_async(gl_client, user_id, username=gitlab_username, since=fetch_since),
     )
     all_projs: list[dict] = user_projects.get("all", [])
     logger.info(
@@ -386,7 +388,7 @@ def aggregate_intern_data(
             global_username=global_username or override_username,
             global_email=global_email or override_email,
         ),
-        timeout=120,
+        timeout=300,
     )
 
 

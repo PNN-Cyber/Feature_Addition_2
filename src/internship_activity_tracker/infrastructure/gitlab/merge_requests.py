@@ -129,6 +129,7 @@ async def get_user_mrs_graphql(
     mrs_dict: dict[int, dict] = {}
     pid_set = set(project_ids) if project_ids else None
     stats = {"total": 0, "merged": 0, "closed": 0, "opened": 0, "pending": 0, "assigned": 0}
+    cutoff = since[:10] if since else None
 
     authored_query = _build_mr_query("Authored")
     assigned_query = _build_mr_query("Assigned")
@@ -140,6 +141,10 @@ async def get_user_mrs_graphql(
             variables={"username": username},
             page_size=100,
         ):
+            if cutoff:
+                updated = (node.get("updatedAt") or "")[:10]
+                if updated and updated < cutoff:
+                    break
             mr_int_id, mr = _mr_node_to_dict(node, "Authored", username)
             if pid_set is not None and mr["project_id"] not in pid_set:
                 continue
@@ -165,6 +170,10 @@ async def get_user_mrs_graphql(
             variables={"username": username},
             page_size=100,
         ):
+            if cutoff:
+                updated = (node.get("updatedAt") or "")[:10]
+                if updated and updated < cutoff:
+                    break
             mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
             if pid_set is not None and mr["project_id"] not in pid_set:
                 continue

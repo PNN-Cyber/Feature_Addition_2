@@ -323,12 +323,20 @@ async def process_single_user_async(
                 return {"projects_count": 0, "groups_count": 0, "issues_count": 0, "mr_count": 0}
 
         # 2. Parallel: MRs + issues + timelogs + associations counts (all concurrent)
+        # Apply a 45-day look-back buffer so MRs/issues opened before the range
+        # but still active within it are not missed. The early-exit in the GraphQL
+        # stream stops pagination as soon as updatedAt falls before the cutoff.
+        from datetime import timedelta as _timedelta
+        _fetch_since = (
+            (date.fromisoformat(since[:10]) - _timedelta(days=45)).isoformat()
+            if since else since
+        )
         (user_mrs, mr_stats), (user_issues, issue_stats), timelogs_raw, associations_counts = await asyncio.gather(
             merge_requests.get_user_mrs_async(
-                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+                client, user_id, username=username, since=_fetch_since, until=until, project_ids=project_ids
             ),
             issues.get_user_issues_async(
-                client, user_id, username=username, since=since, until=until, project_ids=project_ids
+                client, user_id, username=username, since=_fetch_since, until=until, project_ids=project_ids
             ),
             _gql_timelogs_safe(),
             _safe_associations(),
