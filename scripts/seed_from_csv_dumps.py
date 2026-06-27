@@ -23,10 +23,10 @@ for candidate in (ROOT, SRC):
     if value not in sys.path:
         sys.path.insert(0, value)
 
-from sqlalchemy import select
+from sqlalchemy import select  # noqa: E402
 
-from internship_activity_tracker.infrastructure.database import get_session
-from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
+from internship_activity_tracker.infrastructure.database import get_session  # noqa: E402
+from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User  # noqa: E402
 
 DEFAULT_BATCH_NAME = "Sample Batch"
 
@@ -196,23 +196,16 @@ def main() -> int:
     interns_raw = _load_csv(args.interns, INTERNS_DATA)
     members_raw = _load_csv(args.members, MEMBERS_DATA)
 
-    team_name_map: dict[str, str] = {
-        row["team_id"].strip(): row["team_name"].strip() for row in teams_raw
-    }
+    team_name_map: dict[str, str] = {row["team_id"].strip(): row["team_name"].strip() for row in teams_raw}
 
-    intern_name_map: dict[str, str] = {
-        row["intern_id"].strip(): row["intern_name"].strip() for row in interns_raw
-    }
+    intern_name_map: dict[str, str] = {row["intern_id"].strip(): row["intern_name"].strip() for row in interns_raw}
 
-    student_name_map: dict[str, str] = {
-        row["intern_id"].strip(): row["student_name"].strip() for row in members_raw
-    }
+    student_name_map: dict[str, str] = {row["intern_id"].strip(): row["student_name"].strip() for row in members_raw}
 
     all_intern_ids: set[str] = set(intern_name_map.keys()) | set(student_name_map.keys())
 
     member_rows: list[dict[str, str]] = [
-        {"team_id": row["team_id"].strip(), "intern_id": row["intern_id"].strip()}
-        for row in members_raw
+        {"team_id": row["team_id"].strip(), "intern_id": row["intern_id"].strip()} for row in members_raw
     ]
 
     stats = SeedStats()
@@ -257,19 +250,13 @@ def main() -> int:
         # ── Users (interns) ──
         user_cache: dict[str, User] = {}
         for intern_id in sorted(all_intern_ids):
-            existing = session.scalar(
-                select(User).where(User.corpus_username == intern_id)
-            )
+            existing = session.scalar(select(User).where(User.corpus_username == intern_id))
             if existing is not None:
                 user_cache[intern_id] = existing
                 stats.users_skipped += 1
                 continue
 
-            name = (
-                student_name_map.get(intern_id)
-                or intern_name_map.get(intern_id)
-                or intern_id
-            )
+            name = student_name_map.get(intern_id) or intern_name_map.get(intern_id) or intern_id
 
             user = User(
                 name=name,
