@@ -218,3 +218,43 @@ class SelectorTreeResponse(BaseModel):
     batches: list[BatchRecord] = Field(default_factory=list)
     teams: list[TeamRecord] = Field(default_factory=list)
     users: list[UserRecord] = Field(default_factory=list)
+
+
+class MentorGroupPayload(BaseModel):
+    name: str = Field(
+        ...,
+        max_length=50,
+        description="Group name, unique per mentor per batch.",
+        json_schema_extra={"example": "Frontend Squad"},
+    )
+    batch_id: int = Field(..., description="Batch this group belongs to.", json_schema_extra={"example": 1})
+    intern_ids: list[int] = Field(
+        ..., description="At least one intern ID required.", json_schema_extra={"example": [10, 11, 12]}
+    )
+    mentor_id: Optional[int] = Field(
+        default=None,
+        description="Admin only: create this group on behalf of the specified mentor.",
+        json_schema_extra={"example": 5},
+    )
+
+
+class MentorGroupUpdatePayload(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "Frontend Squad Renamed"})
+    intern_ids: Optional[list[int]] = Field(default=None, json_schema_extra={"example": [10, 11, 13]})
+
+
+class MentorGroupRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    name: str = Field(..., json_schema_extra={"example": "Frontend Squad"})
+    mentor_id: int = Field(..., json_schema_extra={"example": 3})
+    mentor_name: str = Field(default="", json_schema_extra={"example": "Bob Mentor"})
+    mentor_username: str = Field(default="", json_schema_extra={"example": "bob123"})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
+    created_at: str = Field(..., json_schema_extra={"example": "2026-06-01"})
+    intern_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": [10, 11, 12]})
+    interns: list[UserRecord] = Field(default_factory=list)
+
+
+class MentorGroupListResponse(BaseModel):
+    groups: list[MentorGroupRecord] = Field(default_factory=list)

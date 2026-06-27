@@ -2,6 +2,7 @@ from typing import Any
 
 from internship_activity_tracker.application.standup_service import (
     _align_selected_date_analytics_total,
+    _build_full_submission_index,
     _build_slot_results,
     _count_completed_slots,
     _serialize_intern_analytics_row,
@@ -143,3 +144,73 @@ def test_slot_results_ignore_uploads_after_acceptance_window() -> None:
 
     assert _count_completed_slots(slot_statuses) == 0
     assert all(slot["status"] == "MISSING" for slot in slot_statuses)
+
+
+def _tagged_audio(
+    audio_id: str,
+    uploaded_at: str,
+    tagged_usernames: list[str],
+) -> dict[str, Any]:
+    return {
+        "id": audio_id,
+        "uploaded_at": uploaded_at,
+        "category": "Stand-Up",
+        "tag": "Internship",
+        "labels": ["Stand-Up", "Internship"],
+        "audio_url": f"https://example.com/{audio_id}.mp3",
+        "tagged_usernames": tagged_usernames,
+    }
+
+
+def test_build_full_submission_index_deduplicates_tagged_records() -> None:
+    """When the same record appears under multiple uploaders (corpus API change),
+    each user should be counted only once per record."""
+
+    alice = User(corpus_username="alice", name="Alice", role="intern")
+    bob = User(corpus_username="bob", name="Bob", role="intern")
+
+    cached_audios_by_user = {
+        "alice": [
+            _tagged_audio("rec-1", "2026-06-26T10:00:00+05:30", ["bob"]),
+        ],
+        "bob": [
+            _tagged_audio("rec-1", "2026-06-26T10:00:00+05:30", ["bob"]),
+        ],
+    }
+
+    counts, _ = _build_full_submission_index(
+        [alice, bob],
+        cached_audios_by_user,
+        standup_aliases={"standup"},
+        internship_aliases={"internship"},
+    )
+
+    assert counts["alice"]["2026-06-26"] == 1
+    assert counts["bob"]["2026-06-26"] == 1
+
+
+def test_build_full_submission_index_multiple_distinct_records() -> None:
+    """Distinct records on the same date still count normally for all users."""
+
+    alice = User(corpus_username="alice", name="Alice", role="intern")
+    bob = User(corpus_username="bob", name="Bob", role="intern")
+
+    cached_audios_by_user = {
+        "alice": [
+            _tagged_audio("rec-1", "2026-06-26T10:00:00+05:30", ["bob"]),
+            _tagged_audio("rec-2", "2026-06-26T14:00:00+05:30", ["bob"]),
+        ],
+        "bob": [
+            _tagged_audio("rec-1", "2026-06-26T10:00:00+05:30", ["bob"]),
+        ],
+    }
+
+    counts, _ = _build_full_submission_index(
+        [alice, bob],
+        cached_audios_by_user,
+        standup_aliases={"standup"},
+        internship_aliases={"internship"},
+    )
+
+    assert counts["alice"]["2026-06-26"] == 2
+    assert counts["bob"]["2026-06-26"] == 2

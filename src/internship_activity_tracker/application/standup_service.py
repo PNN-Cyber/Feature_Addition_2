@@ -12,7 +12,7 @@ from typing import Any, Sequence
 from zoneinfo import ZoneInfo
 
 import requests
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.exceptions import AppError, ForbiddenError, NotFoundError
@@ -829,6 +829,7 @@ def _build_full_submission_index(
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {
         username: {} for username in roster_usernames
     }
+    counted_record_ids_by_username: dict[str, set[str]] = {username: set() for username in roster_usernames}
 
     for uploader_username, audios in cached_audios_by_user.items():
         normalized_uploader = _normalize_username(uploader_username)
@@ -838,6 +839,8 @@ def _build_full_submission_index(
             uploaded_date_key = _resolve_uploaded_date_key(audio.get("uploaded_at"))
             if not uploaded_date_key:
                 continue
+
+            record_id = audio.get("id") or ""
 
             covered_usernames = {
                 normalized_uploader,
@@ -850,6 +853,10 @@ def _build_full_submission_index(
             for covered_username in covered_usernames:
                 if covered_username not in roster_usernames:
                     continue
+                if record_id and record_id in counted_record_ids_by_username.get(covered_username, set()):
+                    continue
+                if record_id:
+                    counted_record_ids_by_username.setdefault(covered_username, set()).add(record_id)
                 date_counts = counts_by_intern_by_date.setdefault(covered_username, {})
                 date_audios = audios_by_intern_by_date.setdefault(covered_username, {})
                 date_counts[uploaded_date_key] = date_counts.get(uploaded_date_key, 0) + 1
@@ -1646,3 +1653,47 @@ def search_standup_users(session: Session, actor: User, query: str) -> dict[str,
         if trimmed in haystack:
             filtered.append(user_to_dict(user))
     return {"users": filtered}
+
+
+def search_taggable_interns(session: Session, query: str, limit: int = 20) -> dict[str, Any]:
+    """Search all interns across all batches for standup tagging.
+
+    Returns a compact payload with fields needed by the upload-form dropdown.
+    Unlike ``search_standup_users``, this function is intentionally
+    cross-batch — no mentor scoping is applied.
+    """
+    trimmed = query.strip()
+    if not trimmed:
+        return {"users": []}
+
+    pattern = f"%{trimmed}%"
+    stmt = (
+        select(User)
+        .where(
+            User.role == "intern",
+            User.corpus_username.isnot(None),
+            User.corpus_username != "",
+            or_(
+                User.name.ilike(pattern),
+                User.corpus_username.ilike(pattern),
+                User.email.ilike(pattern),
+            ),
+        )
+        .order_by(User.name)
+        .limit(limit)
+    )
+    users = session.scalars(stmt).all()
+
+    return {
+        "users": [
+            {
+                "id": u.id,
+                "name": u.name,
+                "corpus_username": u.corpus_username,
+                "email": u.email or "",
+                "batch_name": u.batch.name if u.batch else "",
+                "team_name": u.team.name if u.team else "",
+            }
+            for u in users
+        ]
+    }

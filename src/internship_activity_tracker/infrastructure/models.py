@@ -14,11 +14,19 @@ Tables
                        • rows are NEVER deleted — history is permanent
   mentor_batches   — many-to-many: which batches a mentor can access
                        • rows are KEPT even if user role changes back to intern
+  mentor_groups    — named intern collections created by mentors
+                       • one group belongs to exactly one batch
+                       • at least 1 member required; auto-deleted when last member leaves
+                       • names are unique per (mentor, batch) pair
+  mentor_group_members — many-to-many: which interns are in a mentor group
+                       • unique (group_id, user_id)
+                       • cascade-deleted when the group or user is deleted
 """
 
+from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -234,3 +242,66 @@ class MentorBatch(Base):
 
     def __repr__(self) -> str:
         return f"<MentorBatch(mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+
+
+# ── MentorGroup ───────────────────────────────────────────────────────────────
+
+
+class MentorGroup(Base):
+    """
+    A named collection of interns created by a mentor within a specific batch.
+
+    Design decisions
+    ────────────────
+    • One group belongs to exactly one batch (batch_id is non-nullable).
+    • Names are unique per (mentor_id, batch_id) pair — enforced by a DB
+      unique constraint.
+    • At least 1 member is required to create a group; removing the last
+      member triggers auto-deletion in the service layer.
+    • Groups are private to the creating mentor — other mentors cannot see
+      or use them even if they share the same batch.
+    • Admins can view all groups (organised by mentor) and delete any group.
+    """
+
+    __tablename__ = "mentor_groups"
+    __table_args__ = (UniqueConstraint("mentor_id", "batch_id", "name", name="uq_mentor_group_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at: Mapped[date] = mapped_column(Date, nullable=False)
+
+    mentor: Mapped["User"] = relationship("User", foreign_keys=[mentor_id])
+    batch: Mapped["Batch"] = relationship("Batch")
+    members: Mapped[List["MentorGroupMember"]] = relationship(back_populates="group", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<MentorGroup(name='{self.name}', mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+
+
+# ── MentorGroupMember ─────────────────────────────────────────────────────────
+
+
+class MentorGroupMember(Base):
+    """
+    Join table between MentorGroup and User (intern).
+
+    • unique(group_id, user_id) prevents duplicate membership.
+    • Cascade-deleted when the parent group or the user is removed.
+    """
+
+    __tablename__ = "mentor_group_members"
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_mentor_group_member"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("mentor_groups.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    group: Mapped["MentorGroup"] = relationship(back_populates="members")
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
