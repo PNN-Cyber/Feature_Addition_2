@@ -166,12 +166,8 @@ def test_build_full_submission_index_deduplicates_tagged_records() -> None:
     """When the same record appears under multiple uploaders (corpus API change),
     each user should be counted only once per record."""
 
-    class FakeUser:
-        def __init__(self, username: str) -> None:
-            self.corpus_username = username
-
-    alice = FakeUser("alice")
-    bob = FakeUser("bob")
+    alice = User(corpus_username="alice", name="Alice", role="intern")
+    bob = User(corpus_username="bob", name="Bob", role="intern")
 
     cached_audios_by_user = {
         "alice": [
@@ -196,12 +192,8 @@ def test_build_full_submission_index_deduplicates_tagged_records() -> None:
 def test_build_full_submission_index_multiple_distinct_records() -> None:
     """Distinct records on the same date still count normally for all users."""
 
-    class FakeUser:
-        def __init__(self, username: str) -> None:
-            self.corpus_username = username
-
-    alice = FakeUser("alice")
-    bob = FakeUser("bob")
+    alice = User(corpus_username="alice", name="Alice", role="intern")
+    bob = User(corpus_username="bob", name="Bob", role="intern")
 
     cached_audios_by_user = {
         "alice": [
