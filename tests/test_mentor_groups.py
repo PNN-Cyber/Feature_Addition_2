@@ -412,17 +412,19 @@ class TestRemoveInternFromGroups:
         mentor = _make_user(session, "Mentor", "mentor", batch_id=batch_a["id"])
         _give_batch_access(session, mentor, batch_a["id"])
         intern = _make_user(session, "Intern", "intern", batch_id=batch_a["id"])
+        intern2 = _make_user(session, "Intern2", "intern", batch_id=batch_a["id"])
         session.flush()
-        group = create_group(session, mentor, "G", batch_a["id"], [intern.id])
+        group = create_group(session, mentor, "G", batch_a["id"], [intern.id, intern2.id])
         assert intern.id in group["intern_ids"]
 
         # Move intern to batch_b
         update_user_profile(session, admin, intern.id, {"batch_id": batch_b["id"]})
         session.flush()
 
-        # Re-fetch group — intern should be gone
+        # Re-fetch group — moved intern should be gone, remaining intern preserved
         updated = get_group(session, admin, group["id"])
         assert intern.id not in updated["intern_ids"]
+        assert intern2.id in updated["intern_ids"]
 
     def test_group_auto_deleted_when_last_intern_removed(self, session):
         from internship_activity_tracker.application.user_service import update_user_profile

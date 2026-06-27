@@ -215,6 +215,7 @@ def update_group(
             session.add(MentorGroupMember(group_id=group.id, user_id=uid))
 
     session.flush()
+    session.expire(group, attribute_names=["members"])
     return mentor_group_to_dict(_load_group(session, group_id))
 
 
