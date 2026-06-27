@@ -133,13 +133,12 @@ def create_my_team(
     response_model=UserRecord,
     summary="Join a Team",
     description=(
-        "Intern joins an existing team in their batch. "
-        "If the intern is already in another team, they are automatically moved."
+        "Intern joins an existing team. If the intern is already in another team, they are automatically moved."
     ),
     response_description="Updated user profile showing the new team.",
     responses={
         **_401,
-        403: {"description": "Interns can only join teams in their own batch."},
+        403: {"description": "Team changes are disabled for your batch."},
         404: {"description": "Team not found."},
     },
 )
