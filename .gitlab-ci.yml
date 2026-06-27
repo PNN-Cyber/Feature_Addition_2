@@ -12,8 +12,8 @@ before_script:
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev --no-install-project --retries 3
-  - uv sync --group dev --retries 3
+  - uv sync --group dev --no-install-project
+  - uv sync --group dev
 
 stages:
   - lint
