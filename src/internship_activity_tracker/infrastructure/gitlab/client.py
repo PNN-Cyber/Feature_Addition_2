@@ -175,8 +175,8 @@ class GitLabClient:
                 self._gql_gl = gql_gl
                 gql = GlabflowGraphQLClient(gql_gl)
                 gql.configure_cache(enabled=True, ttl=600, max_size=1000)
-                gql.configure_retry(max_attempts=3, base_delay=1.0, max_delay=30.0, exponential_base=2)
-                gql.configure_rate_limiting(enabled=True, min_delay=0.1, max_delay=5.0)
+                gql.configure_retry(max_attempts=3, base_delay=0.5, max_delay=5.0, exponential_base=2)
+                gql.configure_rate_limiting(enabled=True, min_delay=0.05, max_delay=1.0)
                 gql.configure_tracing(enabled=False)
                 gql.configure_complexity(max_score=10000)
                 self._gql = gql

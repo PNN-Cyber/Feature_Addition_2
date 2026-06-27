@@ -86,6 +86,8 @@ async def get_user_issues_graphql(
             "_username": username,
         }
 
+    cutoff = since[:10] if since else None
+
     async def _paginate_authored() -> None:
         async for node in gql.stream(
             GQL_USER_ISSUES_AUTHORED,
@@ -94,6 +96,10 @@ async def get_user_issues_graphql(
             page_size=100,
         ):
             iid, issue = _node_to_issue(node, "Author", False)
+            if cutoff:
+                updated = (issue.get("closed_at") or issue.get("created_at") or "")[:10]
+                if updated and updated < cutoff:
+                    break
             if pid_set is not None and issue["project_id"] not in pid_set:
                 continue
             if iid in issues_dict:
@@ -115,6 +121,10 @@ async def get_user_issues_graphql(
             page_size=100,
         ):
             iid, issue = _node_to_issue(node, "Assigned", True)
+            if cutoff:
+                updated = (issue.get("closed_at") or issue.get("created_at") or "")[:10]
+                if updated and updated < cutoff:
+                    break
             if pid_set is not None and issue["project_id"] not in pid_set:
                 continue
             stats["assigned"] += 1

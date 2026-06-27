@@ -1,6 +1,13 @@
 from __future__ import annotations
 
-from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import (
+    Batch,
+    MentorBatch,
+    MentorGroup,
+    Team,
+    TeamMembership,
+    User,
+)
 
 
 def batch_to_dict(batch: Batch) -> dict:
@@ -60,6 +67,21 @@ def membership_to_dict(membership: TeamMembership) -> dict:
         "team_name": membership.team.name if membership.team else "",
         "joined_at": membership.joined_at,
         "left_at": membership.left_at or "",
+    }
+
+
+def mentor_group_to_dict(group: MentorGroup) -> dict:
+    return {
+        "id": group.id,
+        "name": group.name,
+        "mentor_id": group.mentor_id,
+        "mentor_name": group.mentor.name if group.mentor else "",
+        "mentor_username": group.mentor.corpus_username if group.mentor else "",
+        "batch_id": group.batch_id,
+        "batch_name": group.batch.name if group.batch else "",
+        "created_at": str(group.created_at),
+        "intern_ids": [m.user_id for m in group.members],
+        "interns": [user_to_dict(m.user) for m in group.members if m.user],
     }
 
 

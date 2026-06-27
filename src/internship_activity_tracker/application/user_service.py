@@ -126,6 +126,12 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
                 if not remaining:
                     if current_team.end_date is None:
                         current_team.end_date = today
+        if new_batch_id != user.batch_id and user.batch_id is not None:
+            from internship_activity_tracker.application.mentor_group_service import (
+                remove_intern_from_all_groups_in_batch,
+            )
+
+            remove_intern_from_all_groups_in_batch(session, user.id, user.batch_id)
         user.batch_id = new_batch_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()

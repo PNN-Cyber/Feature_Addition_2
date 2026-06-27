@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +21,7 @@ from app.routers import (
     leaderboard,
     me,
     mentor_access,
+    mentor_groups,
     selector,
     standup,
     teams,
@@ -65,6 +67,29 @@ _TAGS = [
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_runtime_database()
+    logger.info("Database configured at %s", db.resolve_database_url())
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
+    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
+    logger.info(
+        "GitLab OAuth config loaded client_id=%s client_secret=%s redirect_uri=%s",
+        bool(gitlab_client_id),
+        bool(gitlab_client_secret),
+        gitlab_redirect_uri or "<missing>",
+    )
+    if gitlab_redirect_uri and not gitlab_redirect_uri.endswith(_EXPECTED_GITLAB_CALLBACK_PATH):
+        logger.warning(
+            "GitLab OAuth redirect URI should end with %s but is %s",
+            _EXPECTED_GITLAB_CALLBACK_PATH,
+            gitlab_redirect_uri,
+        )
+    yield
+
+
 app = FastAPI(
     title="Internship Activity Tracker API",
     version="3.0.0",
@@ -74,6 +99,7 @@ app = FastAPI(
         "When running with `DEBUG=true`, use the Authorize button to paste tokens directly for Swagger testing."
     ),
     openapi_tags=_TAGS,
+    lifespan=lifespan,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -118,31 +144,21 @@ if _IS_DEV:
     app.openapi = _dev_openapi  # type: ignore[method-assign]
 
 
-@app.on_event("startup")
-def startup_event():
-    initialize_runtime_database()
-    logger.info("Database configured at %s", db.resolve_database_url())
-    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
-    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
-    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
-    logger.info(
-        "GitLab OAuth config loaded client_id=%s client_secret=%s redirect_uri=%s",
-        bool(gitlab_client_id),
-        bool(gitlab_client_secret),
-        gitlab_redirect_uri or "<missing>",
-    )
-    if gitlab_redirect_uri and not gitlab_redirect_uri.endswith(_EXPECTED_GITLAB_CALLBACK_PATH):
-        logger.warning(
-            "GitLab OAuth redirect URI should end with %s but is %s",
-            _EXPECTED_GITLAB_CALLBACK_PATH,
-            gitlab_redirect_uri,
-        )
-
-
 @app.exception_handler(AppError)
 async def app_error_handler(request: Request, exc: AppError):
     logger.warning("Application error on %s %s: %s", request.method, request.url.path, exc)
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.exception_handler(TimeoutError)
+async def timeout_exception_handler(request: Request, exc: TimeoutError):
+    logger.warning("Request timed out on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+        content={
+            "detail": "The GitLab data fetch timed out. The GitLab server is taking too long to respond. Please try a shorter date range or try again later."
+        },
+    )
 
 
 @app.exception_handler(Exception)
@@ -161,6 +177,7 @@ app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
+app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
