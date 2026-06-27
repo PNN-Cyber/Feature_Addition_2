@@ -24,7 +24,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(50), nullable=False),
         sa.Column("mentor_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("batch_id", sa.Integer(), sa.ForeignKey("batches.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("created_at", sa.String(), nullable=False),
+        sa.Column("created_at", sa.Date(), nullable=False),
         sa.UniqueConstraint("mentor_id", "batch_id", "name", name="uq_mentor_group_name"),
     )
     op.create_index("ix_mentor_groups_mentor_id", "mentor_groups", ["mentor_id"])

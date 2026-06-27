@@ -79,7 +79,7 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "mentor_username": group.mentor.corpus_username if group.mentor else "",
         "batch_id": group.batch_id,
         "batch_name": group.batch.name if group.batch else "",
-        "created_at": group.created_at,
+        "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
         "interns": [user_to_dict(m.user) for m in group.members if m.user],
     }

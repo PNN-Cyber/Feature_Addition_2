@@ -94,7 +94,7 @@ def create_group(
         name=name,
         mentor_id=mentor_id,
         batch_id=batch_id,
-        created_at=date.today().isoformat(),
+        created_at=date.today(),
     )
     session.add(group)
     session.flush()

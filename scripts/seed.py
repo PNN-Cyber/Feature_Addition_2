@@ -289,6 +289,7 @@ USERS = [
         "team_name": "TrioForce",
     },
     {
+        # A different intern who happens to share the same name as entry #2
         "name": "Lagichetty Kushal",
         "corpus_username": "lagichettykushal",
         "gitlab_username": "kushal",

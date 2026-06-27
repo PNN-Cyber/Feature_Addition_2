@@ -23,9 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
+from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -269,7 +270,7 @@ class MentorGroup(Base):
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
-    created_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    created_at: Mapped[date] = mapped_column(Date, nullable=False)
 
     mentor: Mapped["User"] = relationship("User", foreign_keys=[mentor_id])
     batch: Mapped["Batch"] = relationship("Batch")
