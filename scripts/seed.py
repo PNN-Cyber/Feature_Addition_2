@@ -5,6 +5,7 @@ Usage (from the project root):
     python scripts/seed.py
     python scripts/seed.py --dry-run     # print what would be seeded, no DB writes
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,21 +26,21 @@ BATCH_START_DATE = "2026-01-05"
 # ── Teams ─────────────────────────────────────────────────────────────────────
 
 TEAMS = [
-    {"name": "Trinity",    "start_date": "2026-01-05"},
-    {"name": "Magnum",     "start_date": "2026-01-05"},
-    {"name": "Code Dev",   "start_date": "2026-01-05"},
-    {"name": "Core",       "start_date": "2026-01-05"},
-    {"name": "Dev 3",      "start_date": "2026-01-05"},
+    {"name": "Trinity", "start_date": "2026-01-05"},
+    {"name": "Magnum", "start_date": "2026-01-05"},
+    {"name": "Code Dev", "start_date": "2026-01-05"},
+    {"name": "Core", "start_date": "2026-01-05"},
+    {"name": "Dev 3", "start_date": "2026-01-05"},
     {"name": "BrainStorm", "start_date": "2026-01-05"},
-    {"name": "Mind ops",   "start_date": "2026-01-05"},
-    {"name": "Sudo",       "start_date": "2026-01-05"},
-    {"name": "CodeDuo",    "start_date": "2026-01-05"},
-    {"name": "TrioForce",  "start_date": "2026-01-05"},
-    {"name": "Techops",    "start_date": "2026-01-05"},
+    {"name": "Mind ops", "start_date": "2026-01-05"},
+    {"name": "Sudo", "start_date": "2026-01-05"},
+    {"name": "CodeDuo", "start_date": "2026-01-05"},
+    {"name": "TrioForce", "start_date": "2026-01-05"},
+    {"name": "Techops", "start_date": "2026-01-05"},
     {"name": "TechTitans", "start_date": "2026-01-05"},
     {"name": "VisionPair", "start_date": "2026-01-05"},
     {"name": "Team2Mates", "start_date": "2026-01-05"},
-    {"name": "Trishul",    "start_date": "2026-01-05"},
+    {"name": "Trishul", "start_date": "2026-01-05"},
 ]
 
 # ── Interns & mentors ─────────────────────────────────────────────────────────

@@ -18,7 +18,9 @@ class SeedStats:
     errors: list[str] = field(default_factory=list)
 
 
-def seed_batch(session: Session, *, name: str, start_date: str | None = None, end_date: str | None = None) -> tuple[Batch, bool]:
+def seed_batch(
+    session: Session, *, name: str, start_date: str | None = None, end_date: str | None = None
+) -> tuple[Batch, bool]:
     """Upsert a batch by name. Returns (batch, created)."""
     batch = session.scalar(select(Batch).where(Batch.name == name))
     if batch is not None:
@@ -98,12 +100,14 @@ def seed_users(
         stats.users_created += 1
 
         if team:
-            session.add(TeamMembership(
-                user_id=user.id,
-                team_id=team.id,
-                joined_at=row.get("date_of_joining") or batch.start_date,
-                left_at=None,
-            ))
+            session.add(
+                TeamMembership(
+                    user_id=user.id,
+                    team_id=team.id,
+                    joined_at=row.get("date_of_joining") or batch.start_date,
+                    left_at=None,
+                )
+            )
 
     session.flush()
     return stats
@@ -150,8 +154,7 @@ def seed_all(
     stats = seed_users(session, batch=batch, team_map=team_map, users=users)
     stats.batch_created = batch_created
     stats.teams_created = sum(
-        1 for t in team_map.values()
-        if session.scalar(select(Team).where(Team.id == t.id)) is not None
+        1 for t in team_map.values() if session.scalar(select(Team).where(Team.id == t.id)) is not None
     )
     if mentor_corpus_usernames:
         stats.mentor_batches_created = seed_mentor_batch(

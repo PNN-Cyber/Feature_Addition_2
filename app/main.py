@@ -151,7 +151,9 @@ async def timeout_exception_handler(request: Request, exc: TimeoutError):
     logger.warning("Request timed out on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-        content={"detail": "The GitLab data fetch timed out. The GitLab server is taking too long to respond. Please try a shorter date range or try again later."},
+        content={
+            "detail": "The GitLab data fetch timed out. The GitLab server is taking too long to respond. Please try a shorter date range or try again later."
+        },
     )
 
 

@@ -257,7 +257,7 @@ def get_batch_weekly_activity(
         else:
             media_list = [{} for _ in corpus_uids]
 
-        for response, all_media in zip(responses, media_list):
+        for response, all_media in zip(responses, media_list, strict=False):
             for bucket in all_media.values():
                 for entry in bucket:
                     date_str = (entry.get("published_date") or entry.get("created_at", ""))[:10]

@@ -4,7 +4,13 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from internship_activity_tracker.application.seed_service import seed_all, seed_batch, seed_mentor_batch, seed_teams, seed_users
+from internship_activity_tracker.application.seed_service import (
+    seed_all,
+    seed_batch,
+    seed_mentor_batch,
+    seed_teams,
+    seed_users,
+)
 from internship_activity_tracker.infrastructure.database import Base
 from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, TeamMembership, User
 
@@ -134,13 +140,13 @@ def test_seed_all_full_flow(session):
 
 
 def test_seed_all_is_idempotent(session):
-    kwargs = dict(
-        batch_name="Full Batch",
-        batch_start_date="2026-01-05",
-        teams=_TEAMS,
-        users=_USERS,
-        mentor_corpus_usernames=["bob"],
-    )
+    kwargs = {
+        "batch_name": "Full Batch",
+        "batch_start_date": "2026-01-05",
+        "teams": _TEAMS,
+        "users": _USERS,
+        "mentor_corpus_usernames": ["bob"],
+    }
     seed_all(session, **kwargs)
     stats2 = seed_all(session, **kwargs)
 

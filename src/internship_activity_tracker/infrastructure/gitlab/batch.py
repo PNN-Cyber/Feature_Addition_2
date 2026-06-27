@@ -327,10 +327,8 @@ async def process_single_user_async(
         # but still active within it are not missed. The early-exit in the GraphQL
         # stream stops pagination as soon as updatedAt falls before the cutoff.
         from datetime import timedelta as _timedelta
-        _fetch_since = (
-            (date.fromisoformat(since[:10]) - _timedelta(days=45)).isoformat()
-            if since else since
-        )
+
+        _fetch_since = (date.fromisoformat(since[:10]) - _timedelta(days=45)).isoformat() if since else since
         (user_mrs, mr_stats), (user_issues, issue_stats), timelogs_raw, associations_counts = await asyncio.gather(
             merge_requests.get_user_mrs_async(
                 client, user_id, username=username, since=_fetch_since, until=until, project_ids=project_ids
