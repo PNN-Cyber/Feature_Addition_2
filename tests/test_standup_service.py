@@ -165,6 +165,7 @@ def _tagged_audio(
 def test_build_full_submission_index_deduplicates_tagged_records() -> None:
     """When the same record appears under multiple uploaders (corpus API change),
     each user should be counted only once per record."""
+
     class FakeUser:
         def __init__(self, username: str) -> None:
             self.corpus_username = username
@@ -194,6 +195,7 @@ def test_build_full_submission_index_deduplicates_tagged_records() -> None:
 
 def test_build_full_submission_index_multiple_distinct_records() -> None:
     """Distinct records on the same date still count normally for all users."""
+
     class FakeUser:
         def __init__(self, username: str) -> None:
             self.corpus_username = username

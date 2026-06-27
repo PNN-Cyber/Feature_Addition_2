@@ -829,9 +829,7 @@ def _build_full_submission_index(
     audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]] = {
         username: {} for username in roster_usernames
     }
-    counted_record_ids_by_username: dict[str, set[str]] = {
-        username: set() for username in roster_usernames
-    }
+    counted_record_ids_by_username: dict[str, set[str]] = {username: set() for username in roster_usernames}
 
     for uploader_username, audios in cached_audios_by_user.items():
         normalized_uploader = _normalize_username(uploader_username)
