@@ -42,6 +42,10 @@ def _build_global_timelogs_query(start_date: str, end_date: str, username: str) 
         "mergeRequest {\niid\ntitle\nwebUrl\nstate\n      }",
         "mergeRequest {\nid\niid\ntitle\nwebUrl\nstate\nproject {\nid\n}\n      }",
     )
+    q = q.replace(
+        "id\ntimeSpent\nspentAt\nsummary\n",
+        "id\ntimeSpent\nspentAt\nsummary\ncreatedAt\n",
+    )
     return q
 
 
@@ -92,7 +96,7 @@ async def fetch_user_timelogs_graphql(
                     {
                         "id": None,
                         "time_spent": node.get("timeSpent") or 0,
-                        "spent_at": node.get("spentAt"),
+                        "spent_at": node.get("spentAt") or node.get("createdAt"),
                         "summary": node.get("summary"),
                         "issue_id": parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
                         "issue_iid": issue_node.get("iid"),

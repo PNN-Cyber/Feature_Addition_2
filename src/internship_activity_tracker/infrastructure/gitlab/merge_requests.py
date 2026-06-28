@@ -64,7 +64,7 @@ def _build_mr_query(role: str) -> str:
     commits.field("nodes", fields=["title", "sha"])
     # pyrefly: ignore [bad-argument-type]
     timelogs = nodes_f.field("timelogs", args={"first": 100})
-    timelogs.field("nodes", fields=["timeSpent", "spentAt"])
+    timelogs.field("nodes", fields=["timeSpent", "spentAt", "createdAt"])
     return q.build()
 
 
@@ -86,7 +86,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
 
     tl_nodes = (node.get("timelogs") or {}).get("nodes") or []
     embedded_timelogs = [
-        {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt"), "summary": None}
+        {"time_spent": t.get("timeSpent") or 0, "spent_at": t.get("spentAt") or t.get("createdAt"), "summary": None}
         for t in tl_nodes
         if (t.get("timeSpent") or 0) > 0
     ]
@@ -104,6 +104,7 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "merged_at": node.get("mergedAt"),
         "closed_at": node.get("closedAt"),
         "role": role,
+        "author": {"username": (node.get("author") or {}).get("username")},
         "draft": node.get("draft", False),
         "merge_user": (node.get("mergeUser") or {}).get("username"),
         "approved_by": [u.get("username") for u in ((node.get("approvedBy") or {}).get("nodes") or [])],

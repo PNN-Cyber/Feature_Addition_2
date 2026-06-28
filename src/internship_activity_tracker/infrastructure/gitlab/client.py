@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import os
-import re
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -14,6 +13,7 @@ from glabflow.graphql.rest_cache import RestCache
 
 from . import commits
 from .bridge import get_global_loop, run_on_loop
+from .merge_requests import check_mr_compliance
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -375,89 +375,8 @@ class GitLabClient:
         return uname, flags
 
     def _evaluate_single_mr_efficiently(self, mr: dict) -> tuple[str, dict]:
-        """
-        Evaluate a single MR for quality metrics using ONLY data already present in the list response.
-        ZERO additional API calls.
-        """
-        uname = mr.get("_username", "unknown")
-
-        flags = {
-            "is_merged": mr.get("state") == "merged",
-            "is_closed": mr.get("state") == "closed",
-            "is_terminal": mr.get("state") in ("merged", "closed"),
-            "no_desc": False,
-            "no_issues": False,
-            "no_time": False,
-            "failed_pipe": False,
-            "no_semantic_commits": False,
-            "no_internal_review": False,
-            "merge_gt_2_days": False,
-            "merge_gt_1_week": False,
-        }
-
-        try:
-            # 1. Description Check
-            desc = mr.get("description") or ""
-            if not str(desc).strip():
-                flags["no_desc"] = True
-
-            # 2. Pipeline Check (head_pipeline is often in list response)
-            pipeline = mr.get("head_pipeline") or mr.get("pipeline")
-            if pipeline and isinstance(pipeline, dict):
-                if pipeline.get("status") == "failed":
-                    flags["failed_pipe"] = True
-
-            # 3. Time Spent Check (Only if present in list response)
-            if "time_stats" in mr:
-                ts = mr.get("time_stats", {})
-                if isinstance(ts, dict) and ts.get("total_time_spent", 0) == 0:
-                    flags["no_time"] = True
-            else:
-                flags["no_time"] = False
-
-            # 4. Semantic commits — use inline GraphQL commit messages when available
-            inline_commit_msgs: list[str] = mr.get("_commit_msgs") or []
-            if inline_commit_msgs:
-                has_any_semantic = any(
-                    re.match(
-                        r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
-                        msg.lower(),
-                    )
-                    for msg in inline_commit_msgs
-                )
-                flags["no_semantic_commits"] = not has_any_semantic
-            else:
-                title_lower = str(mr.get("title") or "").lower()
-                if not re.match(
-                    r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:", title_lower
-                ):
-                    flags["no_semantic_commits"] = True
-
-            # 5. Internal Review (Heuristic: upvotes or notes)
-            upvotes = mr.get("upvotes", 0)
-            notes_count = mr.get("user_notes_count", 0)
-            if upvotes == 0 and notes_count == 0:
-                flags["no_internal_review"] = True
-
-            # 6. Issues check (Heuristic: search description/title)
-            content = f"{mr.get('title', '')} {desc}"
-            if not re.search(r"#\d+|issue\s*#?\d+|\[\d+\]", content, re.IGNORECASE):
-                flags["no_issues"] = True
-
-            # 7. Merge Duration
-            created_s = mr.get("created_at")
-            merged_s = mr.get("merged_at") or mr.get("closed_at")
-            if created_s and merged_s:
-                created_dt = datetime.strptime(created_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-                end_dt = datetime.strptime(merged_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
-                diff = (end_dt - created_dt).total_seconds() / 86400
-                if diff > 2:
-                    flags["merge_gt_2_days"] = True
-                if diff > 7:
-                    flags["merge_gt_1_week"] = True
-        except Exception:
-            pass
-        return uname, flags
+        """Delegate to check_mr_compliance — richer flags, zero API calls."""
+        return check_mr_compliance(mr)
 
     def _evaluate_single_issue_efficiently(self, issue: dict) -> tuple[str, dict]:
         """
