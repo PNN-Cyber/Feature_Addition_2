@@ -325,7 +325,6 @@ def main() -> int:
         print(f"[dry-run] mentors: {', '.join(MENTOR_CORPUS_USERNAMES)}")
         return 0
 
-    # pyrefly: ignore [missing-module-attribute]
     from internship_activity_tracker.application.seed_service import seed_all
     from internship_activity_tracker.infrastructure.database import get_session
 

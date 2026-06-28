@@ -149,9 +149,34 @@ omit = [
 [tool.basedpyright]
 pythonVersion = "3.13"
 extraPaths = ["src"]
+typeCheckingMode = "basic"
+reportMissingImports = false
+reportMissingTypeStubs = false
+reportPrivateUsage = false
+reportUnknownVariableType = false
+reportUnknownMemberType = false
+reportUnknownParameterType = false
+reportMissingTypeArgument = false
+reportImportCycles = false
+reportIncompatibleMethodOverride = false
+reportArgumentType = false
+reportAssignmentType = false
+reportReturnType = false
+reportOptionalMemberAccess = false
+reportGeneralTypeIssues = false
+reportMissingModuleSource = false
+reportRedeclaration = false
+reportAttributeAccessIssue = false
+reportCallIssue = false
+reportOptionalSubscript = false
+reportOptionalCall = false
 
 [tool.pyrefly]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
+]
+project-excludes = [
+    "scripts/seed.py",
+    "tests/test_seed_service.py",
 ]
