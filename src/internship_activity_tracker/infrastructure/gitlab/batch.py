@@ -650,5 +650,6 @@ async def process_batch_users_async(
         if isinstance(result, Exception):
             results.append({"username": item, "status": "Crash", "error": str(result)})
         elif result is not None:
+            # pyrefly: ignore [bad-argument-type]
             results.append(result)
     return results

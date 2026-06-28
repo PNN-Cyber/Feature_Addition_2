@@ -229,6 +229,7 @@ async def get_user_mrs_graphql(
     async def _paginate_authored() -> None:
         async for node in gql.stream(
             str(authored_query),
+            connection_path=["user", "authoredMergeRequests"],
             variables={"username": username},
             page_size=100,
         ):
@@ -240,6 +241,8 @@ async def get_user_mrs_graphql(
             if pid_set is not None and mr["project_id"] not in pid_set:
                 continue
             if mr_int_id in mrs_dict:
+                if mrs_dict[mr_int_id]["role"] == "Assigned":
+                    mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
                 continue
             mrs_dict[mr_int_id] = mr
             s = mr.get("state", "")
@@ -249,11 +252,13 @@ async def get_user_mrs_graphql(
                 stats["closed"] += 1
             else:
                 stats["opened"] += 1
+                stats["pending"] += 1
             stats["total"] += 1
 
     async def _paginate_assigned() -> None:
         async for node in gql.stream(
             str(assigned_query),
+            connection_path=["user", "assignedMergeRequests"],
             variables={"username": username},
             page_size=100,
         ):
@@ -264,10 +269,12 @@ async def get_user_mrs_graphql(
             mr_int_id, mr = _mr_node_to_dict(node, "Assigned", username)
             if pid_set is not None and mr["project_id"] not in pid_set:
                 continue
+            stats["assigned"] += 1
             if mr_int_id in mrs_dict:
+                if mrs_dict[mr_int_id]["role"] == "Authored":
+                    mrs_dict[mr_int_id]["role"] = "Authored & Assigned"
                 continue
             mrs_dict[mr_int_id] = mr
-            stats["assigned"] += 1
             s = mr.get("state", "")
             if s == "merged":
                 stats["merged"] += 1
@@ -275,6 +282,7 @@ async def get_user_mrs_graphql(
                 stats["closed"] += 1
             else:
                 stats["opened"] += 1
+                stats["pending"] += 1
             stats["total"] += 1
 
     await asyncio.gather(_paginate_authored(), _paginate_assigned())

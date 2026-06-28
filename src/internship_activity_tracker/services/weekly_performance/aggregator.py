@@ -426,6 +426,7 @@ async def aggregate_batch_interns_async(
         if isinstance(result, Exception):
             logger.error("[Aggregator] Batch process failed: %s", result)
         elif result is not None:
+            # pyrefly: ignore [bad-argument-type]
             results.append(result)
     return results
 
