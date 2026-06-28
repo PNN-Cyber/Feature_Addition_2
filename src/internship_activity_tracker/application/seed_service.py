@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
+
+DEFAULT_BATCH_NAME = "Local Test Batch"
 
 
 @dataclass(slots=True)
@@ -14,150 +17,139 @@ class SeedStats:
     teams_created: int = 0
     users_created: int = 0
     users_skipped: int = 0
-    mentor_batches_created: int = 0
-    errors: list[str] = field(default_factory=list)
 
 
-def seed_batch(
-    session: Session, *, name: str, start_date: str | None = None, end_date: str | None = None
-) -> tuple[Batch, bool]:
-    """Upsert a batch by name. Returns (batch, created)."""
-    batch = session.scalar(select(Batch).where(Batch.name == name))
-    if batch is not None:
-        return batch, False
-    batch = Batch(name=name, date=start_date, start_date=start_date, end_date=end_date)
-    session.add(batch)
-    session.flush()
-    return batch, True
+def _parse_date(value: str) -> str:
+    """Convert M/D/YYYY or YYYY-MM-DD to YYYY-MM-DD."""
+    if not value:
+        return date.today().isoformat()
+    value = value.strip()
+    if "-" in value:
+        return value
+    try:
+        return datetime.strptime(value, "%m/%d/%Y").date().isoformat()
+    except ValueError:
+        return date.today().isoformat()
 
 
-def seed_teams(session: Session, *, batch: Batch, teams: list[dict]) -> dict[str, Team]:
+def seed_frontend_csvs(
+    session: Session,
+    *,
+    batch_name: str = DEFAULT_BATCH_NAME,
+    team_change_enabled: bool = True,
+) -> SeedStats:
+    stats = SeedStats()
+    batch = session.scalar(select(Batch).where(Batch.name == batch_name))
+    if batch is None:
+        batch = Batch(
+            name=batch_name,
+            date=date.today().isoformat(),
+            start_date=None,
+            end_date=None,
+            team_change_enabled=team_change_enabled,
+        )
+        session.add(batch)
+        session.flush()
+        stats.batch_created = True
+    return stats
+
+
+def seed_intern_roster(
+    session: Session,
+    *,
+    batch_name: str,
+    batch_start_date: str | None = None,
+    batch_end_date: str | None = None,
+    team_change_enabled: bool = True,
+    intern_rows: list[dict],
+) -> SeedStats:
     """
-    Upsert teams for the given batch. Each dict must have 'name' and optionally
-    'start_date'. Returns a name→Team mapping for every team in the list.
+    Seed a batch, its teams, and interns from a list of row dicts.
+
+    Each row must have: team_name, name, gitlab_username, corpus_username,
+    global_username, global_email, date_of_joining, college_name.
+
+    Idempotent: skips existing corpus_usernames and teams.
     """
-    team_map: dict[str, Team] = {}
-    for row in teams:
-        name = row["name"].strip()
-        team = session.scalar(select(Team).where(Team.name == name))
+    stats = SeedStats()
+
+    # 1. Batch
+    batch = session.scalar(select(Batch).where(Batch.name == batch_name))
+    if batch is None:
+        batch = Batch(
+            name=batch_name,
+            date=date.today().isoformat(),
+            start_date=batch_start_date,
+            end_date=batch_end_date,
+            team_change_enabled=team_change_enabled,
+        )
+        session.add(batch)
+        session.flush()
+        stats.batch_created = True
+
+    # 2. Teams — deduplicate by name
+    team_cache: dict[str, Team] = {}
+    seen_team_names: set[str] = set()
+    for row in intern_rows:
+        tname = row.get("team_name", "").strip()
+        if not tname or tname in seen_team_names:
+            continue
+        seen_team_names.add(tname)
+        team = session.scalar(select(Team).where(Team.name == tname))
         if team is None:
             team = Team(
-                name=name,
+                name=tname,
                 batch_id=batch.id,
-                start_date=row.get("start_date") or batch.start_date or batch.date,
-                end_date=row.get("end_date"),
+                start_date=batch_start_date or date.today().isoformat(),
+                end_date=None,
             )
             session.add(team)
             session.flush()
-        team_map[name] = team
-    return team_map
+            stats.teams_created += 1
+        team_cache[tname] = team
 
-
-def seed_users(
-    session: Session,
-    *,
-    batch: Batch,
-    team_map: dict[str, Team],
-    users: list[dict],
-) -> SeedStats:
-    """
-    Upsert users (keyed by corpus_username). Each dict must have:
-      name, corpus_username, role, date_of_joining, team_name (optional),
-      gitlab_username, global_username, global_email, institution_name.
-
-    Creates a TeamMembership row for each user that has a team_name.
-    """
-    stats = SeedStats()
-    for row in users:
+    # 3. Users + memberships — deduplicate by corpus_username
+    seen_corpus: set[str] = set()
+    for row in intern_rows:
         corpus_username = (row.get("corpus_username") or "").strip()
-        if not corpus_username:
+        if not corpus_username or corpus_username in seen_corpus:
             stats.users_skipped += 1
             continue
+        seen_corpus.add(corpus_username)
 
         existing = session.scalar(select(User).where(User.corpus_username == corpus_username))
         if existing is not None:
             stats.users_skipped += 1
             continue
 
-        team_name = (row.get("team_name") or "").strip()
-        team = team_map.get(team_name)
-
+        doj = _parse_date(row.get("date_of_joining", ""))
         user = User(
-            name=(row.get("name") or "").strip(),
+            name=row.get("name", "").strip(),
             corpus_username=corpus_username,
             email=None,
-            institution_name=(row.get("institution_name") or "").strip() or None,
-            gitlab_username=(row.get("gitlab_username") or "").strip() or None,
-            global_username=(row.get("global_username") or "").strip() or None,
-            global_email=(row.get("global_email") or "").strip() or None,
-            date_of_joining=row.get("date_of_joining"),
-            role=row.get("role") or "intern",
+            institution_name=row.get("college_name", "").strip() or None,
+            gitlab_username=row.get("gitlab_username", "").strip() or None,
+            global_username=row.get("global_username", "").strip() or None,
+            global_email=row.get("global_email", "").strip() or None,
+            date_of_joining=doj,
+            role="intern",
             batch_id=batch.id,
-            team_id=team.id if team else None,
         )
         session.add(user)
         session.flush()
         stats.users_created += 1
 
+        tname = row.get("team_name", "").strip()
+        team = team_cache.get(tname)
         if team:
-            session.add(
-                TeamMembership(
-                    user_id=user.id,
-                    team_id=team.id,
-                    joined_at=row.get("date_of_joining") or batch.start_date,
-                    left_at=None,
-                )
+            user.team_id = team.id
+            membership = TeamMembership(
+                user_id=user.id,
+                team_id=team.id,
+                joined_at=doj,
+                left_at=None,
             )
+            session.add(membership)
 
     session.flush()
-    return stats
-
-
-def seed_mentor_batch(session: Session, *, batch: Batch, mentor_corpus_usernames: list[str]) -> int:
-    """
-    Assign users as mentors to the given batch (upsert by mentor_id + batch_id).
-    Returns the number of new rows created.
-    """
-    created = 0
-    for corpus_username in mentor_corpus_usernames:
-        user = session.scalar(select(User).where(User.corpus_username == corpus_username))
-        if user is None:
-            continue
-        existing = session.scalar(
-            select(MentorBatch).where(
-                MentorBatch.mentor_id == user.id,
-                MentorBatch.batch_id == batch.id,
-            )
-        )
-        if existing is not None:
-            continue
-        session.add(MentorBatch(mentor_id=user.id, batch_id=batch.id))
-        created += 1
-    session.flush()
-    return created
-
-
-def seed_all(
-    session: Session,
-    *,
-    batch_name: str,
-    batch_start_date: str | None,
-    teams: list[dict],
-    users: list[dict],
-    mentor_corpus_usernames: list[str] | None = None,
-) -> SeedStats:
-    """
-    Idempotent top-level seeder. Runs: batch → teams → users → mentor_batches.
-    """
-    batch, batch_created = seed_batch(session, name=batch_name, start_date=batch_start_date)
-    team_map = seed_teams(session, batch=batch, teams=teams)
-    stats = seed_users(session, batch=batch, team_map=team_map, users=users)
-    stats.batch_created = batch_created
-    stats.teams_created = sum(
-        1 for t in team_map.values() if session.scalar(select(Team).where(Team.id == t.id)) is not None
-    )
-    if mentor_corpus_usernames:
-        stats.mentor_batches_created = seed_mentor_batch(
-            session, batch=batch, mentor_corpus_usernames=mentor_corpus_usernames
-        )
     return stats
