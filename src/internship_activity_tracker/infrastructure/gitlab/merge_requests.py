@@ -42,6 +42,7 @@ def _build_mr_query(role: str) -> str:
         "mergedAt",
         "closedAt",
         "updatedAt",
+        "draft",
         "totalTimeSpent",
         "upvotes",
         "userNotesCount",
@@ -51,6 +52,9 @@ def _build_mr_query(role: str) -> str:
     if role == "Assigned":
         assignees_f = nodes_f.field("assignees")
         assignees_f.field("nodes", fields=["username", "name"])
+    nodes_f.field("approvedBy").field("nodes", fields=["username"])
+    nodes_f.field("reviewers").field("nodes", fields=["username"])
+    nodes_f.field("mergeUser", fields=["username"])
     nodes_f.field("headPipeline", fields=["status"])
     project_f = nodes_f.field("project", fields=["fullPath", "name"])
     project_f.field("id")
@@ -99,6 +103,10 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "merged_at": node.get("mergedAt"),
         "closed_at": node.get("closedAt"),
         "role": role,
+        "draft": node.get("draft", False),
+        "merge_user": (node.get("mergeUser") or {}).get("username"),
+        "approved_by": [u.get("username") for u in ((node.get("approvedBy") or {}).get("nodes") or [])],
+        "reviewers": [u.get("username") for u in ((node.get("reviewers") or {}).get("nodes") or [])],
         "upvotes": node.get("upvotes") or 0,
         "user_notes_count": node.get("userNotesCount") or 0,
         "time_stats": {"total_time_spent": time_spent},

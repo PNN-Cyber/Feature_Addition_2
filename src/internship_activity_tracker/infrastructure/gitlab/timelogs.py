@@ -6,8 +6,8 @@ Strategy order (most reliable first):
   2. Per-project GET /projects/:id/timelogs — supplements in case global is restricted
   3. Issue/MR time_stats fallback — used when timelog endpoints return nothing
 
-NOTE: glabflow's ``globalTimelogs`` GraphQL query (strategy 0) is disabled
-because ``code.swecha.org`` does not expose that field.  See
+NOTE: glabflow's ``timelogs`` GraphQL query (strategy 0) is disabled for
+instances that do not expose the ``timelogs`` root field.  See
 ``fetch_user_timelogs_graphql()`` for details.
 """
 
@@ -17,6 +17,8 @@ from collections import defaultdict
 from datetime import date
 from typing import Any
 
+import glabflow
+
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
@@ -25,26 +27,22 @@ logger = logging.getLogger(__name__)
 # the GQL attempt immediately instead of paying a full round-trip per request.
 _gql_timelogs_available: bool = True
 
-_GLOBAL_TIMELOGS_QUERY = """
-query($start_date: Date!, $end_date: Date!, $after: String, $username: String) {
-  globalTimelogs(startDate: $start_date, endDate: $end_date, after: $after, username: $username) {
-    nodes {
-      duration
-      spentAt
-      createdAt
-      summary
-      issue { id iid title state projectId }
-      mergeRequest { id iid title state project { id } }
-      project { id }
-    }
-    pageInfo { hasNextPage endCursor }
-  }
-}
-"""
+_GLOBAL_TIMELOGS_QUERY = glabflow.get_global_timelogs
 
 
 def _build_global_timelogs_query(start_date: str, end_date: str, username: str) -> str:
-    return _GLOBAL_TIMELOGS_QUERY
+    q = str(_GLOBAL_TIMELOGS_QUERY(start_date, end_date, username))
+    # The shipped query omits fields our response mapper needs.
+    # Insert them to preserve issue/MR global-ID matching and project association.
+    q = q.replace(
+        "issue {\niid\ntitle\nwebUrl\nstate\n      }",
+        "issue {\nid\niid\ntitle\nwebUrl\nstate\nprojectId\n      }",
+    )
+    q = q.replace(
+        "mergeRequest {\niid\ntitle\nwebUrl\nstate\n      }",
+        "mergeRequest {\nid\niid\ntitle\nwebUrl\nstate\nproject {\nid\n}\n      }",
+    )
+    return q
 
 
 async def fetch_user_timelogs_graphql(
@@ -58,17 +56,17 @@ async def fetch_user_timelogs_graphql(
     Returns list in the same shape consumed by aggregate_daily_time_categorized().
 
     Uses a process-lifetime circuit-breaker: if the GitLab instance does not
-    expose globalTimelogs on the Query type, the flag is cleared on the first
-    failure so all subsequent calls skip the network round-trip immediately.
+    expose the timelogs root field on the Query type, the flag is cleared on the
+    first failure so all subsequent calls skip the network round-trip immediately.
     """
     global _gql_timelogs_available
     if not _gql_timelogs_available:
-        raise RuntimeError("globalTimelogs unavailable on this GitLab instance (circuit open)")
+        raise RuntimeError("timelogs root field unavailable on this GitLab instance (circuit open)")
 
     gql = await gl_client._ensure_graphql_client()
 
-    start_str = start_date.isoformat() if isinstance(start_date, date) else str(start_date)
-    end_str = end_date.isoformat() if isinstance(end_date, date) else str(end_date)
+    start_str = start_date.isoformat() + "T00:00:00Z" if isinstance(start_date, date) else str(start_date)
+    end_str = end_date.isoformat() + "T00:00:00Z" if isinstance(end_date, date) else str(end_date)
 
     all_timelogs: list[dict[str, Any]] = []
 
@@ -77,13 +75,14 @@ async def fetch_user_timelogs_graphql(
         "start_date": start_str,
         "end_date": end_str,
         "after": None,
+        "first": 100,
         "username": username,
     }
 
     try:
         while True:
             data = await gql.execute(str(q), variables)
-            conn = data.get("globalTimelogs") or {}
+            conn = data.get("timelogs") or {}
             for node in conn.get("nodes") or []:
                 issue_node = node.get("issue") or {}
                 mr_node = node.get("mergeRequest") or {}
@@ -92,8 +91,8 @@ async def fetch_user_timelogs_graphql(
                 all_timelogs.append(
                     {
                         "id": None,
-                        "time_spent": node.get("duration") or 0,
-                        "spent_at": node.get("spentAt") or node.get("createdAt"),
+                        "time_spent": node.get("timeSpent") or 0,
+                        "spent_at": node.get("spentAt"),
                         "summary": node.get("summary"),
                         "issue_id": parse_gid(issue_node.get("id")) if issue_node.get("id") else None,
                         "issue_iid": issue_node.get("iid"),
@@ -126,10 +125,10 @@ async def fetch_user_timelogs_graphql(
 
     except Exception as exc:
         err_str = str(exc)
-        if "doesn't exist on type" in err_str or "globalTimelogs" in err_str:
+        if "doesn't exist on type" in err_str or "timelogs" in err_str:
             _gql_timelogs_available = False
             logger.warning(
-                "[Timelogs] globalTimelogs not available on this GitLab instance — "
+                "[Timelogs] timelogs root field not available on this GitLab instance — "
                 "circuit opened, all future calls will skip GQL and go directly to REST"
             )
         raise
