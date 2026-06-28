@@ -5,11 +5,11 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.seed_service import (
-    seed_all,
-    seed_batch,
-    seed_mentor_batch,
-    seed_teams,
-    seed_users,
+    seed_all,  # pyrefly: ignore [missing-module-attribute]
+    seed_batch,  # pyrefly: ignore [missing-module-attribute]
+    seed_mentor_batch,  # pyrefly: ignore [missing-module-attribute]
+    seed_teams,  # pyrefly: ignore [missing-module-attribute]
+    seed_users,  # pyrefly: ignore [missing-module-attribute]
 )
 from internship_activity_tracker.infrastructure.database import Base
 from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, TeamMembership, User

@@ -293,7 +293,10 @@ def main() -> int:
     engine = get_engine()
     if args.fresh:
         if engine.url.drivername.startswith("sqlite"):
-            db_file = Path(engine.url.database)
+            db_path = engine.url.database
+            if db_path is None:
+                raise RuntimeError("No database path in engine URL")
+            db_file = Path(db_path)
             if db_file.is_file():
                 db_file.unlink()
                 print(f"deleted: {db_file}")
