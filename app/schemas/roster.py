@@ -258,3 +258,29 @@ class MentorGroupRecord(BaseModel):
 
 class MentorGroupListResponse(BaseModel):
     groups: list[MentorGroupRecord] = Field(default_factory=list)
+
+
+class BulkImportSkippedItem(BaseModel):
+    row: int = Field(..., description="Row number in the CSV.", json_schema_extra={"example": 3})
+    corpus_username: str = Field(
+        ..., description="The username from the CSV.", json_schema_extra={"example": "alice123"}
+    )
+    reason: str = Field(
+        ..., description="Why this entry was skipped.", json_schema_extra={"example": "User is not an intern."}
+    )
+
+
+class MentorGroupBulkImportResponse(BaseModel):
+    group: MentorGroupRecord | None = Field(
+        default=None, description="The created group, if any valid interns were found."
+    )
+    imported: int = Field(0, description="Number of interns successfully imported.", json_schema_extra={"example": 5})
+    not_found: list[str] = Field(
+        default_factory=list,
+        description="Corpus usernames from the CSV that do not exist in the database.",
+        json_schema_extra={"example": ["unknown_user1", "unknown_user2"]},
+    )
+    skipped: list[BulkImportSkippedItem] = Field(
+        default_factory=list,
+        description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
+    )

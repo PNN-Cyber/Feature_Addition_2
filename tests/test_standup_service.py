@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from internship_activity_tracker.application.standup_service import (
     _align_selected_date_analytics_total,
@@ -179,7 +179,7 @@ def test_build_full_submission_index_deduplicates_tagged_records() -> None:
     }
 
     counts, _ = _build_full_submission_index(
-        [alice, bob],
+        cast("list[User]", [alice, bob]),
         cached_audios_by_user,
         standup_aliases={"standup"},
         internship_aliases={"internship"},
@@ -206,7 +206,7 @@ def test_build_full_submission_index_multiple_distinct_records() -> None:
     }
 
     counts, _ = _build_full_submission_index(
-        [alice, bob],
+        cast("list[User]", [alice, bob]),
         cached_audios_by_user,
         standup_aliases={"standup"},
         internship_aliases={"internship"},
