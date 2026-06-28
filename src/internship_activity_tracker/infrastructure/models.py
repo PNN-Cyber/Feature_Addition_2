@@ -21,12 +21,16 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  attendance_logs     — daily attendance check-in/out records
+                       • one row per user per day (unique user_id + date)
+                       • login_time set on QR check-in; logout_time set on check-out
+                       • scanned_by records which mentor/admin performed the scan
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +156,12 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    attendance_logs: Mapped[List["AttendanceLog"]] = relationship(
+        back_populates="user", foreign_keys="AttendanceLog.user_id", cascade="all, delete-orphan"
+    )
+    scanned_attendance_logs: Mapped[List["AttendanceLog"]] = relationship(
+        back_populates="scanner", foreign_keys="AttendanceLog.scanned_by", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +315,32 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── AttendanceLog ──────────────────────────────────────────────────────────
+
+
+class AttendanceLog(Base):
+    """
+    Daily attendance check-in/check-out record.
+
+    One row per user per day.  login_time is recorded when a mentor/admin scans
+    the intern's QR code at check-in; logout_time is set at check-out.  If
+    logout_time remains NULL at end-of-day it is treated as "still checked in".
+    """
+
+    __tablename__ = "attendance_logs"
+    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_attendance_per_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    login_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    logout_time: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    scanned_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="attendance_logs", foreign_keys=[user_id])
+    scanner: Mapped["User"] = relationship(back_populates="scanned_attendance_logs", foreign_keys=[scanned_by])
+
+    def __repr__(self) -> str:
+        return f"<AttendanceLog(user_id={self.user_id}, date={self.date}, login={self.login_time}, logout={self.logout_time})>"
