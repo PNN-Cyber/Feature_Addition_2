@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -13,7 +14,6 @@ from glabflow.graphql.rest_cache import RestCache
 
 from . import commits
 from .bridge import get_global_loop, run_on_loop
-from .merge_requests import check_mr_compliance
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -305,6 +305,176 @@ class GitLabClient:
 
         return all_items
 
+    async def _evaluate_single_mr(self, mr: dict) -> tuple[str, dict]:
+        uname = mr.get("_username", "unknown")
+        pid, iid = mr.get("project_id"), mr.get("iid")
+        flags = {
+            "is_terminal": mr.get("state") in ("merged", "closed"),
+            "is_merged": mr.get("state") == "merged",
+            "is_closed_rejected": mr.get("state") == "closed",
+            "no_desc": False,
+            "no_issues": False,
+            "no_time": False,
+            "no_unit_tests": False,
+            "failed_pipe": False,
+            "no_semantic_commits": False,
+            "no_internal_review": True,
+            "merge_gt_2_days": False,
+            "merge_gt_1_week": False,
+        }
+
+        try:
+            desc = mr.get("description") or ""
+            if not str(desc).strip():
+                flags["no_desc"] = True
+
+            # 1. Pipeline Check — use inline GraphQL data if available, else REST
+            pipeline = mr.get("head_pipeline") or mr.get("pipeline")
+            if pipeline and isinstance(pipeline, dict):
+                if pipeline.get("status") == "failed":
+                    flags["failed_pipe"] = True
+            elif flags["is_closed_rejected"]:
+                pl = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/pipelines")
+                if pl and isinstance(pl, list) and len(pl) > 0:
+                    if pl[0].get("status") == "failed":
+                        flags["failed_pipe"] = True
+
+            # 2. Time Spent Check — GraphQL pre-populates time_stats correctly
+            ts = mr.get("time_stats")
+            if ts is None or (isinstance(ts, dict) and not ts):
+                # pyrefly: ignore [missing-attribute]
+                ts = await self._gl.mrs.get_time_stats(pid, iid)
+
+            if isinstance(ts, dict) and ts.get("total_time_spent", 0) == 0:
+                flags["no_time"] = True
+
+            # 3. Semantic Commits Check — use inline GraphQL commit titles if available
+            inline_commit_msgs: list[str] = mr.get("_commit_msgs") or []
+            if inline_commit_msgs:
+                has_any_semantic = any(
+                    re.match(
+                        r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
+                        msg.lower(),
+                    )
+                    for msg in inline_commit_msgs
+                )
+                flags["no_semantic_commits"] = not has_any_semantic
+            else:
+                commit_msgs: list[str] = []
+                project_path = mr.get("project_path")
+                if project_path:
+                    try:
+                        gql_client = await self._ensure_graphql_client()
+                        from glabflow.graphql import get_merge_request_commits
+
+                        q = get_merge_request_commits()
+                        data = await gql_client.execute(
+                            str(q),
+                            {"fullPath": project_path, "iid": str(iid), "after": None, "first": 100},
+                        )
+                        conn = (data.get("project") or {}).get("mergeRequest") or {}
+                        nodes = (conn.get("commitsWithoutMergeCommits") or {}).get("nodes") or []
+                        commit_msgs = [c.get("title", "") or "" for c in nodes]
+                    except Exception:
+                        pass
+                if not commit_msgs:
+                    try:
+                        # pyrefly: ignore [missing-attribute]
+                        m_commits = await self._gl.mrs.list_commits(pid, iid)
+                        if m_commits and isinstance(m_commits, list):
+                            commit_msgs = [
+                                str(c.get("message", "") if isinstance(c, dict) else getattr(c, "message", "")).lower()
+                                for c in m_commits
+                            ]
+                    except Exception:
+                        pass
+                if commit_msgs:
+                    has_any_semantic = any(
+                        re.match(
+                            r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
+                            msg.lower(),
+                        )
+                        for msg in commit_msgs
+                    )
+                    flags["no_semantic_commits"] = not has_any_semantic
+                else:
+                    title_lower = str(mr.get("title") or "").lower()
+                    if not re.match(
+                        r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:", title_lower
+                    ):
+                        flags["no_semantic_commits"] = True
+
+            # 4. Internal Review — skip REST when upvotes or note count already tells us
+            upvotes = mr.get("upvotes", 0)
+            user_notes_count = mr.get("user_notes_count", -1)
+            m_notes: list | None = None
+            if upvotes > 0:
+                # Has upvotes → confirmed human engagement
+                flags["no_internal_review"] = False
+            elif user_notes_count == 0:
+                # Zero notes, zero upvotes → no review possible
+                flags["no_internal_review"] = True
+            else:
+                m_notes = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/notes")
+                mr_author_id = mr.get("author", {}).get("id")
+                has_human_review = any(
+                    not n.get("system") and n.get("author", {}).get("id") != mr_author_id for n in (m_notes or [])
+                )
+                flags["no_internal_review"] = not has_human_review
+
+            # 5. Issues check
+            content = f"{mr.get('title', '')} {mr.get('description', '')}"
+            if re.search(r"#\d+|issue\s*#?\d+|\[\d+\]", content, re.IGNORECASE):
+                flags["no_issues"] = False
+            else:
+                iss = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/issues")
+                if not iss:
+                    has_issue_link_in_notes = any(
+                        re.search(r"#\d+|issue\s*#?\d+|\[\d+\]", n.get("body", ""), re.IGNORECASE)
+                        for n in (m_notes or [])
+                    )
+                    if not has_issue_link_in_notes:
+                        flags["no_issues"] = True
+
+            # 6. Unit Tests check — use inline GraphQL commit titles if available
+            title_l = str(mr.get("title") or "").lower()
+            if "test" in title_l or "spec" in title_l:
+                flags["no_unit_tests"] = False
+            elif inline_commit_msgs:
+                h_tests = any("test" in msg.lower() or "spec" in msg.lower() for msg in inline_commit_msgs)
+                flags["no_unit_tests"] = not h_tests
+            else:
+                chg = await self._async_request("GET", f"/projects/{pid}/merge_requests/{iid}/changes")
+                h_tests = any(
+                    "test" in str(c.get("new_path", "")).lower() or "spec" in str(c.get("new_path", "")).lower()
+                    for c in (chg.get("changes", []) if isinstance(chg, dict) else [])
+                )
+                flags["no_unit_tests"] = not h_tests
+
+            created_s = mr.get("created_at")
+            merged_s = mr.get("merged_at")
+            if created_s:
+                created_dt = datetime.strptime(created_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                end_dt = (
+                    datetime.strptime(merged_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                    if merged_s
+                    else (
+                        datetime.strptime(mr.get("closed_at", "")[:19], "%Y-%m-%dT%H:%M:%S").replace(
+                            tzinfo=timezone.utc
+                        )
+                        if mr.get("state") == "closed" and mr.get("closed_at")
+                        else datetime.now(timezone.utc)
+                    )
+                )
+                diff = (end_dt - created_dt).total_seconds() / 86400
+                if diff > 2:
+                    flags["merge_gt_2_days"] = True
+                if diff > 7:
+                    flags["merge_gt_1_week"] = True
+        except Exception:
+            pass
+        return uname, flags
+
     async def _evaluate_single_issue(self, issue: dict) -> tuple[str, dict]:
         """Evaluate a single issue for quality metrics."""
         uname = issue.get("_username", "unknown")
@@ -375,8 +545,89 @@ class GitLabClient:
         return uname, flags
 
     def _evaluate_single_mr_efficiently(self, mr: dict) -> tuple[str, dict]:
-        """Delegate to check_mr_compliance — richer flags, zero API calls."""
-        return check_mr_compliance(mr)
+        """
+        Evaluate a single MR for quality metrics using ONLY data already present in the list response.
+        ZERO additional API calls.
+        """
+        uname = mr.get("_username", "unknown")
+
+        flags = {
+            "is_merged": mr.get("state") == "merged",
+            "is_closed": mr.get("state") == "closed",
+            "is_terminal": mr.get("state") in ("merged", "closed"),
+            "no_desc": False,
+            "no_issues": False,
+            "no_time": False,
+            "failed_pipe": False,
+            "no_semantic_commits": False,
+            "no_internal_review": False,
+            "merge_gt_2_days": False,
+            "merge_gt_1_week": False,
+        }
+
+        try:
+            # 1. Description Check
+            desc = mr.get("description") or ""
+            if not str(desc).strip():
+                flags["no_desc"] = True
+
+            # 2. Pipeline Check (head_pipeline is often in list response)
+            pipeline = mr.get("head_pipeline") or mr.get("pipeline")
+            if pipeline and isinstance(pipeline, dict):
+                if pipeline.get("status") == "failed":
+                    flags["failed_pipe"] = True
+
+            # 3. Time Spent Check (Only if present in list response)
+            if "time_stats" in mr:
+                ts = mr.get("time_stats", {})
+                if isinstance(ts, dict) and ts.get("total_time_spent", 0) == 0:
+                    flags["no_time"] = True
+            else:
+                flags["no_time"] = False
+
+            # 4. Semantic commits — use inline GraphQL commit messages when available
+            inline_commit_msgs: list[str] = mr.get("_commit_msgs") or []
+            if inline_commit_msgs:
+                has_any_semantic = any(
+                    re.match(
+                        r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:",
+                        msg.lower(),
+                    )
+                    for msg in inline_commit_msgs
+                )
+                flags["no_semantic_commits"] = not has_any_semantic
+            else:
+                title_lower = str(mr.get("title") or "").lower()
+                if not re.match(
+                    r"^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.*?\))?!?:", title_lower
+                ):
+                    flags["no_semantic_commits"] = True
+
+            # 5. Internal Review (Heuristic: upvotes or notes)
+            upvotes = mr.get("upvotes", 0)
+            notes_count = mr.get("user_notes_count", 0)
+            if upvotes == 0 and notes_count == 0:
+                flags["no_internal_review"] = True
+
+            # 6. Issues check (Heuristic: search description/title)
+            content = f"{mr.get('title', '')} {desc}"
+            if not re.search(r"#\d+|issue\s*#?\d+|\[\d+\]", content, re.IGNORECASE):
+                flags["no_issues"] = True
+
+            # 7. Merge Duration
+            created_s = mr.get("created_at")
+            merged_s = mr.get("merged_at") or mr.get("closed_at")
+            if created_s and merged_s:
+                created_dt = datetime.strptime(created_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                end_dt = datetime.strptime(merged_s[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+                diff = (end_dt - created_dt).total_seconds() / 86400
+                if diff > 2:
+                    flags["merge_gt_2_days"] = True
+                if diff > 7:
+                    flags["merge_gt_1_week"] = True
+        except Exception:
+            pass
+        return uname, flags
 
     def _evaluate_single_issue_efficiently(self, issue: dict) -> tuple[str, dict]:
         """

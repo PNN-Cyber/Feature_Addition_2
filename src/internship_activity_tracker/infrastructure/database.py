@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from functools import lru_cache
-from pathlib import Path
 from typing import Generator
 
 from sqlalchemy import create_engine
@@ -18,7 +17,6 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
 def resolve_database_url() -> str:
-    _try_load_dotenv()
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         raise RuntimeError(
@@ -27,18 +25,6 @@ def resolve_database_url() -> str:
             "postgresql+psycopg://postgres:password@localhost:5432/intern_tracker"
         )
     return url
-
-
-def _try_load_dotenv() -> None:
-    """Load .env from the project root if python-dotenv is installed."""
-    try:
-        from dotenv import load_dotenv
-
-        env_path = Path(__file__).resolve().parents[3] / ".env"
-        if env_path.is_file():
-            load_dotenv(env_path, override=False)
-    except Exception:
-        pass
 
 
 class Base(DeclarativeBase):

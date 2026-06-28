@@ -422,12 +422,8 @@ async def aggregate_batch_interns_async(
         )
 
     results: list[WeeklyActivity] = []
-    async for _item, result in glabflow.fanout(_row_source(), _process, concurrency=15, return_exceptions=True):
-        if isinstance(result, Exception):
-            logger.error("[Aggregator] Batch process failed: %s", result)
-        elif result is not None:
-            # pyrefly: ignore [bad-argument-type]
-            results.append(result)
+    async for result in glabflow.fanout(_row_source(), _process, concurrency=15):
+        results.append(result)
     return results
 
 

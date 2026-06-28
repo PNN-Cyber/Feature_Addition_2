@@ -681,7 +681,7 @@ wheels = [
 
 [[package]]
 name = "glabflow"
-version = "0.1.0a9"
+version = "0.1.0a8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiodataloader" },
@@ -700,9 +700,9 @@ dependencies = [
     { name = "uvloop", marker = "sys_platform != 'win32'" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7d/e2/9146f7516408acc2b2ba9449bbc54c592a3434b55248b3a8feb590b289c8/glabflow-0.1.0a9.tar.gz", hash = "sha256:f50b66387e7571cd1c7fc8c59f8016d2a350ac5f92dfe9725614ce102aac7e3a", size = 393712, upload-time = "2026-06-27T10:51:14.269Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/ad/079baee419f0778f8ad2197176a2b3d29cf66c315886f831f29cc2acf995/glabflow-0.1.0a8.tar.gz", hash = "sha256:a66f12254e0ebffaa4b09627817b4f299787e541a38f1fd04e565c03cbc8586a", size = 350066, upload-time = "2026-06-21T07:24:35.443Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ca/91/e0e3c32d946c8c20b637d6e9df696d557c476e11796588a8ffcea7463ba2/glabflow-0.1.0a9-py3-none-any.whl", hash = "sha256:c413e16c0257c94dea293b13866b161a98dee58f7b3061c3a71b67dd2587f721", size = 559190, upload-time = "2026-06-27T10:51:18.056Z" },
+    { url = "https://files.pythonhosted.org/packages/65/f6/c7c7fc8c5f55ff419b66b7c9d1cd11f2169fe5f2aeb5b2ae0342912d977f/glabflow-0.1.0a8-py3-none-any.whl", hash = "sha256:4ff84817d4445b7def4cf242f50cd1247be8cf596166c3dd642b7db75ed5f541", size = 511141, upload-time = "2026-06-21T07:25:00.548Z" },
 ]
 
 [[package]]
@@ -920,7 +920,7 @@ requires-dist = [
     { name = "babel", marker = "extra == 'dev'" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "gitpython", specifier = ">=3.1.47" },
-    { name = "glabflow", specifier = "==0.1.0a9" },
+    { name = "glabflow", specifier = "==0.1.0a8" },
     { name = "idna", specifier = ">=3.15" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "nest-asyncio", marker = "extra == 'dev'" },

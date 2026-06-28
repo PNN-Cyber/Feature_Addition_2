@@ -515,23 +515,36 @@ class TestBuildMergeRequestQuery:
 
 
 class TestGetUserMrsSyncWrapper:
-    def test_returns_empty_when_no_username(self) -> None:
-        from internship_activity_tracker.infrastructure.gitlab.merge_requests import get_user_mrs
-
-        class DummyClient: ...
-
-        result = get_user_mrs(DummyClient(), 1)
-        assert result == ([], {"total": 0})
-
-    def test_delegates_to_async(self) -> None:
+    def test_requires_username(self) -> None:
         from internship_activity_tracker.infrastructure.gitlab.merge_requests import get_user_mrs
 
         class DummyClient:
-            async def _ensure_graphql_client(self):
-                raise RuntimeError("No GQL available")
+            def _run_sync(self, coro, timeout=60):  # pragma: no cover - should not be called
+                raise AssertionError("_run_sync should not be used when username is missing")
+
+        try:
+            get_user_mrs(DummyClient(), 1)
+        except ValueError as exc:
+            assert "username is required" in str(exc)
+        else:  # pragma: no cover
+            raise AssertionError("ValueError expected when username is missing")
+
+    def test_delegates_to_run_sync(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.merge_requests import get_user_mrs
+
+        expected = ([{"id": 1, "title": "MR"}], {"total": 1})
+
+        class DummyClient:
+            def _run_sync(self, coro, timeout=60):
+                assert timeout == 60
+                try:
+                    coro.close()
+                except Exception:
+                    pass
+                return expected
 
         result = get_user_mrs(DummyClient(), 1, username="jdoe", since="2024-01-01", until="2024-01-31")
-        assert result == ([], {"total": 0})
+        assert result == expected
 
 
 class TestCommitsClearCache:

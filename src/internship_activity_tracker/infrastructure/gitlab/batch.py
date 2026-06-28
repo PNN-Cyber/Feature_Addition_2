@@ -626,30 +626,31 @@ async def process_batch_users_async(
     # Bulk-resolve all usernames in one GraphQL call before processing starts
     user_map = await users.resolve_users_bulk_async(client, clean_usernames)
 
-    async def _process_one(u):
-        ov = overrides.get(u, {}) if overrides else {}
-        cached_user = user_map.get(u.lower())
-        return await process_single_user_async(
-            # pyrefly: ignore [unexpected-keyword]
-            client,
-            u,
-            since,
-            until,
-            project_ids,
-            # pyrefly: ignore [unexpected-keyword]
-            cached_user_obj=cached_user,
-            **ov,
-        )
+    async def _safe_process(u):
+        try:
+            ov = overrides.get(u, {}) if overrides else {}
+            cached_user = user_map.get(u.lower())
+            res = await process_single_user_async(
+                # pyrefly: ignore [unexpected-keyword]
+                client,
+                u,
+                since,
+                until,
+                project_ids,
+                # pyrefly: ignore [unexpected-keyword]
+                cached_user_obj=cached_user,
+                **ov,
+            )
+            return res
+        except Exception as exc:
+            return {"username": u, "status": "Crash", "error": str(exc)}
 
     async def _aiter_usernames():
         for u in clean_usernames:
             yield u
 
     results = []
-    async for item, result in glabflow.fanout(_aiter_usernames(), _process_one, concurrency=3, return_exceptions=True):
-        if isinstance(result, Exception):
-            results.append({"username": item, "status": "Crash", "error": str(result)})
-        elif result is not None:
-            # pyrefly: ignore [bad-argument-type]
-            results.append(result)
+    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):
+        if res is not None:
+            results.append(res)
     return results
