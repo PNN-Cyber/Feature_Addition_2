@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-from datetime import date
-
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
@@ -110,22 +108,6 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
             setattr(user, field, str(payload.get(field) or "").strip() or None)
     if "batch_id" in payload:
         new_batch_id = payload.get("batch_id")
-        if new_batch_id != user.batch_id and user.team_id is not None:
-            current_team = session.get(Team, user.team_id)
-            if current_team is not None and current_team.batch_id != new_batch_id:
-                today = date.today().isoformat()
-                old_team_id = user.team_id
-                active_membership = session.scalar(
-                    select(TeamMembership).where(TeamMembership.user_id == user.id, TeamMembership.left_at.is_(None))
-                )
-                if active_membership is not None:
-                    active_membership.left_at = today
-                user.team_id = None
-                session.flush()
-                remaining = session.scalars(select(User).where(User.team_id == old_team_id)).all()
-                if not remaining:
-                    if current_team.end_date is None:
-                        current_team.end_date = today
         if new_batch_id != user.batch_id and user.batch_id is not None:
             from internship_activity_tracker.application.mentor_group_service import (
                 remove_intern_from_all_groups_in_batch,
