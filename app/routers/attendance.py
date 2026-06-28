@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -97,8 +99,8 @@ def get_today_attendance(
 )
 def get_user_attendance(
     user_id: int,
-    start: str | None = Query(default=None, description="Start date (YYYY-MM-DD)."),
-    end: str | None = Query(default=None, description="End date (YYYY-MM-DD)."),
+    start: date | None = Query(default=None, description="Start date (YYYY-MM-DD)."),
+    end: date | None = Query(default=None, description="End date (YYYY-MM-DD)."),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -119,11 +121,11 @@ def get_user_attendance(
 )
 def get_batch_attendance(
     batch_id: int,
-    date: str | None = Query(default=None, description="Date (YYYY-MM-DD). Defaults to today."),
+    attendance_date: date | None = Query(default=None, alias="date", description="Date (YYYY-MM-DD). Defaults to today."),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return attendance_service.get_batch_attendance(db, current_user, batch_id, date_str=date)
+    return attendance_service.get_batch_attendance(db, current_user, batch_id, attendance_date=attendance_date)
 
 
 @router.get(
