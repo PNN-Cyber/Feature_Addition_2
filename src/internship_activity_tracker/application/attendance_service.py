@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Optional, Sequence
+from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -117,16 +117,6 @@ def check_out(session: Session, actor: User, target_user_id: int) -> dict:
     }
 
 
-def _fill_missing_logout(session: Session, records: Sequence[AttendanceLog]) -> None:
-    """Set logout_time to 23:59:59 for records where logout is missing
-    and the date is not today (auto-close previous days)."""
-    today = date.today()
-    for record in records:
-        if record.logout_time is None and record.date < today:
-            record.logout_time = datetime.combine(record.date, datetime.max.time())
-            session.flush()
-
-
 def get_today_attendance(session: Session, actor: User) -> dict:
     today = date.today()
     today_str = str(today)
@@ -168,8 +158,8 @@ def get_user_attendance(
     session: Session,
     actor: User,
     target_user_id: int,
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
 ) -> dict:
     target = _get_user(session, target_user_id)
 
@@ -185,14 +175,12 @@ def get_user_attendance(
     )
 
     if start_date:
-        query = query.where(AttendanceLog.date >= date.fromisoformat(start_date))
+        query = query.where(AttendanceLog.date >= start_date)
     if end_date:
-        query = query.where(AttendanceLog.date <= date.fromisoformat(end_date))
+        query = query.where(AttendanceLog.date <= end_date)
 
     query = query.order_by(AttendanceLog.date.desc(), AttendanceLog.login_time.desc())
     records = session.scalars(query).all()
-
-    _fill_missing_logout(session, records)
 
     return {
         "records": [_attendance_to_dict(r) for r in records],
@@ -206,12 +194,11 @@ def get_batch_attendance(
     session: Session,
     actor: User,
     batch_id: int,
-    date_str: Optional[str] = None,
+    attendance_date: Optional[date] = None,
 ) -> dict:
     require_role(actor, "mentor", "admin")
 
-    target_date = date.fromisoformat(date_str) if date_str else date.today()
-    date_str = str(target_date)
+    target_date = attendance_date or date.today()
 
     if actor.role == "mentor":
         allowed = {assignment.batch_id for assignment in actor.mentor_batches}
@@ -228,13 +215,11 @@ def get_batch_attendance(
         .order_by(AttendanceLog.login_time)
     ).all()
 
-    _fill_missing_logout(session, records)
-
     return {
         "records": [_attendance_to_dict(r) for r in records],
         "total": len(records),
         "batch_id": batch_id,
-        "date": date_str,
+        "date": str(target_date),
     }
 
 
