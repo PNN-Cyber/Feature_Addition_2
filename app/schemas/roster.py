@@ -262,8 +262,12 @@ class MentorGroupListResponse(BaseModel):
 
 class BulkImportSkippedItem(BaseModel):
     row: int = Field(..., description="Row number in the CSV.", json_schema_extra={"example": 3})
-    corpus_username: str = Field(..., description="The username from the CSV.", json_schema_extra={"example": "alice123"})
-    reason: str = Field(..., description="Why this entry was skipped.", json_schema_extra={"example": "User is not an intern."})
+    corpus_username: str = Field(
+        ..., description="The username from the CSV.", json_schema_extra={"example": "alice123"}
+    )
+    reason: str = Field(
+        ..., description="Why this entry was skipped.", json_schema_extra={"example": "User is not an intern."}
+    )
 
 
 class MentorGroupBulkImportResponse(BaseModel):

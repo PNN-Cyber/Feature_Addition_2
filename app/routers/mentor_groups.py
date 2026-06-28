@@ -80,7 +80,12 @@ def create_group(
         "Usernames that don't exist, aren't interns, or belong to a different batch "
         "are reported individually — the group is still created with the valid entries."
     ),
-    responses={**_401, **_403, 404: {"description": "Batch not found."}, 409: {"description": "No valid interns or duplicate name."}},
+    responses={
+        **_401,
+        **_403,
+        404: {"description": "Batch not found."},
+        409: {"description": "No valid interns or duplicate name."},
+    },
 )
 async def bulk_import_group(
     name: str = Form(...),
@@ -106,7 +111,9 @@ async def bulk_import_group(
 
     col = _resolve_corpus_column(reader.fieldnames)
     if col is None:
-        raise HTTPException(status_code=422, detail="CSV must have a column named 'corpus_usernames' or 'corpus_username'.")
+        raise HTTPException(
+            status_code=422, detail="CSV must have a column named 'corpus_usernames' or 'corpus_username'."
+        )
 
     rows = []
     for i, row in enumerate(reader, start=1):
@@ -133,11 +140,21 @@ async def bulk_import_group(
             not_found.append(username)
             continue
         if user.role != "intern":
-            skipped.append(BulkImportSkippedItem(row=row_num, corpus_username=username, reason=f"User '{user.name}' is a {user.role}, not an intern."))
+            skipped.append(
+                BulkImportSkippedItem(
+                    row=row_num, corpus_username=username, reason=f"User '{user.name}' is a {user.role}, not an intern."
+                )
+            )
             continue
         if user.batch_id != batch_id:
             batch_name = batch.name
-            skipped.append(BulkImportSkippedItem(row=row_num, corpus_username=username, reason=f"User '{user.name}' belongs to batch '{batch_name}', not the selected batch."))
+            skipped.append(
+                BulkImportSkippedItem(
+                    row=row_num,
+                    corpus_username=username,
+                    reason=f"User '{user.name}' belongs to batch '{batch_name}', not the selected batch.",
+                )
+            )
             continue
         valid_ids.append(user.id)
 
