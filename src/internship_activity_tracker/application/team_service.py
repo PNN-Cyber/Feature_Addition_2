@@ -203,6 +203,6 @@ def get_my_membership_history(session: Session, actor: User) -> list[dict]:
         select(TeamMembership)
         .options(selectinload(TeamMembership.team), selectinload(TeamMembership.user))
         .where(TeamMembership.user_id == actor.id)
-        .order_by(TeamMembership.joined_at.desc())
+        .order_by(TeamMembership.joined_at.desc(), TeamMembership.id.desc())
     ).all()
     return [membership_to_dict(m) for m in memberships]
