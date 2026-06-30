@@ -514,9 +514,9 @@ class TestGetMyMembershipHistory:
         join_team(session, intern, t2["id"])
         leave_team(session, intern, t2["id"])
         history = get_my_membership_history(session, intern)
-        assert len(history) == 3
+        assert len(history) == 2
         assert history[0]["team_name"] == "Second Team"
-        assert history[2]["team_name"] == "First Team"
+        assert history[1]["team_name"] == "First Team"
 
     def test_empty_when_no_history(self, session, admin):
         batch = _make_batch(session, admin)

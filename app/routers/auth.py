@@ -4,12 +4,12 @@ import logging
 import os
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_current_user, get_db
+from app.dependencies import get_current_user, get_db, resolve_user_from_request
 
 # pyrefly: ignore [missing-import]
 from app.schemas.auth import CorpusLoginRequest, CorpusLoginResponse, SessionResponse
@@ -22,7 +22,7 @@ from app.schemas.roster import UserRecord
 
 # pyrefly: ignore [missing-import]
 from app.session_store import bind_session_cookie, clear_session, ensure_session, get_session
-from internship_activity_tracker.application import session_service, user_service
+from internship_activity_tracker.application import session_service
 from internship_activity_tracker.application.auth_service import (
     DEFAULT_GITLAB_URL,
     authenticate_corpus,
@@ -104,12 +104,14 @@ def corpus_logout(request: Request, response: Response):
     ),
     response_description="Current session state and user profile.",
 )
-def get_session_state(request: Request, db: Session = Depends(get_db)):
-    browser_session = get_session(request)
-    if browser_session is None or not browser_session.corpus_username:
-        return SessionResponse()
-    current_user = user_service.get_user_by_corpus_username(db, browser_session.corpus_username)
-    if current_user is None:
+def get_session_state(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, include_in_schema=False),
+):
+    try:
+        current_user, browser_session = resolve_user_from_request(request, db, authorization=authorization)
+    except HTTPException:
         return SessionResponse()
     gitlab_connected = False
     if browser_session and browser_session.gitlab_token:
