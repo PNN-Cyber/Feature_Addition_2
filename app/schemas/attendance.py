@@ -36,6 +36,13 @@ class QRCodeResponse(BaseModel):
     data: QRCodePayload = Field(...)
 
 
+class UserAttendanceListResponse(BaseModel):
+    records: list[AttendanceRecord] = Field(default_factory=list)
+    total: int = Field(0, json_schema_extra={"example": 5})
+    user_id: int = Field(..., json_schema_extra={"example": 12})
+    user_name: str = Field(default="", json_schema_extra={"example": "Alice"})
+
+
 class AttendanceListResponse(BaseModel):
     records: list[AttendanceRecord] = Field(default_factory=list)
     total: int = Field(0, json_schema_extra={"example": 5})

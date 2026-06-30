@@ -22,7 +22,7 @@ def _get_user(session: Session, user_id: int) -> User:
     return user
 
 
-def _ensure_can_access_intern(session: Session, actor: User, target_user: User) -> None:
+def _ensure_can_access_intern(actor: User, target_user: User) -> None:
     """Check that the actor (mentor/admin) can access the target intern."""
     if actor.role == "admin":
         return
@@ -51,7 +51,7 @@ def _attendance_to_dict(record: AttendanceLog) -> dict:
 def check_in(session: Session, actor: User, target_user_id: int) -> dict:
     require_role(actor, "mentor", "admin")
     target = _get_user(session, target_user_id)
-    _ensure_can_access_intern(session, actor, target)
+    _ensure_can_access_intern(actor, target)
 
     today = date.today()
     existing = session.scalar(
@@ -88,7 +88,7 @@ def check_in(session: Session, actor: User, target_user_id: int) -> dict:
 def check_out(session: Session, actor: User, target_user_id: int) -> dict:
     require_role(actor, "mentor", "admin")
     target = _get_user(session, target_user_id)
-    _ensure_can_access_intern(session, actor, target)
+    _ensure_can_access_intern(actor, target)
 
     today = date.today()
     record = session.scalar(
@@ -166,7 +166,7 @@ def get_user_attendance(
     if actor.role == "intern" and actor.id != target_user_id:
         raise ForbiddenError("You can only view your own attendance.")
     if actor.role == "mentor":
-        _ensure_can_access_intern(session, actor, target)
+        _ensure_can_access_intern(actor, target)
 
     query = (
         select(AttendanceLog)
@@ -229,7 +229,7 @@ def get_qr_payload(session: Session, actor: User, target_user_id: int) -> dict:
 
     target = _get_user(session, target_user_id)
     if actor.role == "mentor":
-        _ensure_can_access_intern(session, actor, target)
+        _ensure_can_access_intern(actor, target)
 
     return {
         "data": {
