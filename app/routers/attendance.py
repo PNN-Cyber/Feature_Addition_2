@@ -14,6 +14,7 @@ from app.schemas.attendance import (
     CheckInResponse,
     CheckOutResponse,
     QRCodeResponse,
+    UserAttendanceListResponse,
 )
 from internship_activity_tracker.application import attendance_service
 from internship_activity_tracker.infrastructure.models import User
@@ -87,7 +88,7 @@ def get_today_attendance(
 
 @router.get(
     "/user/{user_id}",
-    response_model=AttendanceListResponse,
+    response_model=UserAttendanceListResponse,
     summary="User Attendance History",
     description=(
         "Returns attendance history for a specific user. "
