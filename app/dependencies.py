@@ -43,16 +43,28 @@ def _elevate_admin(user: User) -> User:
     return user
 
 
-def get_current_user(
+def resolve_user_from_request(
     request: Request,
-    db: Session = Depends(get_db),
-    authorization: str | None = Header(default=None, include_in_schema=False),
-    x_corpus_token: str | None = Header(default=None, include_in_schema=False),
-) -> User:
+    db: Session,
+    authorization: str | None = None,
+    x_corpus_token: str | None = None,
+) -> tuple[User, SessionData | None]:
+    """Resolve the authenticated user from the session cookie, falling back to
+    the ``Authorization: Bearer`` token (or ``X-Corpus-Token`` in dev) when the
+    cookie/session is missing or has no user.
+
+    Raises ``HTTPException(401)`` when no user can be resolved. On success the
+    resolved token is stamped onto an existing in-memory session so subsequent
+    cookie-based calls keep working (self-heal for cross-origin / multi-worker
+    cases where the cookie never reached the server this request).
+
+    Returns ``(user, browser_session)`` — ``browser_session`` is ``None`` when
+    no ``iat_session`` cookie was present (e.g. cross-site cookie blocked).
+    """
     browser_session = get_session(request)
     user = _get_user_from_session(db, browser_session)
     if user is not None:
-        return _elevate_admin(user)
+        return _elevate_admin(user), browser_session
 
     token = ""
     if _IS_DEV and x_corpus_token:
@@ -71,11 +83,23 @@ def get_current_user(
         if browser_session is not None:
             browser_session.corpus_token = token
             browser_session.corpus_username = user.corpus_username
-        return _elevate_admin(user)
+        return _elevate_admin(user), browser_session
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+
+def get_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, include_in_schema=False),
+    x_corpus_token: str | None = Header(default=None, include_in_schema=False),
+) -> User:
+    user, _browser_session = resolve_user_from_request(
+        request, db, authorization=authorization, x_corpus_token=x_corpus_token
+    )
+    return user
 
 
 def get_corpus_token(
