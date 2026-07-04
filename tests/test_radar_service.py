@@ -1,24 +1,28 @@
 from __future__ import annotations
 
+from typing import cast
+
 from internship_activity_tracker.application import radar_service
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 
 
 def test_build_gitlab_radar_normalizes_against_batch_maxima() -> None:
-    metrics = {
-        "commits": 5,
-        "mrs_opened": 0,
-        "mrs_merged": 2,
-        "issues_opened": 1,
-        "issues_closed": 0,
-        "code_review_comments": 4,
+    metrics: dict[str, float] = {
+        "commits": 5.0,
+        "mrs_opened": 0.0,
+        "mrs_merged": 2.0,
+        "issues_opened": 1.0,
+        "issues_closed": 0.0,
+        "code_review_comments": 4.0,
     }
-    max_values = {
-        "commits": 10,
-        "mrs_opened": 0,
-        "mrs_merged": 4,
-        "issues_opened": 2,
-        "issues_closed": 0,
-        "code_review_comments": 8,
+    max_values: dict[str, float] = {
+        "commits": 10.0,
+        "mrs_opened": 0.0,
+        "mrs_merged": 4.0,
+        "issues_opened": 2.0,
+        "issues_closed": 0.0,
+        "code_review_comments": 8.0,
     }
 
     result = radar_service.build_gitlab_radar("alice", "Alice", metrics, max_values=max_values)
@@ -60,7 +64,7 @@ def test_calculate_gitlab_metrics_uses_existing_gitlab_helpers(monkeypatch) -> N
         },
     )
 
-    metrics = radar_service.calculate_gitlab_metrics(object(), "alice", project_ids=[101])
+    metrics = radar_service.calculate_gitlab_metrics(cast(GitLabClient, object()), "alice", project_ids=[101])
 
     assert metrics == {
         "commits": 11,
@@ -75,7 +79,7 @@ def test_calculate_gitlab_metrics_uses_existing_gitlab_helpers(monkeypatch) -> N
 def test_calculate_gitlab_metrics_returns_zeroes_for_missing_user(monkeypatch) -> None:
     monkeypatch.setattr(radar_service.users, "get_user_by_username", lambda client, username: None)
 
-    metrics = radar_service.calculate_gitlab_metrics(object(), "missing")
+    metrics = radar_service.calculate_gitlab_metrics(cast(GitLabClient, object()), "missing")
 
     assert metrics == {
         "commits": 0,
@@ -115,7 +119,7 @@ def test_calculate_corpus_metrics_counts_audio_validation_hours_and_languages() 
         def extract_all_media(self, records):
             return {"audio": [records[0], records[2]], "text": [records[1]], "video": [], "file": []}
 
-    metrics = radar_service.calculate_corpus_metrics(DummyCorpusClient(), "alice_corpus")
+    metrics = radar_service.calculate_corpus_metrics(cast(CorpusClient, DummyCorpusClient()), "alice_corpus")
 
     assert metrics == {
         "audio_submitted": 2,
@@ -130,7 +134,7 @@ def test_calculate_corpus_metrics_returns_zeroes_when_fetch_fails() -> None:
         def fetch_records(self, username, start_date=None, end_date=None):
             raise RuntimeError("Corpus unavailable")
 
-    metrics = radar_service.calculate_corpus_metrics(FailingCorpusClient(), "alice_corpus")
+    metrics = radar_service.calculate_corpus_metrics(cast(CorpusClient, FailingCorpusClient()), "alice_corpus")
 
     assert metrics == {
         "audio_submitted": 0,

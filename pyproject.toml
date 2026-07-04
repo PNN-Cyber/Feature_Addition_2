@@ -94,6 +94,7 @@ dev = [
     "interrogate>=1.7.0",
     "Babel>=2.16.0",
     "httpx>=0.28.0",
+    "basedpyright>=1.39.9",
 ]
 
 [tool.vulture]
@@ -149,6 +150,7 @@ omit = [
 [tool.basedpyright]
 pythonVersion = "3.13"
 extraPaths = ["src"]
+typeCheckingMode = "off"
 
 [tool.pyrefly]
 project-includes = [

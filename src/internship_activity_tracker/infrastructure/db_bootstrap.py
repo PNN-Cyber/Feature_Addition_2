@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from alembic.config import Config
 from sqlalchemy import inspect, text
 
 from alembic import command
+from alembic.config import Config
 
 from .database import get_engine, resolve_database_url
 

@@ -150,7 +150,9 @@ def get_batch_radar(
     corpus_client = _corpus_client(corpus_token)
     corpus_usernames_by_gitlab: dict[str, str] = {}
     for index, username in enumerate(requested_usernames):
-        mapped = body.corpus_usernames[index].strip() if body.corpus_usernames and index < len(body.corpus_usernames) else ""
+        mapped = (
+            body.corpus_usernames[index].strip() if body.corpus_usernames and index < len(body.corpus_usernames) else ""
+        )
         db_user = user_map.get(username) if username in usernames else None
         corpus_username = mapped or (db_user or {}).get("corpus_username") or ""
         if username in usernames and corpus_username:
