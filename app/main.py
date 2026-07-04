@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    radar,
     selector,
     standup,
     teams,
@@ -56,6 +57,7 @@ _TAGS = [
         "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
     },
     {"name": "Leaderboard", "description": "Rank teams by their GitLab activity score (commits, MRs, issues)."},
+    {"name": "Radar", "description": "Normalized per-intern GitLab and Corpus contribution radar chart data."},
     {
         "name": "Standup",
         "description": "Standup submission tracking and audio recordings pulled from the Corpus platform.",
@@ -183,6 +185,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(radar.router, prefix="/api/radar")
 
 
 @app.get("/api/health")
