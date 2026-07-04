@@ -11,7 +11,7 @@ dependencies = [
   "alembic>=1.16.5",
   "Authlib>=1.3.2",
   "xlsxwriter",
-  "glabflow==0.1.0a8",
+  "glabflow==0.1.0a9",
   "python-dotenv",
   "plotly",
   "pyyaml>=6.0.3",
