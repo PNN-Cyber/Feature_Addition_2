@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    pipeline_health,
     selector,
     standup,
     teams,
@@ -54,6 +55,10 @@ _TAGS = [
     {
         "name": "Compliance",
         "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
+    },
+    {
+        "name": "Pipeline Health",
+        "description": "CI pipeline health dashboard per intern.",
     },
     {"name": "Leaderboard", "description": "Rank teams by their GitLab activity score (commits, MRs, issues)."},
     {
@@ -181,6 +186,7 @@ app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
+app.include_router(pipeline_health.router, prefix="/api/pipeline-health")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
