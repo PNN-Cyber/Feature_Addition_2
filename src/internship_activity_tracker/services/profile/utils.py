@@ -53,6 +53,7 @@ except Exception:
     _AFT_START = datetime.strptime("14:00", "%H:%M").time()
     _AFT_END = datetime.strptime("17:00", "%H:%M").time()
 
+
 def classify_time_slot(timestamp: str):
     """
     Classify a timestamp string into Morning, Afternoon, or Other based on configurable windows.
@@ -62,13 +63,13 @@ def classify_time_slot(timestamp: str):
         return None
 
     t = dt.time()
-    
+
     if _MORN_START <= t <= _MORN_END:
         return "Morning"
-        
+
     if _AFT_START <= t <= _AFT_END:
         return "Afternoon"
-        
+
     return "Other"
 
 
