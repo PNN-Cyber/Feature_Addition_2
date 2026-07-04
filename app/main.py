@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    hackathons,
     leaderboard,
     me,
     mentor_access,
@@ -181,6 +182,7 @@ app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
+app.include_router(hackathons.router, prefix="/api/hackathons")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
