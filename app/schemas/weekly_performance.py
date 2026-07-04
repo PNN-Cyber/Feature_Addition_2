@@ -26,6 +26,10 @@ class GitLabDailyData(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     commits: int = Field(default=0, description="Number of commits on this day.", example=5)
     # pyrefly: ignore [no-matching-overload]
+    morning_commits: int = Field(default=0, description="Number of commits in the morning slot.", example=3)
+    # pyrefly: ignore [no-matching-overload]
+    afternoon_commits: int = Field(default=0, description="Number of commits in the afternoon slot.", example=2)
+    # pyrefly: ignore [no-matching-overload]
     time_spent_seconds: int = Field(default=0, description="Total time logged on GitLab (seconds).", example=7200)
     # pyrefly: ignore [no-matching-overload]
     mrs_open_time: int = Field(default=0, example=0)

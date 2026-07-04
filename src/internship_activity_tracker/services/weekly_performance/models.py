@@ -13,6 +13,8 @@ class GitLabDailyData(TypedDict):
     mrs: int
     issues: int
     commits: int
+    morning_commits: int
+    afternoon_commits: int
     time_spent_seconds: int
     mrs_open_time: int
     mrs_merged_time: int
