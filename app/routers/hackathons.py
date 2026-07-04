@@ -3,7 +3,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.hackathon import HackathonPhaseSubmissionCountsResponse
 from internship_activity_tracker.application import hackathon_service
 from internship_activity_tracker.infrastructure.models import User
