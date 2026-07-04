@@ -93,6 +93,14 @@ def set_team_change_enabled(session: Session, actor: User, batch_id: int, *, ena
     return batch_to_dict(batch)
 
 
+def set_expected_weekly_hours(session: Session, actor: User, batch_id: int, *, hours: float | None) -> dict:
+    require_admin(actor)
+    batch = get_batch(session, actor, batch_id)
+    batch.expected_weekly_hours = hours
+    session.flush()
+    return batch_to_dict(batch)
+
+
 def list_batch_users(session: Session, actor: User, batch_id: int) -> list[dict]:
     get_batch(session, actor, batch_id)
     users = session.scalars(

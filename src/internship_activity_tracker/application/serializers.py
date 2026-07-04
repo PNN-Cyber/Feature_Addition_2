@@ -19,6 +19,7 @@ def batch_to_dict(batch: Batch) -> dict:
         "team_count": len(batch.teams),
         "member_count": len(batch.users),
         "team_change_enabled": batch.team_change_enabled,
+        "expected_weekly_hours": batch.expected_weekly_hours,
     }
 
 

@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -45,6 +45,7 @@ class Batch(Base):
     start_date: Mapped[Optional[str]] = mapped_column(String)
     end_date: Mapped[Optional[str]] = mapped_column(String)
     team_change_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    expected_weekly_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
