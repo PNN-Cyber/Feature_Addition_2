@@ -2,125 +2,125 @@
 Pydantic schemas for the /api/leaderboard router.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class TeamMember(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    username: str = Field(..., description="GitLab username of the team member.", example="alice_gl")
+    username: str = Field(
+        ...,
+        description="GitLab username of the team member.",
+        json_schema_extra={"example": "alice_gl"},
+    )
 
 
 class Team(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    team_name: str = Field(..., description="Unique team display name.", example="Team Alpha")
-    # pyrefly: ignore [no-matching-overload]
-    project_name: str = Field(
-        default="", description="Associated GitLab project name (informational).", example="tools/my-project"
+    team_name: str = Field(
+        ...,
+        description="Unique team display name.",
+        json_schema_extra={"example": "Team Alpha"},
     )
-    members: List[TeamMember] = Field(default=[], description="List of team members by GitLab username.")
-    # pyrefly: ignore [no-matching-overload]
+    project_name: str = Field(
+        default="",
+        description="Associated GitLab project name (informational).",
+        json_schema_extra={"example": "tools/my-project"},
+    )
+    members: list[TeamMember] = Field(
+        default_factory=list,
+        description="List of team members by GitLab username.",
+    )
     scope: str = Field(
-        default="all", description="'all' = global leaderboard. 'specific' = scoped team.", example="all"
+        default="all",
+        description="'all' = global leaderboard. 'specific' = scoped team.",
+        json_schema_extra={"example": "all"},
     )
 
 
 class LeaderboardAnalyzeRequest(BaseModel):
-    teams: List[Team] = Field(..., description="One or more teams to analyse.", min_length=1)
-    # pyrefly: ignore [no-matching-overload]
-    since: Optional[str] = Field(
+    teams: list[Team] = Field(..., description="One or more teams to analyse.", min_length=1)
+    since: str | None = Field(
         default=None,
         description="ISO 8601 start datetime. Filters GitLab activity from this date.",
-        example="2025-06-01T00:00:00Z",
+        json_schema_extra={"example": "2025-06-01T00:00:00Z"},
     )
-    # pyrefly: ignore [no-matching-overload]
-    until: Optional[str] = Field(
+    until: str | None = Field(
         default=None,
         description="ISO 8601 end datetime. Filters GitLab activity up to this date.",
-        example="2025-06-30T23:59:59Z",
+        json_schema_extra={"example": "2025-06-30T23:59:59Z"},
     )
 
 
 class MemberRow(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    username: str = Field(..., example="alice_gl")
-    # pyrefly: ignore [no-matching-overload]
-    status: str = Field(..., description="'Success' if data was fetched, 'Error' otherwise.", example="Success")
-    # pyrefly: ignore [no-matching-overload]
-    total_commits: int = Field(default=0, example=14)
-    # pyrefly: ignore [no-matching-overload]
-    morning_commits: int = Field(default=0, description="Commits made between 09:00–12:30 IST.", example=8)
-    # pyrefly: ignore [no-matching-overload]
-    afternoon_commits: int = Field(default=0, description="Commits made between 14:00–17:00 IST.", example=6)
-    # pyrefly: ignore [no-matching-overload]
-    mr_created: int = Field(default=0, example=3)
-    # pyrefly: ignore [no-matching-overload]
-    mr_merged: int = Field(default=0, example=2)
-    # pyrefly: ignore [no-matching-overload]
-    mr_open: int = Field(default=0, example=1)
-    # pyrefly: ignore [no-matching-overload]
-    mr_closed: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    mr_assigned: int = Field(default=0, example=1)
-    # pyrefly: ignore [no-matching-overload]
-    issues_raised: int = Field(default=0, example=5)
-    # pyrefly: ignore [no-matching-overload]
-    issues_closed: int = Field(default=0, example=4)
-    # pyrefly: ignore [no-matching-overload]
-    issues_assigned: int = Field(default=0, example=2)
-    # pyrefly: ignore [no-matching-overload]
-    groups: int = Field(default=0, description="Number of GitLab groups the user belongs to.", example=2)
-    # pyrefly: ignore [no-matching-overload]
-    score: int = Field(
-        default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47
+    username: str = Field(..., json_schema_extra={"example": "alice_gl"})
+    status: str = Field(
+        ...,
+        description="'Success' if data was fetched, 'Error' otherwise.",
+        json_schema_extra={"example": "Success"},
     )
-    # pyrefly: ignore [no-matching-overload]
-    error: Optional[str] = Field(default=None, example=None)
+    total_commits: int = Field(default=0, json_schema_extra={"example": 14})
+    morning_commits: int = Field(
+        default=0,
+        description="Commits made between 09:00–12:30 IST.",
+        json_schema_extra={"example": 8},
+    )
+    afternoon_commits: int = Field(
+        default=0,
+        description="Commits made between 14:00–17:00 IST.",
+        json_schema_extra={"example": 6},
+    )
+    mr_created: int = Field(default=0, json_schema_extra={"example": 3})
+    mr_merged: int = Field(default=0, json_schema_extra={"example": 2})
+    mr_open: int = Field(default=0, json_schema_extra={"example": 1})
+    mr_closed: int = Field(default=0, json_schema_extra={"example": 0})
+    mr_assigned: int = Field(default=0, json_schema_extra={"example": 1})
+    issues_raised: int = Field(default=0, json_schema_extra={"example": 5})
+    issues_closed: int = Field(default=0, json_schema_extra={"example": 4})
+    issues_assigned: int = Field(default=0, json_schema_extra={"example": 2})
+    groups: int = Field(
+        default=0,
+        description="Number of GitLab groups the user belongs to.",
+        json_schema_extra={"example": 2},
+    )
+    score: int = Field(
+        default=0,
+        description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.",
+        json_schema_extra={"example": 47},
+    )
+    error: str | None = Field(default=None, json_schema_extra={"example": None})
 
-    class Config:
-        extra = "allow"
+    model_config = ConfigDict(extra="allow")
 
 
 class TeamTotals(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    total_commits: int = Field(default=0, example=42)
-    # pyrefly: ignore [no-matching-overload]
-    morning_commits: int = Field(default=0, example=25)
-    # pyrefly: ignore [no-matching-overload]
-    afternoon_commits: int = Field(default=0, example=17)
-    # pyrefly: ignore [no-matching-overload]
-    mr_created: int = Field(default=0, example=8)
-    # pyrefly: ignore [no-matching-overload]
-    mr_merged: int = Field(default=0, example=6)
-    # pyrefly: ignore [no-matching-overload]
-    mr_open: int = Field(default=0, example=2)
-    # pyrefly: ignore [no-matching-overload]
-    mr_closed: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    mr_assigned: int = Field(default=0, example=3)
-    # pyrefly: ignore [no-matching-overload]
-    issues_raised: int = Field(default=0, example=12)
-    # pyrefly: ignore [no-matching-overload]
-    issues_closed: int = Field(default=0, example=10)
-    # pyrefly: ignore [no-matching-overload]
-    issues_assigned: int = Field(default=0, example=5)
-    # pyrefly: ignore [no-matching-overload]
-    team_score: int = Field(default=0, description="Sum of all member scores.", example=152)
+    total_commits: int = Field(default=0, json_schema_extra={"example": 42})
+    morning_commits: int = Field(default=0, json_schema_extra={"example": 25})
+    afternoon_commits: int = Field(default=0, json_schema_extra={"example": 17})
+    mr_created: int = Field(default=0, json_schema_extra={"example": 8})
+    mr_merged: int = Field(default=0, json_schema_extra={"example": 6})
+    mr_open: int = Field(default=0, json_schema_extra={"example": 2})
+    mr_closed: int = Field(default=0, json_schema_extra={"example": 0})
+    mr_assigned: int = Field(default=0, json_schema_extra={"example": 3})
+    issues_raised: int = Field(default=0, json_schema_extra={"example": 12})
+    issues_closed: int = Field(default=0, json_schema_extra={"example": 10})
+    issues_assigned: int = Field(default=0, json_schema_extra={"example": 5})
+    team_score: int = Field(
+        default=0,
+        description="Sum of all member scores.",
+        json_schema_extra={"example": 152},
+    )
 
 
 class TeamResult(BaseModel):
-    # pyrefly: ignore [no-matching-overload]
-    team_name: str = Field(..., example="Team Alpha")
-    # pyrefly: ignore [no-matching-overload]
-    project_name: str = Field(..., example="tools/my-project")
-    members: List[MemberRow]
+    team_name: str = Field(..., json_schema_extra={"example": "Team Alpha"})
+    project_name: str = Field(..., json_schema_extra={"example": "tools/my-project"})
+    members: list[MemberRow]
     totals: TeamTotals
 
 
 class LeaderboardAnalyzeResponse(BaseModel):
-    teams: List[TeamResult]
+    teams: list[TeamResult]
 
 
 class TeamsListResponse(BaseModel):
-    teams: List[Dict[str, Any]]
+    teams: list[dict[str, Any]]
