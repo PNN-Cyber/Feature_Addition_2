@@ -3138,9 +3138,15 @@ class TestCommitsStreamPagination:
 
 class TestBatchReadmeCompliance:
     def test_batch_readme_compliance_success(self, monkeypatch):
-        from app.session_store import SessionData
+        import threading
+
         from internship_activity_tracker.application import compliance_service
         from internship_activity_tracker.infrastructure.models import User
+
+        class DummySession:
+            def __init__(self):
+                self.readme_compliance_cache = {}
+                self.readme_compliance_cache_lock = threading.Lock()
 
         # Mock list_batch_users to return three interns
         mock_interns = [
@@ -3168,7 +3174,7 @@ class TestBatchReadmeCompliance:
         monkeypatch.setattr(compliance_service.profile_service, "check_profile_readme", mock_check_readme)
 
         actor = User(id=10, name="Mentor User", role="mentor")
-        session_data = SessionData()
+        session_data = DummySession()
 
         # 1. First request should fetch from GitLab and populate cache
         result = compliance_service.get_batch_readme_compliance(
