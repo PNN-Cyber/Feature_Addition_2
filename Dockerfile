@@ -14,8 +14,8 @@ RUN uv sync --frozen --no-dev --no-cache
 # Copy all source code
 COPY . .
 
-# Set permissions on entrypoint
-RUN chmod +x entrypoint.sh
+# Normalize Windows line endings and set permissions on entrypoint
+RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 
 # Expose FastAPI port
 EXPOSE 8000
