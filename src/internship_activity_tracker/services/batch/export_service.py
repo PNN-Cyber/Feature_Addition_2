@@ -6,6 +6,18 @@ No Streamlit dependencies - can be used in any context.
 import csv
 import io
 import os
+import re
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from internship_activity_tracker.application import batch_service
+from internship_activity_tracker.infrastructure.models import User
 
 
 def reports_to_csv(rows):
@@ -159,3 +171,168 @@ def reports_to_excel(rows):
 
     buf.seek(0)
     return buf.getvalue()
+
+
+PERFORMANCE_EXPORT_HEADERS = [
+    "Name",
+    "Corpus username",
+    "GitLab username",
+    "Team",
+    "Batch",
+    "Total commits",
+    "MRs opened",
+    "MRs merged",
+    "Issues closed",
+    "Total corpus audio contributions",
+    "Total time logged (hours)",
+    "Standup submission rate (%)",
+    "Average MR description quality score",
+    "Leaderboard score",
+]
+
+
+@dataclass(frozen=True)
+class BatchPerformanceExport:
+    csv_content: str
+    filename: str
+
+
+def _parse_export_date(value: str | None, field_name: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"{field_name} must be a valid ISO date string (YYYY-MM-DD).",
+        ) from exc
+
+
+def _sanitize_filename_part(value: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip())
+    clean = clean.strip("._-")
+    return clean or "batch"
+
+
+def _numeric(value: Any, *, decimal_places: int | None = None) -> int | str:
+    if value is None:
+        value = 0
+    if decimal_places is None:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
+    try:
+        number = Decimal(str(value))
+    except Exception:
+        number = Decimal("0")
+    quantized = number.quantize(Decimal("1") if decimal_places == 0 else Decimal(f"1.{'0' * decimal_places}"))
+    text = format(quantized, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _zero_metrics() -> dict[str, int | str]:
+    return {
+        "total_commits": 0,
+        "mrs_opened": 0,
+        "mrs_merged": 0,
+        "issues_closed": 0,
+        "total_corpus_audio_contributions": 0,
+        "total_time_logged_hours": "0",
+        "standup_submission_rate": "0",
+        "average_mr_description_quality_score": "0",
+        "leaderboard_score": 0,
+    }
+
+
+def _load_performance_metrics(
+    session,
+    intern_ids: list[int],
+    *,
+    start_date: date | None,
+    end_date: date | None,
+) -> dict[int, dict[str, Any]]:
+    """Load stored activity metrics for the selected interns.
+
+    The current schema does not include persistent activity metric tables; GitLab
+    and Corpus activity endpoints fetch live data and keep only request/session
+    caches. This function is intentionally the database aggregation boundary so a
+    future stored metrics table can be wired in here without changing the CSV
+    contract or endpoint behavior.
+    """
+    _ = (session, intern_ids, start_date, end_date)
+    return {}
+
+
+def _build_performance_rows(
+    interns: list[User],
+    *,
+    metrics_by_user_id: dict[int, dict[str, Any]],
+    batch_name: str,
+) -> list[list[Any]]:
+    rows: list[list[Any]] = []
+    for intern in interns:
+        metrics = {**_zero_metrics(), **metrics_by_user_id.get(intern.id, {})}
+        rows.append(
+            [
+                intern.name or "",
+                intern.corpus_username or "",
+                intern.gitlab_username or "",
+                intern.team.name if intern.team else "",
+                batch_name,
+                _numeric(metrics.get("total_commits")),
+                _numeric(metrics.get("mrs_opened")),
+                _numeric(metrics.get("mrs_merged")),
+                _numeric(metrics.get("issues_closed")),
+                _numeric(metrics.get("total_corpus_audio_contributions")),
+                _numeric(metrics.get("total_time_logged_hours"), decimal_places=2),
+                _numeric(metrics.get("standup_submission_rate"), decimal_places=2),
+                _numeric(metrics.get("average_mr_description_quality_score"), decimal_places=2),
+                _numeric(metrics.get("leaderboard_score")),
+            ]
+        )
+    return rows
+
+
+def performance_rows_to_csv(rows: list[list[Any]]) -> str:
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(PERFORMANCE_EXPORT_HEADERS)
+    writer.writerows(rows)
+    return output.getvalue()
+
+
+def build_batch_performance_export(
+    session,
+    actor: User,
+    batch_id: int,
+    *,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> BatchPerformanceExport:
+    start = _parse_export_date(start_date, "start_date")
+    end = _parse_export_date(end_date, "end_date")
+    if start and end and start > end:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_date must be on or before end_date.",
+        )
+
+    batch = batch_service.get_batch(session, actor, batch_id)
+    interns = session.scalars(
+        select(User)
+        .options(selectinload(User.team))
+        .where(User.batch_id == batch_id, User.role == "intern")
+        .order_by(User.name, User.corpus_username)
+    ).all()
+
+    metrics = _load_performance_metrics(
+        session,
+        [intern.id for intern in interns],
+        start_date=start,
+        end_date=end,
+    )
+    rows = _build_performance_rows(interns, metrics_by_user_id=metrics, batch_name=batch.name)
+    filename = f"{_sanitize_filename_part(batch.name)}_performance_{date.today().isoformat()}.csv"
+    return BatchPerformanceExport(csv_content=performance_rows_to_csv(rows), filename=filename)
