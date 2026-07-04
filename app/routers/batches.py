@@ -20,13 +20,14 @@ from app.schemas.batch import ResolveProjectsRequest, ResolveProjectsResponse
 
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import (
+    BatchCompletionResponse,
     BatchListResponse,
     BatchPayload,
     BatchRecord,
     BatchToggleTeamChangePayload,
     BatchUpdatePayload,
 )
-from internship_activity_tracker.application import batch_analytics_service, batch_service
+from internship_activity_tracker.application import batch_analytics_service, batch_service, profile_completion_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Batches"])
@@ -113,6 +114,29 @@ def toggle_team_change(
 def delete_batch(batch_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     batch_service.delete_batch(db, current_user, batch_id)
     return {"status": "ok"}
+
+
+@router.get(
+    "/{batch_id}/completion",
+    response_model=BatchCompletionResponse,
+    summary="Intern Profile Completion Dashboard",
+    description=(
+        "Per-intern and batch-level profile completion status for a batch. "
+        "Required fields: gitlab_username, global_username, global_email, date_of_joining. "
+        "Mentor/admin only — mentors must be assigned to the batch."
+    ),
+    response_description="Batch completion summary plus per-intern field-level completion status.",
+    responses={**_401, **_403, **_404},
+)
+def get_batch_completion(
+    batch_id: int,
+    incomplete_only: bool = Query(default=False, description="Only return interns with an incomplete profile."),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mentor_or_admin),
+):
+    return BatchCompletionResponse(
+        **profile_completion_service.get_batch_completion(db, current_user, batch_id, incomplete_only=incomplete_only)
+    )
 
 
 @router.post(
