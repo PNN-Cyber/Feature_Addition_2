@@ -29,6 +29,8 @@ class SessionData:
     compliance_snapshot_lock: Lock = field(default_factory=Lock)
     standup_snapshot: dict[str, Any] = field(default_factory=dict)
     standup_snapshot_lock: Lock = field(default_factory=Lock)
+    readme_compliance_cache: dict[int, Any] = field(default_factory=dict)
+    readme_compliance_cache_lock: Lock = field(default_factory=Lock)
 
 
 _SESSIONS: dict[str, SessionData] = {}

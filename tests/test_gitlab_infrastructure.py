@@ -3134,3 +3134,110 @@ class TestCommitsStreamPagination:
         assert commits == []
         assert stats["total"] == 0
         assert len(gql.calls) == 0
+
+
+class TestBatchReadmeCompliance:
+    def test_batch_readme_compliance_success(self, monkeypatch):
+        from app.session_store import SessionData
+        from internship_activity_tracker.application import compliance_service
+        from internship_activity_tracker.infrastructure.models import User
+
+        # Mock list_batch_users to return three interns
+        mock_interns = [
+            {"id": 1, "name": "Alice", "gitlab_username": "alice_gl", "role": "intern"},
+            {"id": 2, "name": "Bob", "gitlab_username": "bob_gl", "role": "intern"},
+            {"id": 3, "name": "Carol", "gitlab_username": "", "role": "intern"},  # Empty gitlab_username
+            {
+                "id": 4,
+                "name": "Dave Mentor",
+                "gitlab_username": "dave_mentor",
+                "role": "mentor",
+            },  # Non-intern should be filtered out
+        ]
+        monkeypatch.setattr(
+            "internship_activity_tracker.application.batch_service.list_batch_users",
+            lambda _session, _actor, _batch_id: mock_interns,
+        )
+
+        # Mock check_profile_readme to return exists=True for alice, exists=False for bob
+        def mock_check_readme(_client, username):
+            if username == "alice_gl":
+                return {"exists": True, "url": "https://gitlab.com/alice_gl/alice_gl/-/blob/main/README.md"}
+            return {"exists": False}
+
+        monkeypatch.setattr(compliance_service.profile_service, "check_profile_readme", mock_check_readme)
+
+        actor = User(id=10, name="Mentor User", role="mentor")
+        session_data = SessionData()
+
+        # 1. First request should fetch from GitLab and populate cache
+        result = compliance_service.get_batch_readme_compliance(
+            session=None, actor=actor, client=None, batch_id=101, browser_session=session_data, refresh=False
+        )
+
+        assert result["total"] == 3
+        assert result["completed"] == 1
+        assert result["percentage"] == 33.33
+
+        # Verify interns details
+        interns_results = {item["name"]: item for item in result["interns"]}
+        assert interns_results["Alice"]["exists"] is True
+        assert interns_results["Alice"]["url"] == "https://gitlab.com/alice_gl/alice_gl/-/blob/main/README.md"
+        assert interns_results["Alice"]["docs_url"] is None
+
+        assert interns_results["Bob"]["exists"] is False
+        assert interns_results["Bob"]["url"] is None
+        assert interns_results["Bob"]["docs_url"] == "https://docs.gitlab.com/ee/user/profile/#add-a-profile-readme"
+
+        assert interns_results["Carol"]["exists"] is False
+        assert interns_results["Carol"]["url"] is None
+        assert interns_results["Carol"]["docs_url"] == "https://docs.gitlab.com/ee/user/profile/#add-a-profile-readme"
+
+        # Verify cache is populated
+        assert 101 in session_data.readme_compliance_cache
+        assert session_data.readme_compliance_cache[101] == result
+
+        # 2. Second request should reuse cache (even if we change the mock)
+        monkeypatch.setattr(
+            compliance_service.profile_service, "check_profile_readme", lambda _client, username: {"exists": True}
+        )
+
+        result_cached = compliance_service.get_batch_readme_compliance(
+            session=None, actor=actor, client=None, batch_id=101, browser_session=session_data, refresh=False
+        )
+        assert result_cached["completed"] == 1  # Should still be 1 because it's cached!
+
+        # 3. Request with refresh=True should invalidate cache and fetch fresh
+        result_refreshed = compliance_service.get_batch_readme_compliance(
+            session=None, actor=actor, client=None, batch_id=101, browser_session=session_data, refresh=True
+        )
+        assert result_refreshed["completed"] == 2  # Alice and Bob both now return exists=True in the new mock
+
+    def test_batch_readme_compliance_failures_handled(self, monkeypatch):
+        from internship_activity_tracker.application import compliance_service
+        from internship_activity_tracker.infrastructure.models import User
+
+        mock_interns = [
+            {"id": 1, "name": "Alice", "gitlab_username": "alice_gl", "role": "intern"},
+        ]
+        monkeypatch.setattr(
+            "internship_activity_tracker.application.batch_service.list_batch_users",
+            lambda _session, _actor, _batch_id: mock_interns,
+        )
+
+        # Mock check_profile_readme to raise exception (representing network timeout/failure)
+        def mock_check_readme_raise(_client, username):
+            raise TimeoutError("GitLab timed out!")
+
+        monkeypatch.setattr(compliance_service.profile_service, "check_profile_readme", mock_check_readme_raise)
+
+        actor = User(id=10, name="Mentor User", role="mentor")
+        result = compliance_service.get_batch_readme_compliance(
+            session=None, actor=actor, client=None, batch_id=102, browser_session=None, refresh=False
+        )
+
+        # The function should gracefully handle the exception and mark exists: False
+        assert result["total"] == 1
+        assert result["completed"] == 0
+        assert result["percentage"] == 0.0
+        assert result["interns"][0]["exists"] is False

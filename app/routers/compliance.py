@@ -3,10 +3,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_corpus_token, get_current_user, get_db, get_gitlab_client
+from app.dependencies import get_corpus_token, get_current_user, get_db, get_gitlab_client, require_mentor_or_admin
 
 # pyrefly: ignore [missing-import]
-from app.schemas.compliance import UserComplianceDetailResponse
+from app.schemas.compliance import BatchReadmeComplianceResponse, UserComplianceDetailResponse
 
 # pyrefly: ignore [missing-import]
 from app.session_store import get_session
@@ -17,6 +17,7 @@ from internship_activity_tracker.infrastructure.models import User
 router = APIRouter(tags=["Compliance"])
 
 _401 = {401: {"description": "Corpus or GitLab login required."}}
+_403 = {403: {"description": "Mentor or admin access required."}}
 _date_since = Query(
     default=None,
     description="Filter activity from this date (YYYY-MM-DD or ISO 8601).",
@@ -194,4 +195,35 @@ def get_user_compliance_commits(
     parsed_project_ids = [int(item) for item in project_ids.split(",") if item.strip()] if project_ids else None
     return compliance_service.get_user_commits(
         client, username, since=since, until=until, project_ids=parsed_project_ids, browser_session=get_session(request)
+    )
+
+
+@router.get(
+    "/batches/{batch_id}/readme-compliance",
+    response_model=BatchReadmeComplianceResponse,
+    summary="Get Batch Profile README Compliance",
+    description=(
+        "Checks whether each intern in the batch has created their GitLab Profile README "
+        "(a repo named `username/username` with a README.md). "
+        "Returns batch statistics and compliance details per intern. "
+        "Mentors/admins only."
+    ),
+    response_description="Batch README compliance report.",
+    responses={**_401, **_403},
+)
+def get_batch_readme_compliance(
+    batch_id: int,
+    request: Request,
+    refresh: bool = Query(default=False, description="Force a full re-check by invalidating the session cache."),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+):
+    return compliance_service.get_batch_readme_compliance(
+        db,
+        current_user,
+        client,
+        batch_id,
+        browser_session=get_session(request),
+        refresh=refresh,
     )
