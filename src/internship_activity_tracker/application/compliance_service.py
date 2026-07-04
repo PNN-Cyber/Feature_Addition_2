@@ -775,3 +775,96 @@ def get_user_detail(
         ),
         timeout=120,
     )
+
+
+def get_batch_readme_compliance(
+    session,
+    actor,
+    client,
+    batch_id: int,
+    browser_session=None,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """Retrieve the profile README compliance status for all interns in a batch concurrently."""
+    from internship_activity_tracker.application.batch_service import list_batch_users
+
+    # Load users for the batch (list_batch_users performs batch access verification)
+    users_list = list_batch_users(session, actor, batch_id)
+    interns = [u for u in users_list if u.get("role") == "intern"]
+
+    if not interns:
+        return {
+            "total": 0,
+            "completed": 0,
+            "percentage": 0.0,
+            "interns": [],
+        }
+
+    # Check cache if not forcing refresh
+    if browser_session is not None and not refresh:
+        with browser_session.readme_compliance_cache_lock:
+            if batch_id in browser_session.readme_compliance_cache:
+                return browser_session.readme_compliance_cache[batch_id]
+
+    # Concurrent async runner using the background bridge loop
+    async def _check_all_readmes_async():
+        async def _check_single(intern: dict) -> dict:
+            username = (intern.get("gitlab_username") or "").strip()
+            if not username:
+                return {
+                    "id": intern["id"],
+                    "name": intern["name"],
+                    "gitlab_username": "",
+                    "exists": False,
+                    "url": None,
+                    "docs_url": "https://docs.gitlab.com/ee/user/profile/#add-a-profile-readme",
+                }
+            try:
+                # Reuse existing check_profile_readme synchronous function via asyncio.to_thread
+                payload = await asyncio.wait_for(
+                    asyncio.to_thread(profile_service.check_profile_readme, client, username),
+                    timeout=15,
+                )
+                exists = payload.get("exists", False)
+                return {
+                    "id": intern["id"],
+                    "name": intern["name"],
+                    "gitlab_username": username,
+                    "exists": exists,
+                    "url": payload.get("url") if exists else None,
+                    "docs_url": None if exists else "https://docs.gitlab.com/ee/user/profile/#add-a-profile-readme",
+                }
+            except Exception as exc:
+                logger.warning("[BatchReadmeCompliance] Failed checking README for %s: %s", username, exc)
+                return {
+                    "id": intern["id"],
+                    "name": intern["name"],
+                    "gitlab_username": username,
+                    "exists": False,
+                    "url": None,
+                    "docs_url": "https://docs.gitlab.com/ee/user/profile/#add-a-profile-readme",
+                }
+
+        tasks = [_check_single(intern) for intern in interns]
+        return await asyncio.gather(*tasks)
+
+    # Run the concurrent check coroutine synchronously using the global bridge
+    interns_results = run_on_loop(_check_all_readmes_async(), timeout=120)
+
+    total = len(interns)
+    completed = sum(1 for item in interns_results if item["exists"])
+    percentage = round((completed / total) * 100.0, 2) if total > 0 else 0.0
+
+    payload = {
+        "total": total,
+        "completed": completed,
+        "percentage": percentage,
+        "interns": interns_results,
+    }
+
+    # Store in session cache
+    if browser_session is not None:
+        with browser_session.readme_compliance_cache_lock:
+            browser_session.readme_compliance_cache[batch_id] = payload
+
+    return payload
