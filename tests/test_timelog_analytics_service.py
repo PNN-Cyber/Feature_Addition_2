@@ -59,9 +59,7 @@ class TestInternTimelogAnalytics:
             ),
         )
 
-        result = svc.get_intern_timelog_analytics(
-            object(), "jdoe", since="2025-06-01", until="2025-06-03", name="Jane"
-        )
+        result = svc.get_intern_timelog_analytics(object(), "jdoe", since="2025-06-01", until="2025-06-03", name="Jane")
 
         assert result["gitlab_username"] == "jdoe"
         assert result["name"] == "Jane"
@@ -114,18 +112,17 @@ class TestBatchTimelogAnalytics:
         }
 
         def _fake_intern(_client, username, *, since, until, name="", expected_weekly_hours=None, **_kwargs):
-            base = dict(per_user[username])
-            base.update(
-                gitlab_username=username,
-                name=name or username,
-                since=since,
-                until=until,
-                expected_hours_target=expected_weekly_hours,
-                daily_breakdown=[],
-                category_breakdown={"issues": 0.0, "mrs": 0.0},
-                project_breakdown=[],
-            )
-            return base
+            return {
+                **per_user[username],
+                "gitlab_username": username,
+                "name": name or username,
+                "since": since,
+                "until": until,
+                "expected_hours_target": expected_weekly_hours,
+                "daily_breakdown": [],
+                "category_breakdown": {"issues": 0.0, "mrs": 0.0},
+                "project_breakdown": [],
+            }
 
         monkeypatch.setattr(svc, "get_intern_timelog_analytics", _fake_intern)
 
@@ -161,9 +158,7 @@ class TestBatchTimelogAnalytics:
         monkeypatch.setattr(svc, "get_intern_timelog_analytics", _fake_intern)
 
         interns = [_InternReq("broken"), _InternReq("ok")]
-        result = svc.get_batch_timelog_analytics(
-            object(), interns, since="2025-06-01", until="2025-06-01"
-        )
+        result = svc.get_batch_timelog_analytics(object(), interns, since="2025-06-01", until="2025-06-01")
 
         broken_row = next(r for r in result["interns"] if r["gitlab_username"] == "broken")
         assert broken_row["total_hours"] == 0.0

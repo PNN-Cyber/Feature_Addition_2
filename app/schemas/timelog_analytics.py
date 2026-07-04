@@ -57,9 +57,7 @@ class BatchTimelogAnalyticsRequest(BaseModel):
     until: str = Field(
         ..., description="End of the date range (YYYY-MM-DD).", json_schema_extra={"example": "2025-06-07"}
     )
-    batch_id: Optional[int] = Field(
-        default=None, description="Batch to source the expected-weekly-hours target from."
-    )
+    batch_id: Optional[int] = Field(default=None, description="Batch to source the expected-weekly-hours target from.")
 
 
 class BatchTimelogSummary(BaseModel):
