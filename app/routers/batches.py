@@ -23,6 +23,7 @@ from app.schemas.roster import (
     BatchListResponse,
     BatchPayload,
     BatchRecord,
+    BatchSetExpectedHoursPayload,
     BatchToggleTeamChangePayload,
     BatchUpdatePayload,
 )
@@ -101,6 +102,28 @@ def toggle_team_change(
     current_user: User = Depends(get_current_user),
 ):
     return BatchRecord(**batch_service.set_team_change_enabled(db, current_user, batch_id, enabled=payload.enabled))
+
+
+@router.patch(
+    "/{batch_id}/expected-weekly-hours",
+    response_model=BatchRecord,
+    summary="Set Expected Weekly Hours",
+    description=(
+        "Set (or clear) the expected weekly time-log hours target for interns in this batch. "
+        "Used by the time-log analytics view to flag interns below target. Admin only."
+    ),
+    response_description="The updated batch.",
+    responses={**_401, **_403, **_404},
+)
+def set_expected_weekly_hours(
+    batch_id: int,
+    payload: BatchSetExpectedHoursPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return BatchRecord(
+        **batch_service.set_expected_weekly_hours(db, current_user, batch_id, hours=payload.expected_weekly_hours)
+    )
 
 
 @router.delete(

@@ -25,6 +25,19 @@ class BatchRecord(BaseModel):
     start_date: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
     end_date: str = Field(default="", json_schema_extra={"example": "2025-08-31"})
     team_change_enabled: bool = Field(default=False, json_schema_extra={"example": False})
+    expected_weekly_hours: Optional[float] = Field(
+        default=None,
+        description="Expected hours per intern per week for this batch. Used to flag interns below target.",
+        json_schema_extra={"example": 20.0},
+    )
+
+
+class BatchSetExpectedHoursPayload(BaseModel):
+    expected_weekly_hours: Optional[float] = Field(
+        default=None,
+        description="Expected hours per intern per week. Set to null to clear the target.",
+        json_schema_extra={"example": 20.0},
+    )
 
 
 class BatchListResponse(BaseModel):

@@ -5,7 +5,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
-from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
+from internship_activity_tracker.application.batch_service import (
+    create_batch,
+    set_expected_weekly_hours,
+    set_team_change_enabled,
+)
 from internship_activity_tracker.application.exceptions import ForbiddenError
 from internship_activity_tracker.application.team_service import (
     create_my_team,
@@ -176,3 +180,18 @@ def test_cross_batch_join_respects_team_change_disabled(session):
 
     with pytest.raises(ForbiddenError, match="Team changes are currently disabled"):
         join_team(session, intern_b, team["id"])
+
+
+def test_set_expected_weekly_hours_persists_and_clears(session):
+    admin = User(name="Admin", corpus_username="admin", role="admin")
+    session.add(admin)
+    session.flush()
+
+    batch = create_batch(session, admin, name="Batch Hours", start_date="2026-01-01", end_date="2026-12-31")
+    assert batch["expected_weekly_hours"] is None
+
+    updated = set_expected_weekly_hours(session, admin, batch["id"], hours=20.0)
+    assert updated["expected_weekly_hours"] == 20.0
+
+    cleared = set_expected_weekly_hours(session, admin, batch["id"], hours=None)
+    assert cleared["expected_weekly_hours"] is None

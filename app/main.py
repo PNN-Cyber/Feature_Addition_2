@@ -25,6 +25,7 @@ from app.routers import (
     selector,
     standup,
     teams,
+    timelog_analytics,
     users,
     weekly_performance,
 )
@@ -183,6 +184,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(timelog_analytics.router, prefix="/api/timelog-analytics")
 
 
 @app.get("/api/health")
