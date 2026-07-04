@@ -186,21 +186,11 @@ app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
 
 @app.get("/api/health")
-def health_check(
-    current_user=Depends(get_current_user),
-    gitlab_user=Depends(get_gitlab_identity),
-):
+def health_check():
     return {
         "status": "ok",
         "connected": True,
         "gitlab_url": os.getenv("GITLAB_URL", "https://code.swecha.org"),
-        "role": current_user.role,
-        "user": {
-            "id": gitlab_user.get("id"),
-            "username": gitlab_user.get("username"),
-            "name": gitlab_user.get("name"),
-            "avatar_url": gitlab_user.get("avatar_url"),
-        },
     }
 
 
