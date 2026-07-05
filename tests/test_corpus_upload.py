@@ -14,8 +14,8 @@ from app.dependencies import (  # pyrefly: ignore [missing-import]
 )
 from app.main import app  # pyrefly: ignore [missing-import]
 from app.routers.corpus import _parse_form_list  # pyrefly: ignore [missing-import]
-from lib.corpus import CorpusClient
 from internship_activity_tracker.infrastructure.models import User
+from lib.corpus import CorpusClient
 
 
 class _FakeForm:
