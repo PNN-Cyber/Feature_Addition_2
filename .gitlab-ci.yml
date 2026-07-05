@@ -19,6 +19,9 @@ stages:
   - lint
   - typecheck
   - test
+  - build
+  - release
+  - fdroid
 
 ruff-lint:
   stage: lint
@@ -55,3 +58,93 @@ pytest:
     when: always
     reports:
       junit: junit.xml
+
+android-release:
+  stage: build
+  image: ghcr.io/cirruslabs/android-sdk:35
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+    - when: never
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq bash git curl unzip coreutils
+    - export GRADLE_USER_HOME="$CI_PROJECT_DIR/.gradle"
+  cache:
+    key: gradle-$CI_COMMIT_REF_SLUG
+    paths:
+      - .gradle/caches/
+      - .gradle/wrapper/
+  script:
+    - bash scripts/detect_android_project.sh
+    - bash scripts/build_android_release.sh
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - build/android-release/
+      - app/build/outputs/apk/release/*.apk
+      - android/app/build/outputs/apk/release/*.apk
+      - app/build/outputs/bundle/release/*.aab
+      - android/app/build/outputs/bundle/release/*.aab
+    reports:
+      dotenv: build/android-release/release.env
+
+release-artifacts:
+  stage: release
+  image: alpine:3.20
+  before_script: []
+  needs:
+    - job: android-release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+    - when: never
+  script:
+    - test -f build/android-release/release.env
+    - cat build/android-release/release.env
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - build/android-release/
+
+fdroid-update:
+  stage: fdroid
+  image: debian:bookworm-slim
+  needs:
+    - job: android-release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+    - when: never
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq fdroidserver git bash curl coreutils
+  script:
+    - if [ -z "$RELEASE_ARTIFACT_PATH" ]; then echo "No Android release artifact was produced; skipping F-Droid update."; exit 0; fi
+    - bash scripts/prepare_fdroid_repo.sh
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - fdroid-work/repo/
+      - fdroid-work/metadata/
+      - fdroid-work/index*.jar
+      - fdroid-work/index*.xml
+      - fdroid-work/index*.json
+
+fdroid-publish:
+  stage: fdroid
+  image: debian:bookworm-slim
+  needs:
+    - job: android-release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/ && $FDROID_REPO_URL'
+    - when: never
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq fdroidserver git bash curl coreutils
+  script:
+    - if [ -z "$RELEASE_ARTIFACT_PATH" ]; then echo "No Android release artifact was produced; skipping F-Droid publish."; exit 0; fi
+    - bash scripts/publish_fdroid_release.sh

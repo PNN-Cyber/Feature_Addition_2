@@ -336,6 +336,14 @@ intern-activity-tracker/
 
 ---
 
+## Android / F-Droid release automation
+
+This repository contains only the backend service. The Android app build and F-Droid release automation belong in the Android app repository or a companion mobile repo.
+
+See [FDROID_RELEASE.md](FDROID_RELEASE.md) for an automation design, CI workflow guidance, and F-Droid metadata recommendations.
+
+---
+
 ## License
 
 GNU Affero General Public License v3.0 — see [LICENSE](LICENSE) for details.
