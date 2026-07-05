@@ -9,8 +9,8 @@ from pydantic import BaseModel
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_corpus_token, get_current_user
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.models import User
+from lib.corpus import CorpusClient
 
 router = APIRouter(tags=["Corpus Proxy"])
 

@@ -7,7 +7,6 @@ from contextlib import suppress
 from datetime import date as _date
 from typing import Any
 
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
 )
@@ -27,6 +26,7 @@ from internship_activity_tracker.infrastructure.gitlab.timelogs import (
     fetch_user_timelogs_graphql,
 )
 from internship_activity_tracker.services.profile import service as profile_service
+from lib.corpus import CorpusClient
 
 logger = logging.getLogger(__name__)
 

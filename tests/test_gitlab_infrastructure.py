@@ -2156,7 +2156,7 @@ class TestCorpusBaseUrl:
 
 class TestCorpusUuidCache:
     def test_uuid_resolution_is_reused_across_client_instances(self, monkeypatch) -> None:
-        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+        from lib.corpus import client as corpus_client
 
         corpus_client._UUID_CACHE.clear()
         calls: list[str] = []
@@ -2186,7 +2186,7 @@ class TestCorpusUuidCache:
 
 class TestCorpusSharedCaches:
     def test_categories_are_reused_across_client_instances(self, monkeypatch) -> None:
-        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+        from lib.corpus import client as corpus_client
 
         corpus_client._CATEGORY_CACHE.clear()
         calls: list[str] = []
@@ -2214,7 +2214,7 @@ class TestCorpusSharedCaches:
         assert len(calls) == 1
 
     def test_records_are_reused_across_client_instances(self, monkeypatch) -> None:
-        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+        from lib.corpus import client as corpus_client
 
         corpus_client._UUID_CACHE.clear()
         corpus_client._RECORDS_CACHE.clear()
@@ -2248,7 +2248,7 @@ class TestCorpusSharedCaches:
         assert len(calls) == 2
 
     def test_contributions_are_reused_across_client_instances(self, monkeypatch) -> None:
-        from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+        from lib.corpus import client as corpus_client
 
         corpus_client._CONTRIBUTIONS_CACHE.clear()
         calls: list[str] = []
