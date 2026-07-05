@@ -21,6 +21,11 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  holidays         — public holidays, visible to all users
+                       • unique per date; excluded from leave-day consumption
+  leave_requests   — intern leave applications (privileged / sick)
+                       • status: pending / approved / rejected
+                       • balances are computed on the fly, not stored
 """
 
 from datetime import date
@@ -305,3 +310,57 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Holiday ───────────────────────────────────────────────────────────────────
+
+
+class Holiday(Base):
+    """A public holiday, excluded from leave-day consumption. Visible to all users."""
+
+    __tablename__ = "holidays"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    date: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)  # ISO date
+    name: Mapped[str] = mapped_column(String, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<Holiday(date='{self.date}', name='{self.name}')>"
+
+
+# ── LeaveRequest ──────────────────────────────────────────────────────────────
+
+
+class LeaveRequest(Base):
+    """
+    An intern's leave application.
+
+    Design decisions
+    ────────────────
+    • leave_type is "privileged" or "sick"; status is "pending" / "approved" / "rejected".
+    • Leave balances are NOT stored — they are computed from the allocation
+      policy (see application/leave_service.py) minus approved requests in
+      the current calendar year. This keeps balance always in sync with
+      requests, at the cost of recomputing on read.
+    • half_day consumes 0.5 day instead of a full day (start_date == end_date).
+    """
+
+    __tablename__ = "leave_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    leave_type: Mapped[str] = mapped_column(String, nullable=False)  # "privileged" | "sick"
+    start_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    end_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    half_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    reason: Mapped[Optional[str]] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", server_default="pending")
+    reviewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[Optional[str]] = mapped_column(String)  # ISO date
+    created_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    reviewer: Mapped[Optional["User"]] = relationship("User", foreign_keys=[reviewed_by])
+
+    def __repr__(self) -> str:
+        return f"<LeaveRequest(user_id={self.user_id}, {self.leave_type}, {self.start_date}..{self.end_date}, {self.status})>"

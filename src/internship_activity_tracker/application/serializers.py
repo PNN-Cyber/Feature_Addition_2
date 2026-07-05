@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Holiday,
+    LeaveRequest,
     MentorBatch,
     MentorGroup,
     Team,
@@ -82,6 +84,33 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
         "interns": [user_to_dict(m.user) for m in group.members if m.user],
+    }
+
+
+def holiday_to_dict(holiday: Holiday) -> dict:
+    return {
+        "id": holiday.id,
+        "date": holiday.date,
+        "name": holiday.name,
+    }
+
+
+def leave_request_to_dict(leave: LeaveRequest) -> dict:
+    return {
+        "id": leave.id,
+        "user_id": leave.user_id,
+        "user_name": leave.user.name if leave.user else "",
+        "batch_id": leave.user.batch_id if leave.user else None,
+        "leave_type": leave.leave_type,
+        "start_date": leave.start_date,
+        "end_date": leave.end_date,
+        "half_day": leave.half_day,
+        "reason": leave.reason or "",
+        "status": leave.status,
+        "reviewed_by": leave.reviewed_by,
+        "reviewer_name": leave.reviewer.name if leave.reviewer else "",
+        "reviewed_at": leave.reviewed_at or "",
+        "created_at": leave.created_at,
     }
 
 
