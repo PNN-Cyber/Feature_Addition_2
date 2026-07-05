@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 # pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
 from internship_activity_tracker.application import user_service
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from lib.corpus import CorpusClient
 from internship_activity_tracker.services.weekly_performance.aggregator import (
     aggregate_batch_interns,
     aggregate_intern_data,

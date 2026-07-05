@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.exceptions import AppError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import batch_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from lib.corpus import CorpusClient
 from internship_activity_tracker.infrastructure.models import Batch, Team, User
 
 logger = logging.getLogger(__name__)

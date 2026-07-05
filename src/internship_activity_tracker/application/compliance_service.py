@@ -7,7 +7,7 @@ from contextlib import suppress
 from datetime import date as _date
 from typing import Any
 
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from lib.corpus import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab import (
     batch as batch_engine,
 )

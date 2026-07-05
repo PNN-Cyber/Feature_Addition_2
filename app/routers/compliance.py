@@ -11,7 +11,7 @@ from app.schemas.compliance import UserComplianceDetailResponse
 # pyrefly: ignore [missing-import]
 from app.session_store import get_session
 from internship_activity_tracker.application import compliance_service, user_service
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from lib.corpus import CorpusClient
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Compliance"])

@@ -14,7 +14,7 @@ from app.dependencies import (  # pyrefly: ignore [missing-import]
 )
 from app.main import app  # pyrefly: ignore [missing-import]
 from app.routers.corpus import _parse_form_list  # pyrefly: ignore [missing-import]
-from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from lib.corpus import CorpusClient
 from internship_activity_tracker.infrastructure.models import User
 
 
@@ -57,7 +57,7 @@ def test_finalize_upload_json_encodes_lists() -> None:
     client = CorpusClient(base_url="https://example.com")
     client.token = "token"
 
-    with patch("internship_activity_tracker.infrastructure.corpus.client.requests.post") as mock_post:
+    with patch("lib.corpus.client.requests.post") as mock_post:
         mock_response = MagicMock()
         mock_response.json.return_value = {"id": "rec1"}
         mock_response.raise_for_status.return_value = None
@@ -98,7 +98,7 @@ def test_finalize_upload_sends_dicts_as_json_strings() -> None:
     client = CorpusClient(base_url="https://example.com")
     client.token = "token"
 
-    with patch("internship_activity_tracker.infrastructure.corpus.client.requests.post") as mock_post:
+    with patch("lib.corpus.client.requests.post") as mock_post:
         mock_response = MagicMock()
         mock_response.json.return_value = {"id": "rec1"}
         mock_response.raise_for_status.return_value = None
@@ -234,7 +234,7 @@ def test_finalize_upload_invalid_longitude_returns_422(api_client: TestClient) -
 
 
 def test_resolve_standup_category_ids_resolves_both(monkeypatch: pytest.MonkeyPatch) -> None:
-    from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+    from lib.corpus import client as corpus_client
 
     corpus_client._CATEGORY_CACHE.clear()
 
@@ -260,7 +260,7 @@ def test_resolve_standup_category_ids_resolves_both(monkeypatch: pytest.MonkeyPa
 
 
 def test_resolve_standup_category_ids_raises_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+    from lib.corpus import client as corpus_client
 
     corpus_client._CATEGORY_CACHE.clear()
 
