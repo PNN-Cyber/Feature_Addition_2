@@ -14,6 +14,7 @@ A FastAPI backend that tracks intern activity and performance by integrating wit
 - [Running Locally](#running-locally)
 - [Running with Docker](#running-with-docker)
 - [Development](#development)
+- [Reusable Components (lib/)](#reusable-components-lib)
 - [Project Structure](#project-structure)
 
 ---
@@ -270,6 +271,16 @@ docker exec intern-activity-tracker-api-1 python scripts/seed.py --dry-run
 
 ---
 
+## Reusable Components (`lib/`)
+
+The project houses reusable, project-agnostic components under the `lib/` directory. These modules have zero dependencies on the project's internal business logic, database models, or application configuration, and are designed to be easily extractable into other tools or shared libraries.
+
+- **`lib/corpus/`**: Helpers for interacting with the Swecha Corpus API (e.g., `CorpusClient` for authentication, recording fetch, and media categorization).
+- **`lib/audio/`**: Placeholder for reusable audio normalization and processing utilities.
+- **`lib/http/`**: Placeholder for reusable, generic HTTP clients.
+
+---
+
 ## Project Structure
 
 ```
@@ -291,6 +302,11 @@ intern-activity-tracker/
 │   │   ├── users.py             # User CRUD + CSV import
 │   │   └── weekly_performance.py # Weekly GitLab activity reports
 │   └── schemas/                 # Pydantic request/response models
+│
+├── lib/                         # Reusable, project-agnostic components
+│   ├── corpus/                  # Corpus helpers (CorpusClient)
+│   ├── audio/                   # Audio utilities (placeholder)
+│   └── http/                    # HTTP clients (placeholder)
 │
 ├── src/internship_activity_tracker/
 │   ├── application/             # Business logic services
