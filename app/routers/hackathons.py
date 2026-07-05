@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+# pyrefly: ignore [missing-import]
 from app.schemas.hackathon import EvaluationScores, HackathonSummary, Submission, SubmissionsListResponse
 
 router = APIRouter(tags=["Hackathons"])
