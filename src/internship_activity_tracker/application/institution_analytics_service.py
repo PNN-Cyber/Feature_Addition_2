@@ -1,12 +1,12 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.access import require_role
 from internship_activity_tracker.application import standup_service
+from internship_activity_tracker.application.access import require_role
 from internship_activity_tracker.infrastructure.models import User
 
 UNKNOWN_INSTITUTION = "Unknown"
@@ -91,9 +91,7 @@ def get_institution_analytics(
         sort_by = "intern_count"
 
     users = _accessible_scoped_users(session, actor, batch_id)
-    metrics_by_username = _standup_rate_and_audio_by_username(
-        session, actor, corpus_token, batch_id, window_days
-    )
+    metrics_by_username = _standup_rate_and_audio_by_username(session, actor, corpus_token, batch_id, window_days)
 
     groups: dict[str, dict] = {}
     for user in users:
@@ -158,9 +156,7 @@ def get_institution_drilldown(
     require_role(actor, "mentor", "admin")
 
     users = _accessible_scoped_users(session, actor, batch_id)
-    metrics_by_username = _standup_rate_and_audio_by_username(
-        session, actor, corpus_token, batch_id, window_days
-    )
+    metrics_by_username = _standup_rate_and_audio_by_username(session, actor, corpus_token, batch_id, window_days)
 
     target = institution_name.strip() or UNKNOWN_INSTITUTION
     matched = [u for u in users if _institution_key(u)[0] == target]
