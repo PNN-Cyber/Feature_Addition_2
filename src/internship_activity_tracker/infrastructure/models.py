@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -333,3 +333,21 @@ class Volunteering(Base):
 
     def __repr__(self) -> str:
         return f"<Volunteering(organization='{self.organization}', user_id={self.user_id})>"
+
+
+class FacultySiteVisit(Base):
+    __tablename__ = "faculty_site_visits"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    visited_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    visit_date = Column(Date, nullable=False)
+    intern_present = Column(Boolean, nullable=False)
+    prior_intimation_given = Column(Boolean, nullable=True)
+    remarks = Column(Text, nullable=True)
+    flagged = Column(Boolean, nullable=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # Relationships
+    intern = relationship("User", foreign_keys=[user_id])
+    faculty = relationship("User", foreign_keys=[visited_by])
