@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field, field_validator
 RATING_VALUES = {"needs_improvement", "satisfactory", "good", "excellent"}
 PARAMETER_KEYS = (
     "dependability",
-    "cooperation",
+    "cooperates_with_coworkers",
     "interest_in_work",
     "learns_quickly",
     "initiative",

@@ -24,7 +24,7 @@ RATING_POINTS = {
 
 SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
     "dependability",
-    "cooperation",
+    "cooperates_with_coworkers",
     "interest_in_work",
     "learns_quickly",
     "initiative",
