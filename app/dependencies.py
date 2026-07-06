@@ -181,9 +181,28 @@ def get_gitlab_identity(request: Request) -> dict:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-def require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+def require_mentor_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"mentor", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mentor or admin access required.")
+    return user
+
+
+def require_faculty_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"faculty", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Faculty or admin access required.")
+    return user
+
+
+def require_incharge_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"incharge", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Incharge or admin access required.")
+    return user
+
+
+def require_review_access(user: User = Depends(get_current_user)) -> User:
+    """Mentor, faculty, incharge, or admin — read-style oversight access."""
+    if user.role not in {"mentor", "faculty", "incharge", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Elevated access required.")
     return user
 
 
