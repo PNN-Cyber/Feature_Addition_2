@@ -305,3 +305,40 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── WeeklyWorklogApproval ─────────────────────────────────────────────────────
+
+
+class WeeklyWorklogApproval(Base):
+    """
+    Tracks faculty/mentor approval status for weekly worklogs.
+
+    Design decisions
+    ────────────────
+    • One record per (intern, week) combination.
+    • status can be: 'pending', 'approved', 'rejected'
+    • approved_by tracks which mentor/faculty approved the worklog (nullable for pending)
+    • approved_at stores the timestamp of approval (nullable for pending/rejected)
+    • rejection_reason stores the reason if rejected
+    • week_start_date is the Monday of the week (ISO date format)
+    """
+
+    __tablename__ = "weekly_worklog_approvals"
+    __table_args__ = (UniqueConstraint("intern_id", "week_start_date", name="uq_worklog_approval_week"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    approver_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    week_start_date: Mapped[str] = mapped_column(String, nullable=False, index=True)  # ISO date (Monday)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", server_default="pending")
+    approved_at: Mapped[Optional[str]] = mapped_column(String)  # ISO datetime
+    rejection_reason: Mapped[Optional[str]] = mapped_column(String)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO datetime
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO datetime
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    approver: Mapped[Optional["User"]] = relationship("User", foreign_keys=[approver_id])
+
+    def __repr__(self) -> str:
+        return f"<WeeklyWorklogApproval(intern_id={self.intern_id}, week_start_date='{self.week_start_date}', status='{self.status}')>"

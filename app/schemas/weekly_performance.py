@@ -123,3 +123,27 @@ class BatchWeeklyRequest(BaseModel):
         ..., description="End of the date range (YYYY-MM-DD).", json_schema_extra={"example": "2025-06-07"}
     )
     include_commits: bool = Field(default=False, description="Set to true to include full commit lists. Adds latency.")
+
+
+class WeeklyWorklogApprovalResponse(BaseModel):
+    id: int = Field(..., description="Approval record ID.")
+    intern_id: int = Field(..., description="ID of the intern whose worklog is being approved.")
+    intern_name: str = Field(..., description="Name of the intern.")
+    gitlab_username: str = Field(..., description="GitLab username of the intern.")
+    week_start_date: str = Field(..., description="Start date of the week (ISO format, Monday).", example="2025-06-02")
+    status: str = Field(..., description="Approval status: 'pending', 'approved', or 'rejected'.", example="pending")
+    approver_id: Optional[int] = Field(default=None, description="ID of the approver (mentor/faculty).")
+    approver_name: Optional[str] = Field(default=None, description="Name of the approver.")
+    approved_at: Optional[str] = Field(default=None, description="Timestamp when worklog was approved (ISO datetime).")
+    rejection_reason: Optional[str] = Field(default=None, description="Reason for rejection if rejected.")
+    created_at: str = Field(..., description="When the approval record was created (ISO datetime).")
+    updated_at: str = Field(..., description="When the approval record was last updated (ISO datetime).")
+
+
+class ApproveWorklogRequest(BaseModel):
+    week_start_date: str = Field(..., description="Start date of the week to approve (YYYY-MM-DD).", example="2025-06-02")
+
+
+class RejectWorklogRequest(BaseModel):
+    week_start_date: str = Field(..., description="Start date of the week to reject (YYYY-MM-DD).", example="2025-06-02")
+    rejection_reason: str = Field(..., description="Reason for rejection.", example="Insufficient commits this week")
