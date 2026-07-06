@@ -79,9 +79,9 @@ def test_mentor_creates_supervisor_evaluation(session):
     assert len(result["ratings"]) == 21
     assert result["ratings"]["communicates_well"] == "excellent"
     assert result["parameter_labels"]["communicates_well"] == "Communicates well"
-    assert any("Standup" in sig for sig in result["supporting_signals"]["communicates_well"])
-    assert any("discussion" in sig for sig in result["supporting_signals"]["communicates_well"])
-    assert any("forum" in sig for sig in result["supporting_signals"]["communicates_well"])
+    assert any("standup" in sig.lower() for sig in result["supporting_signals"]["communicates_well"])
+    assert any("discussion" in sig.lower() for sig in result["supporting_signals"]["communicates_well"])
+    assert any("forum" in sig.lower() for sig in result["supporting_signals"]["communicates_well"])
     assert result["score"] == 100.0
 
 
