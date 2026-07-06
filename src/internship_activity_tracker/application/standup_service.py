@@ -751,6 +751,16 @@ def _fetch_normalized_user_audios(
     return audios
 
 
+def fetch_user_standup_entries(corpus_token: str, corpus_username: str) -> list[dict[str, Any]]:
+    """Public wrapper around the audio-normalization pipeline for cross-module reuse.
+
+    Returns the same normalized standup-audio dicts used by the standup views —
+    including the ``title``/``description`` text an intern typed at submission —
+    for consumers outside this module (e.g. corroboration checks).
+    """
+    return _fetch_normalized_user_audios(corpus_token, corpus_username)
+
+
 def _fetch_normalized_user_audios_result(
     corpus_token: str, corpus_username: str
 ) -> tuple[list[dict[str, Any]], str | None]:
