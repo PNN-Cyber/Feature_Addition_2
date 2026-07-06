@@ -2,9 +2,12 @@ import os
 from datetime import date
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.dependencies import get_current_user, get_db
+from app.main import app
 from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
 from internship_activity_tracker.application.experience_service import (
     create_experience,
@@ -37,6 +40,20 @@ def intern(session):
     session.add(user)
     session.flush()
     return user
+
+
+@pytest.fixture()
+def api_client(session, intern):
+    def override_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: intern
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_create_and_list_experience_ordered_by_start_date_desc(session, intern):
@@ -104,3 +121,36 @@ def test_user_delete_cascades_experience(session, intern):
     session.flush()
 
     assert session.query(Experience).count() == 0
+
+
+def test_profile_experience_endpoints_crud(api_client):
+    created = api_client.post(
+        "/api/profile/experience",
+        json={
+            "title": "Software Engineering Intern",
+            "organization": "Swecha",
+            "employment_type": "Internship",
+            "location": "Hyderabad",
+            "start_date": "2026-01-01",
+            "end_date": "2026-06-30",
+            "description": "Built backend APIs.",
+        },
+    )
+    assert created.status_code == 200
+    experience_id = created.json()["id"]
+
+    listed = api_client.get("/api/profile/experience")
+    assert listed.status_code == 200
+    assert listed.json()["experiences"][0]["title"] == "Software Engineering Intern"
+
+    updated = api_client.put(
+        f"/api/profile/experience/{experience_id}",
+        json={"title": "Backend Intern", "organization": "Swecha"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Backend Intern"
+
+    deleted = api_client.delete(f"/api/profile/experience/{experience_id}")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"status": "ok"}
+    assert api_client.get("/api/profile/experience").json()["experiences"] == []
