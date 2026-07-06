@@ -271,6 +271,7 @@ class TestGitLabSignals:
 
         assert result["longest_gap_days"] == 0
 
+
 class TestLearningSignals:
     """Tests for learning platform stub (learning.swecha.org)."""
 
