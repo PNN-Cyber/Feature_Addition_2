@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application.review_reciprocity_service import (
+    compute_suggested_grade,
+    get_reciprocity_stats_for_usernames,
+)
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
 
 
@@ -8,7 +12,7 @@ def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues
     return total_commits * 1 + merged_mrs * 5 + total_mrs * 2 + issues_closed * 3
 
 
-def _build_member_row(result: dict) -> dict:
+def _build_member_row(result: dict, reciprocity_ratio: float = 0.0) -> dict:
     username = result.get("username", "unknown")
     result_status = result.get("status", "Error")
 
@@ -29,6 +33,9 @@ def _build_member_row(result: dict) -> dict:
     merged_mrs = mr_stats.get("merged", 0)
     issues_closed = issue_stats.get("closed", 0)
 
+    score = _calculate_score(total_commits, merged_mrs, total_mrs, issues_closed)
+    composite_grade = compute_suggested_grade(score, reciprocity_ratio)
+
     return {
         "username": username,
         "status": result_status,
@@ -44,7 +51,9 @@ def _build_member_row(result: dict) -> dict:
         "issues_closed": issues_closed,
         "issues_assigned": issue_stats.get("assigned", 0),
         "groups": len(data.get("groups", [])),
-        "score": _calculate_score(total_commits, merged_mrs, total_mrs, issues_closed),
+        "score": score,
+        "reciprocity_ratio": reciprocity_ratio,
+        "composite_grade": composite_grade,
     }
 
 
@@ -143,7 +152,14 @@ def analyze_teams(
         except Exception as exc:
             raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
 
-        member_rows = [_build_member_row(result) for result in raw_results if result]
+        # Fetch reciprocity ratios for all team members
+        reciprocity_map = get_reciprocity_stats_for_usernames(session, usernames)
+
+        member_rows = [
+            _build_member_row(result, reciprocity_ratio=reciprocity_map.get(result.get("username", ""), 0.0))
+            for result in raw_results
+            if result
+        ]
         member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
         team_results.append(
             {

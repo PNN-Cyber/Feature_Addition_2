@@ -26,10 +26,44 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
+
+# ── ReviewReciprocityStat ─────────────────────────────────────────────────────
+
+
+class ReviewReciprocityStat(Base):
+    """
+    Stores the review reciprocity ratio for each intern.
+
+    The ratio represents how balanced an intern's code review activity is:
+      ratio = min(reviews_given, reviews_received) / max(reviews_given, reviews_received)
+    A ratio of 1.0 means perfect reciprocity; 0.0 means no reviews in one direction.
+
+    Columns
+    ───────
+    id              — Primary key.
+    user_id         — FK to users.id.
+    reciprocity_ratio — Float between 0.0 and 1.0.
+    reviews_given   — Number of MR reviews the user performed.
+    reviews_received — Number of MR reviews the user received.
+    calculated_at   — ISO timestamp when this stat was last computed.
+    """
+
+    __tablename__ = "review_reciprocity_stats"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    reciprocity_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    reviews_given: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reviews_received: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    calculated_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<ReviewReciprocityStat(user_id={self.user_id}, ratio={self.reciprocity_ratio})>"
+
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
