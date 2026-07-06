@@ -6,7 +6,8 @@ from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
-from internship_activity_tracker.application import user_service
+from app.schemas.volunteering import VolunteeringListResponse, VolunteeringRecord
+from internship_activity_tracker.application import user_service, volunteering_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
 
@@ -132,6 +133,19 @@ async def import_users(
 )
 def get_user_memberships(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return [MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)]
+
+
+@router.get(
+    "/{user_id}/volunteering",
+    response_model=VolunteeringListResponse,
+    summary="Get User Volunteering",
+    description="Returns the read-only volunteering section for a user profile.",
+    response_description="Volunteering entries ordered newest first.",
+    responses={**_401, **_404},
+)
+def get_user_volunteering(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    entries = volunteering_service.list_user_volunteering(db, current_user, user_id)
+    return VolunteeringListResponse(volunteering=[VolunteeringRecord(**entry) for entry in entries])
 
 
 @router.get(
