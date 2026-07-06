@@ -7,6 +7,7 @@ from internship_activity_tracker.infrastructure.models import (
     Team,
     TeamMembership,
     User,
+    WorkLog,
 )
 
 
@@ -93,4 +94,17 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def worklog_to_dict(worklog: WorkLog) -> dict:
+    return {
+        "id": worklog.id,
+        "user_id": worklog.user_id,
+        "log_date": str(worklog.log_date),
+        "summary": worklog.summary,
+        "hours_spent": float(worklog.hours_spent) if worklog.hours_spent is not None else None,
+        "status": worklog.status,
+        "created_at": worklog.created_at.isoformat(),
+        "updated_at": worklog.updated_at.isoformat(),
     }
