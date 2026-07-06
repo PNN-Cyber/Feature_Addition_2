@@ -195,7 +195,11 @@ def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User 
     summary="Assign Faculty to Intern",
     description="Assign a faculty member to an intern. Admin only.",
     response_description="The updated intern profile.",
-    responses={**_401, 404: {"description": "Intern or faculty not found."}, 409: {"description": "Invalid assignment."}},
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
 )
 def assign_faculty(
     payload: FacultyAssignmentPayload,
@@ -215,7 +219,11 @@ def assign_faculty(
     summary="Reassign Faculty to Intern",
     description="Reassign a faculty member to an intern (overwrites any existing assignment). Admin only.",
     response_description="The updated intern profile.",
-    responses={**_401, 404: {"description": "Intern or faculty not found."}, 409: {"description": "Invalid assignment."}},
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
 )
 def reassign_faculty(
     payload: FacultyAssignmentPayload,
