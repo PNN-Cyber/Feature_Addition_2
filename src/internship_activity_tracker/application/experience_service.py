@@ -22,7 +22,7 @@ def _clean_required(payload: dict, field: str) -> str:
 
 
 def _get_owned_experience(session: Session, actor: User, experience_id: int) -> Experience:
-    experience = session.get(Experience, experience_id)
+    experience = session.scalar(select(Experience).where(Experience.id == experience_id))
     if experience is None:
         raise NotFoundError("Experience not found.")
     if experience.user_id != actor.id:
@@ -92,3 +92,5 @@ def update_experience(session: Session, actor: User, experience_id: int, payload
 def delete_experience(session: Session, actor: User, experience_id: int) -> None:
     experience = _get_owned_experience(session, actor, experience_id)
     session.delete(experience)
+    session.flush()
+    session.commit()
