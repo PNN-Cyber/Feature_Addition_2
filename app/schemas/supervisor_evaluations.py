@@ -17,6 +17,7 @@ PARAMETER_KEYS = (
     "problem_analysis",
     "self_reliance",
     "oral_communication",
+    "communicates_well",
     "written_communication",
     "professional_attitude",
     "professional_appearance",
