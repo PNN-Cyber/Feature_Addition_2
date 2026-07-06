@@ -45,9 +45,7 @@ UNFILED_BLOCKER_PARAMETER_KEY = "shows_initiative"
 
 DEFAULT_BLOCKER_WINDOW_DAYS = max(1, int(os.getenv("UNFILED_BLOCKER_WINDOW_DAYS", "14")))
 DEFAULT_BLOCKER_MIN_OCCURRENCES = max(2, int(os.getenv("UNFILED_BLOCKER_MIN_OCCURRENCES", "3")))
-GITLAB_ISSUE_LOOKUP_TIMEOUT_SECONDS = max(
-    1.0, float(os.getenv("UNFILED_BLOCKER_ISSUE_LOOKUP_TIMEOUT_SECONDS", "30"))
-)
+GITLAB_ISSUE_LOOKUP_TIMEOUT_SECONDS = max(1.0, float(os.getenv("UNFILED_BLOCKER_ISSUE_LOOKUP_TIMEOUT_SECONDS", "30")))
 
 # ── Pure text-matching helpers (no I/O — unit-testable in isolation) ──────────
 
@@ -241,9 +239,7 @@ def _fetch_filed_issues(gitlab_client: Any, gitlab_username: str | None, window_
         return []
     try:
         return run_on_loop(
-            _fetch_user_issues_for_check(
-                gitlab_client, gitlab_username, window_start.isoformat(), as_of.isoformat()
-            ),
+            _fetch_user_issues_for_check(gitlab_client, gitlab_username, window_start.isoformat(), as_of.isoformat()),
             timeout=GITLAB_ISSUE_LOOKUP_TIMEOUT_SECONDS,
         )
     except Exception:
