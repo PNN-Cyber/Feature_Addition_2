@@ -31,9 +31,7 @@ def get_training_progress(moodle_client: MoodleClient, email: str) -> dict:
     userid = user["id"]
 
     training_ids = _training_course_ids()
-    enrolled_by_id = {
-        course["id"]: course for course in moodle_client.get_enrolled_courses(userid) if "id" in course
-    }
+    enrolled_by_id = {course["id"]: course for course in moodle_client.get_enrolled_courses(userid) if "id" in course}
 
     courses = []
     for course_id in sorted(training_ids & enrolled_by_id.keys()):
