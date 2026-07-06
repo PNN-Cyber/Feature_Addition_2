@@ -45,6 +45,7 @@ def _close_active_membership(session: Session, user: User, today: str) -> None:
     )
     if membership is not None:
         membership.left_at = today
+    # TODO: revoke any active TeamCoordinator designation when team membership is later closed via TeamMembership.left_at.
 
 
 def _maybe_close_team(session: Session, team_id: int, today: str) -> None:
