@@ -141,9 +141,13 @@ class WeeklyWorklogApprovalResponse(BaseModel):
 
 
 class ApproveWorklogRequest(BaseModel):
-    week_start_date: str = Field(..., description="Start date of the week to approve (YYYY-MM-DD).", example="2025-06-02")
+    week_start_date: str = Field(
+        ..., description="Start date of the week to approve (YYYY-MM-DD).", example="2025-06-02"
+    )
 
 
 class RejectWorklogRequest(BaseModel):
-    week_start_date: str = Field(..., description="Start date of the week to reject (YYYY-MM-DD).", example="2025-06-02")
+    week_start_date: str = Field(
+        ..., description="Start date of the week to reject (YYYY-MM-DD).", example="2025-06-02"
+    )
     rejection_reason: str = Field(..., description="Reason for rejection.", example="Insufficient commits this week")

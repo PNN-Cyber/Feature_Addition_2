@@ -45,14 +45,14 @@ def approve_intern_worklog(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Intern with ID {intern_id} not found.",
         )
-    
+
     # Verify the approver (mentor/admin) has access to this intern's batch
     if current_user.role == "mentor" and intern.batch_id != current_user.batch_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to approve this intern's worklog.",
         )
-    
+
     return worklog_approval_service.approve_worklog(
         db,
         intern_id,
@@ -82,14 +82,14 @@ def reject_intern_worklog(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Intern with ID {intern_id} not found.",
         )
-    
+
     # Verify the approver (mentor/admin) has access to this intern's batch
     if current_user.role == "mentor" and intern.batch_id != current_user.batch_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to reject this intern's worklog.",
         )
-    
+
     return worklog_approval_service.reject_worklog(
         db,
         intern_id,
@@ -120,14 +120,14 @@ def get_worklog_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Intern with ID {intern_id} not found.",
         )
-    
+
     # Users can check their own status, mentors can check their batch interns
     if current_user.id != intern_id and current_user.role == "mentor" and intern.batch_id != current_user.batch_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to view this worklog's approval status.",
         )
-    
+
     return worklog_approval_service.get_worklog_approval_status(
         db,
         intern_id,
@@ -152,12 +152,12 @@ def get_pending_batch_approvals(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only mentors and admins can view pending approvals.",
         )
-    
+
     if current_user.role == "admin":
         # For now, admins see all pending approvals. Can be refined later.
         # This is a simplified version - you might want to add batch filtering for admins too
         pass
-    
+
     return worklog_approval_service.get_pending_approvals_for_batch(
         db,
         current_user.batch_id,

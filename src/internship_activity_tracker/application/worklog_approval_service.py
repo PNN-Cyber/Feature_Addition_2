@@ -29,12 +29,16 @@ def get_or_create_approval_record(
 ) -> WeeklyWorklogApproval:
     """Get or create an approval record for an intern's worklog."""
     week_start = get_monday_of_week(week_start_date)
-    
-    record = db.query(WeeklyWorklogApproval).filter(
-        WeeklyWorklogApproval.intern_id == intern_id,
-        WeeklyWorklogApproval.week_start_date == week_start,
-    ).first()
-    
+
+    record = (
+        db.query(WeeklyWorklogApproval)
+        .filter(
+            WeeklyWorklogApproval.intern_id == intern_id,
+            WeeklyWorklogApproval.week_start_date == week_start,
+        )
+        .first()
+    )
+
     if not record:
         now = datetime.now(timezone.utc).isoformat()
         record = WeeklyWorklogApproval(
@@ -47,7 +51,7 @@ def get_or_create_approval_record(
         db.add(record)
         db.commit()
         db.refresh(record)
-    
+
     return record
 
 
@@ -59,17 +63,17 @@ def approve_worklog(
 ) -> WeeklyWorklogApprovalResponse:
     """Approve an intern's worklog for a given week."""
     record = get_or_create_approval_record(db, intern_id, week_start_date)
-    
+
     now = datetime.now(timezone.utc).isoformat()
     record.status = "approved"
     record.approver_id = approver.id
     record.approved_at = now
     record.rejection_reason = None
     record.updated_at = now
-    
+
     db.commit()
     db.refresh(record)
-    
+
     return _approval_to_response(db, record)
 
 
@@ -82,17 +86,17 @@ def reject_worklog(
 ) -> WeeklyWorklogApprovalResponse:
     """Reject an intern's worklog for a given week."""
     record = get_or_create_approval_record(db, intern_id, week_start_date)
-    
+
     now = datetime.now(timezone.utc).isoformat()
     record.status = "rejected"
     record.approver_id = approver.id
     record.approved_at = now  # Set to current time even for rejection for tracking
     record.rejection_reason = rejection_reason
     record.updated_at = now
-    
+
     db.commit()
     db.refresh(record)
-    
+
     return _approval_to_response(db, record)
 
 
@@ -121,7 +125,7 @@ def get_pending_approvals_for_batch(
         )
         .all()
     )
-    
+
     return [_approval_to_response(db, record) for record in records]
 
 
@@ -134,7 +138,7 @@ def _approval_to_response(
     approver = None
     if record.approver_id:
         approver = db.query(User).filter(User.id == record.approver_id).first()
-    
+
     return WeeklyWorklogApprovalResponse(
         id=record.id,
         intern_id=record.intern_id,
