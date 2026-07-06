@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    FacultySiteVisit,
     MentorBatch,
     MentorGroup,
     Team,
@@ -53,6 +54,8 @@ def user_to_dict(user: User) -> dict:
         "team_name": user.team.name if user.team else "",
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
+        "faculty_id": user.faculty_id,
+        "faculty_name": user.faculty.name if user.faculty else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
     }
 
@@ -93,4 +96,24 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def faculty_site_visit_to_dict(visit: FacultySiteVisit) -> dict:
+    return {
+        "id": visit.id,
+        "user_id": visit.user_id,
+        "intern_name": visit.intern.name if visit.intern else "",
+        "intern_username": visit.intern.corpus_username if visit.intern else "",
+        "visited_by": visit.visited_by,
+        "faculty_name": visit.faculty.name if visit.faculty else "",
+        "faculty_username": visit.faculty.corpus_username if visit.faculty else "",
+        "batch_id": visit.intern.batch_id if visit.intern else None,
+        "batch_name": visit.intern.batch.name if visit.intern and visit.intern.batch else "",
+        "visit_date": str(visit.visit_date),
+        "intern_present": visit.intern_present,
+        "prior_intimation_given": visit.prior_intimation_given,
+        "remarks": visit.remarks or "",
+        "flagged": visit.flagged,
+        "created_at": visit.created_at.isoformat() if visit.created_at else "",
     }

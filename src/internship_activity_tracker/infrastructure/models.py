@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -144,6 +144,7 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), index=True)
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
@@ -152,6 +153,18 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    faculty: Mapped[Optional["User"]] = relationship("User", remote_side=[id], foreign_keys=[faculty_id])
+    site_visits: Mapped[List["FacultySiteVisit"]] = relationship(
+        "FacultySiteVisit",
+        back_populates="intern",
+        foreign_keys="FacultySiteVisit.user_id",
+        cascade="all, delete-orphan",
+    )
+    conducted_site_visits: Mapped[List["FacultySiteVisit"]] = relationship(
+        "FacultySiteVisit",
+        back_populates="faculty",
+        foreign_keys="FacultySiteVisit.visited_by",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +318,25 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+class FacultySiteVisit(Base):
+    """Append-only faculty/mentor visit record for an assigned intern."""
+
+    __tablename__ = "faculty_site_visits"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    visited_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    visit_date: Mapped[date] = mapped_column(Date, nullable=False)
+    intern_present: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    prior_intimation_given: Mapped[Optional[bool]] = mapped_column(Boolean)
+    remarks: Mapped[Optional[str]] = mapped_column(Text)
+    flagged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[user_id], back_populates="site_visits")
+    faculty: Mapped["User"] = relationship("User", foreign_keys=[visited_by], back_populates="conducted_site_visits")
+
+    def __repr__(self) -> str:
+        return f"<FacultySiteVisit(user_id={self.user_id}, visited_by={self.visited_by}, flagged={self.flagged})>"
