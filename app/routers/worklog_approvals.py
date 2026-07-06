@@ -5,11 +5,14 @@ Router for faculty/mentor worklog approval operations.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import (
     get_current_user,
     get_db,
     require_mentor_or_admin,
 )
+
+# pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import (
     ApproveWorklogRequest,
     RejectWorklogRequest,
