@@ -213,7 +213,7 @@ def require_mentor_or_admin(user: User = Depends(get_current_user)) -> User:
 
 
 def get_mentor_allowed_batch_ids(user: User = Depends(get_current_user)) -> list[int] | None:
-    if user.role == "admin":
+    if user.role in {"admin", "faculty", "incharge"}:
         return None
     if user.role == "mentor":
         return [assignment.batch_id for assignment in user.mentor_batches]
@@ -224,7 +224,7 @@ def get_allowed_gitlab_usernames(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[str] | None:
-    if user.role == "admin":
+   if user.role in {"admin", "faculty", "incharge"}:
         return None
     from sqlalchemy import select
 
