@@ -339,3 +339,9 @@ intern-activity-tracker/
 ## License
 
 GNU Affero General Public License v3.0 — see [LICENSE](LICENSE) for details.
+
+## lib/
+
+The `lib/` directory contains reusable modules that are not tightly coupled to
+the internship work tracker business logic. These modules can be shared across
+projects, such as Corpus API clients, audio helpers, and generic HTTP utilities.
