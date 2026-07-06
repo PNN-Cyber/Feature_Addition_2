@@ -28,6 +28,7 @@ _404 = {404: {"description": "Volunteering entry or user not found."}}
     response_model=VolunteeringListResponse,
     summary="List My Volunteering",
     description="List volunteering entries for the currently authenticated user, newest start date first.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def list_my_volunteering(
