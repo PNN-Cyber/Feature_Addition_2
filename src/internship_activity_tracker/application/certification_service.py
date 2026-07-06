@@ -37,9 +37,7 @@ def list_certifications(session: Session, actor: User, user_id: int) -> list[dic
         if target_user.batch_id not in allowed:
             raise ForbiddenError("You do not have access to this user.")
     certs = session.scalars(
-        select(Certification)
-        .where(Certification.user_id == user_id)
-        .order_by(Certification.issue_date.desc())
+        select(Certification).where(Certification.user_id == user_id).order_by(Certification.issue_date.desc())
     ).all()
     return [certification_to_dict(c) for c in certs]
 

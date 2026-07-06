@@ -145,7 +145,9 @@ def get_user_memberships(user_id: int, db: Session = Depends(get_db), current_us
     response_description="List of certifications.",
     responses={**_401, **_404},
 )
-def get_user_certifications(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def get_user_certifications(
+    user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
     certs = certification_service.list_certifications(db, current_user, user_id)
     return CertificationListResponse(certifications=[CertificationRecord(**c) for c in certs])
 
