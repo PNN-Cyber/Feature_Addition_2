@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# Trigger pipeline with active Docker daemon
 import io
 import logging
 from typing import Union
