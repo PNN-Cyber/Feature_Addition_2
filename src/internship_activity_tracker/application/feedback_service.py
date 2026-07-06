@@ -150,8 +150,7 @@ def submit_feedback(session: Session, actor: User, payload: dict[str, Any]) -> d
     career_relevance = payload.get("career_relevance") or ""
     if career_relevance and career_relevance not in CAREER_RELEVANCE_VALUES:
         raise AppError(
-            f"Invalid career_relevance '{career_relevance}'. "
-            f"Allowed values: {sorted(CAREER_RELEVANCE_VALUES)}.",
+            f"Invalid career_relevance '{career_relevance}'. Allowed values: {sorted(CAREER_RELEVANCE_VALUES)}.",
             status_code=422,
         )
 
@@ -159,8 +158,7 @@ def submit_feedback(session: Session, actor: User, payload: dict[str, Any]) -> d
     overall_rating = payload.get("overall_rating") or ""
     if overall_rating and overall_rating not in OVERALL_RATING_VALUES:
         raise AppError(
-            f"Invalid overall_rating '{overall_rating}'. "
-            f"Allowed values: {sorted(OVERALL_RATING_VALUES)}.",
+            f"Invalid overall_rating '{overall_rating}'. Allowed values: {sorted(OVERALL_RATING_VALUES)}.",
             status_code=422,
         )
 
@@ -182,8 +180,7 @@ def submit_feedback(session: Session, actor: User, payload: dict[str, Any]) -> d
     invalid_keys = seen_keys - set(FEEDBACK_STATEMENT_KEYS)
     if invalid_keys:
         raise AppError(
-            f"Unknown statement key(s): {sorted(invalid_keys)}. "
-            f"Valid keys are: {FEEDBACK_STATEMENT_KEYS}.",
+            f"Unknown statement key(s): {sorted(invalid_keys)}. Valid keys are: {FEEDBACK_STATEMENT_KEYS}.",
             status_code=422,
         )
 
@@ -191,8 +188,7 @@ def submit_feedback(session: Session, actor: User, payload: dict[str, Any]) -> d
     missing_keys = set(FEEDBACK_STATEMENT_KEYS) - seen_keys
     if missing_keys:
         raise AppError(
-            f"Missing rating(s) for statement key(s): {sorted(missing_keys)}. "
-            "All Format 7 statements must be rated.",
+            f"Missing rating(s) for statement key(s): {sorted(missing_keys)}. All Format 7 statements must be rated.",
             status_code=422,
         )
 
@@ -288,9 +284,7 @@ def feedback_exists(session: Session, user_id: int) -> bool:
                 "their post-internship feedback form."
             )
     """
-    result = session.execute(
-        select(InternshipFeedback.id).where(InternshipFeedback.user_id == user_id)
-    ).first()
+    result = session.execute(select(InternshipFeedback.id).where(InternshipFeedback.user_id == user_id)).first()
     return result is not None
 
 
@@ -305,9 +299,7 @@ def get_feedback_status(session: Session, user_id: int) -> dict[str, Any]:
         "submitted_at": str | None  # ISO 8601 if submitted, else None
     }
     """
-    feedback = session.scalar(
-        select(InternshipFeedback).where(InternshipFeedback.user_id == user_id)
-    )
+    feedback = session.scalar(select(InternshipFeedback).where(InternshipFeedback.user_id == user_id))
     if feedback is None:
         return {"submitted": False, "submitted_at": None}
     return {

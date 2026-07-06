@@ -205,18 +205,14 @@ def test_invalid_career_relevance_rejected(session: Session) -> None:
     """An invalid career_relevance value must raise AppError."""
     intern = _make_intern(session)
     with pytest.raises(AppError, match="Invalid career_relevance"):
-        feedback_service.submit_feedback(
-            session, intern, _valid_payload(career_relevance="totally_relevant")
-        )
+        feedback_service.submit_feedback(session, intern, _valid_payload(career_relevance="totally_relevant"))
 
 
 def test_invalid_overall_rating_rejected(session: Session) -> None:
     """An invalid overall_rating value must raise AppError."""
     intern = _make_intern(session)
     with pytest.raises(AppError, match="Invalid overall_rating"):
-        feedback_service.submit_feedback(
-            session, intern, _valid_payload(overall_rating="amazing")
-        )
+        feedback_service.submit_feedback(session, intern, _valid_payload(overall_rating="amazing"))
 
 
 def test_get_my_feedback_returns_none_before_submission(session: Session) -> None:

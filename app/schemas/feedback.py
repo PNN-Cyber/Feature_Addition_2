@@ -33,10 +33,7 @@ class FeedbackRatingItem(BaseModel):
 
     statement_key: str = Field(
         ...,
-        description=(
-            f"One of the {len(FEEDBACK_STATEMENT_KEYS)} stable statement keys: "
-            f"{FEEDBACK_STATEMENT_KEYS}"
-        ),
+        description=(f"One of the {len(FEEDBACK_STATEMENT_KEYS)} stable statement keys: {FEEDBACK_STATEMENT_KEYS}"),
         json_schema_extra={"example": "career_field"},
     )
     rating: LikertRatingLiteral = Field(
@@ -141,6 +138,4 @@ class FeedbackStatusResponse(BaseModel):
     """Lightweight status used in dashboard cards."""
 
     submitted: bool = Field(..., json_schema_extra={"example": True})
-    submitted_at: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "2026-07-06T10:30:00+00:00"}
-    )
+    submitted_at: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-07-06T10:30:00+00:00"})
