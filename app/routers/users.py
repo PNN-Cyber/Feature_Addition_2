@@ -323,7 +323,9 @@ def reject_worklog_week(
 
         raise HTTPException(status_code=422, detail="week_start_date must be a valid ISO date (YYYY-MM-DD).")
     return FacultyWorklogApprovalRecord(
-        **worklog_faculty_approval_service.reject_week(db, current_user, payload.intern_id, week_start_date, payload.comments or "")
+        **worklog_faculty_approval_service.reject_week(
+            db, current_user, payload.intern_id, week_start_date, payload.comments or ""
+        )
     )
 
 
@@ -343,4 +345,6 @@ def list_pending_worklogs(
         from fastapi import HTTPException
 
         raise HTTPException(status_code=403, detail="Faculty access required.")
-    return [FacultyWorklogApprovalRecord(**r) for r in worklog_faculty_approval_service.list_pending_weeks(db, current_user)]
+    return [
+        FacultyWorklogApprovalRecord(**r) for r in worklog_faculty_approval_service.list_pending_weeks(db, current_user)
+    ]

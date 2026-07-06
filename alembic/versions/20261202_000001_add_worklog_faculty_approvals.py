@@ -8,6 +8,7 @@ Create Date: 2026-12-02 00:00:00
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "20261202_000001"
@@ -28,9 +29,18 @@ def upgrade() -> None:
         sa.Column("approved_at", sa.DateTime(), nullable=True),
         sa.UniqueConstraint("user_id", "week_start_date", name="uq_worklog_faculty_approval"),
     )
-    op.create_index(op.f("ix_worklog_faculty_approvals_user_id"), "worklog_faculty_approvals", ["user_id"], unique=False)
-    op.create_index(op.f("ix_worklog_faculty_approvals_week_start_date"), "worklog_faculty_approvals", ["week_start_date"], unique=False)
-    op.create_index(op.f("ix_worklog_faculty_approvals_approved_by"), "worklog_faculty_approvals", ["approved_by"], unique=False)
+    op.create_index(
+        op.f("ix_worklog_faculty_approvals_user_id"), "worklog_faculty_approvals", ["user_id"], unique=False
+    )
+    op.create_index(
+        op.f("ix_worklog_faculty_approvals_week_start_date"),
+        "worklog_faculty_approvals",
+        ["week_start_date"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_worklog_faculty_approvals_approved_by"), "worklog_faculty_approvals", ["approved_by"], unique=False
+    )
 
 
 def downgrade() -> None:

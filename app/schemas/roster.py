@@ -313,13 +313,19 @@ class FacultyInternRecord(BaseModel):
 
 class FacultyWorklogApprovalPayload(BaseModel):
     intern_id: int = Field(..., description="ID of the intern.", json_schema_extra={"example": 12})
-    week_start_date: str = Field(..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"})
+    week_start_date: str = Field(
+        ..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"}
+    )
 
 
 class FacultyWorklogRejectPayload(BaseModel):
     intern_id: int = Field(..., description="ID of the intern.", json_schema_extra={"example": 12})
-    week_start_date: str = Field(..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"})
-    comments: Optional[str] = Field(default=None, description="Reason for rejection.", json_schema_extra={"example": "Missing daily submissions"})
+    week_start_date: str = Field(
+        ..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"}
+    )
+    comments: Optional[str] = Field(
+        default=None, description="Reason for rejection.", json_schema_extra={"example": "Missing daily submissions"}
+    )
 
 
 class FacultyWorklogApprovalRecord(BaseModel):
