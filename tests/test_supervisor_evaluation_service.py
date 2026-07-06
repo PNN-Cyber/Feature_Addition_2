@@ -80,6 +80,22 @@ def test_mentor_creates_supervisor_evaluation(session):
     assert result["score"] == 100.0
 
 
+def test_mentor_can_rate_analyzes_problems_effectively(session):
+    # #79 — the "Analyzes problems effectively" parameter round-trips through an evaluation.
+    admin = _make_user(session, "Admin", "admin")
+    batch = _make_batch(session, admin, "Summer 2026")
+    mentor = _make_user(session, "Mentor", "mentor")
+    intern = _make_user(session, "Intern", "intern", batch_id=batch["id"])
+    _give_batch_access(session, mentor, batch["id"])
+
+    ratings = _make_ratings("satisfactory")
+    ratings["analyzes_problems_effectively"] = "excellent"
+
+    result = upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings)
+
+    assert result["ratings"]["analyzes_problems_effectively"] == "excellent"
+
+
 def test_upsert_updates_existing_evaluation(session):
     admin = _make_user(session, "Admin", "admin")
     batch = _make_batch(session, admin, "Summer 2026")

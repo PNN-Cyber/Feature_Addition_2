@@ -8,42 +8,36 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import supervisor_evaluation_to_dict
+from internship_activity_tracker.application.supervisor_evaluation_parameters import (
+    RATING_SCALE,
+    SUPERVISOR_EVALUATION_PARAMETERS,
+    ParameterMetadata,
+    list_parameter_metadata,
+)
 from internship_activity_tracker.infrastructure.models import (
     SupervisorEvaluation,
     SupervisorEvaluationRating,
     User,
 )
 
-RATING_VALUES = {"needs_improvement", "satisfactory", "good", "excellent"}
-RATING_POINTS = {
-    "needs_improvement": 1,
-    "satisfactory": 2,
-    "good": 3,
-    "excellent": 4,
-}
+RATING_VALUES = set(RATING_SCALE)
+RATING_POINTS = {rating: points for points, rating in enumerate(RATING_SCALE, start=1)}
 
-SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
-    "dependability",
-    "cooperation",
-    "interest_in_work",
-    "learns_quickly",
-    "initiative",
-    "quality_of_work",
-    "accepts_responsibility",
-    "accepts_criticism",
-    "organizational_skills",
-    "technical_knowledge",
-    "good_judgment",
-    "creativity",
-    "problem_analysis",
-    "self_reliance",
-    "oral_communication",
-    "written_communication",
-    "professional_attitude",
-    "professional_appearance",
-    "punctuality",
-    "time_management",
-)
+# Re-exported for backwards compatibility with earlier import paths.
+__all__ = [
+    "SUPERVISOR_EVALUATION_PARAMETERS",
+    "get_evaluation",
+    "get_evaluation_for_intern",
+    "list_evaluations",
+    "list_rubric",
+    "supervisor_evaluation_score",
+    "upsert_evaluation",
+]
+
+
+def list_rubric() -> list[ParameterMetadata]:
+    """Return the ordered rubric metadata (labels + data signals) for display."""
+    return list_parameter_metadata()
 
 
 def _evaluation_query():
@@ -147,9 +141,12 @@ def upsert_evaluation(
     for parameter_key, rating_value in validated_ratings.items():
         row = existing.get(parameter_key)
         if row is None:
-            session.add(
+            # Append through the relationship so the in-memory ``ratings``
+            # collection stays in sync with what was just persisted — a plain
+            # ``session.add`` with a raw FK would leave the cached (empty)
+            # collection stale on reload.
+            evaluation.ratings.append(
                 SupervisorEvaluationRating(
-                    evaluation_id=evaluation.id,
                     parameter_key=parameter_key,
                     rating=rating_value,
                 )
