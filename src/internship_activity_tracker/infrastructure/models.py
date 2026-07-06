@@ -31,6 +31,42 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
 
+
+class Hackathon(Base):
+    __tablename__ = "hackathons"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    start_date: Mapped[Optional[str]] = mapped_column(String)
+    end_date: Mapped[Optional[str]] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="draft")
+
+    submissions: Mapped[List["HackathonSubmission"]] = relationship(
+        back_populates="hackathon",
+        cascade="all, delete-orphan",
+    )
+
+
+class HackathonSubmission(Base):
+    __tablename__ = "hackathon_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    team_name: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    submission_title: Mapped[str] = mapped_column(String, nullable=False)
+    submission_link: Mapped[str] = mapped_column(String, nullable=False)
+    submitted_at: Mapped[Optional[str]] = mapped_column(String)
+    innovation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    impact: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    feasibility: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    presentation: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="submissions")
+
+
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
 
