@@ -58,13 +58,12 @@ def _build_mr_query(role: str) -> str:
     notes_nodes.field("createdAt")
     notes_nodes.field("system")
     notes_nodes.field("author", fields=["username", "name"])
-    
-   # Approvals
+
+    # Approvals
     approved_by_f = nodes_f.field("approvedBy")
     approved_nodes = approved_by_f.field("nodes")
     approved_nodes.field("username")
     approved_nodes.field("name")
-    
 
     if role == "Assigned":
         assignees_f = nodes_f.field("assignees")
