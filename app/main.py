@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    hackathon,
     leaderboard,
     me,
     mentor_access,
@@ -64,6 +65,7 @@ _TAGS = [
         "name": "Weekly Performance",
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
+    {"name": "Hackathon", "description": "Hackathon submissions and evaluation scores with ranking and CSV export."},
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
 
@@ -183,6 +185,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(hackathon.router, prefix="/api/hackathon")
 
 
 @app.get("/api/health")
