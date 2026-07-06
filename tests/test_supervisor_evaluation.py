@@ -220,9 +220,9 @@ class TestGitLabSignals:
             {"committed_date": "2026-06-07T11:00:00+05:30"},
         ]
         fake_compliance_service = types.ModuleType("internship_activity_tracker.application.compliance_service")
-        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})
+        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})  # pyrefly: ignore [missing-attribute]
         fake_users = types.ModuleType("internship_activity_tracker.infrastructure.gitlab.users")
-        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))
+        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))  # pyrefly: ignore [missing-attribute]
 
         with patch.dict(
             sys.modules,
@@ -251,9 +251,9 @@ class TestGitLabSignals:
         mock_client = MagicMock()
         mock_commits = [{"committed_date": f"2026-06-0{i}T10:00:00+05:30"} for i in range(1, 8)]
         fake_compliance_service = types.ModuleType("internship_activity_tracker.application.compliance_service")
-        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})
+        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})  # pyrefly: ignore [missing-attribute]
         fake_users = types.ModuleType("internship_activity_tracker.infrastructure.gitlab.users")
-        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))
+        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))  # pyrefly: ignore [missing-attribute]
 
         with patch.dict(
             sys.modules,
