@@ -284,3 +284,60 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class DeadlineRewardPayload(BaseModel):
+    intern_id: int = Field(
+        ..., description="Intern receiving the correction reward.", json_schema_extra={"example": 12}
+    )
+    deadline_type: str = Field(
+        ...,
+        description="Deadline type whose missed pattern was corrected.",
+        json_schema_extra={"example": "standup"},
+    )
+    reward_period_start: str = Field(
+        ...,
+        description="Start date of the corrected period (YYYY-MM-DD).",
+        json_schema_extra={"example": "2026-07-01"},
+    )
+    reward_period_end: str = Field(
+        ...,
+        description="End date of the corrected period (YYYY-MM-DD).",
+        json_schema_extra={"example": "2026-07-07"},
+    )
+    evidence_note: Optional[str] = Field(
+        default=None,
+        description="Short note explaining what improved.",
+        json_schema_extra={"example": "Submitted daily standups for the full week after mentor intervention."},
+    )
+    reward_label: Optional[str] = Field(
+        default=None,
+        description="Display label for the reward.",
+        json_schema_extra={"example": "Deadline pattern corrected"},
+    )
+
+
+class DeadlineRewardRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    intern_id: int = Field(..., json_schema_extra={"example": 12})
+    intern_name: str = Field(default="", json_schema_extra={"example": "Alice"})
+    intern_username: str = Field(default="", json_schema_extra={"example": "alice123"})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2026"})
+    deadline_type: str = Field(..., json_schema_extra={"example": "standup"})
+    reward_key: str = Field(
+        default="deadline_pattern_corrected", json_schema_extra={"example": "deadline_pattern_corrected"}
+    )
+    reward_label: str = Field(
+        default="Deadline pattern corrected", json_schema_extra={"example": "Deadline pattern corrected"}
+    )
+    reward_period_start: str = Field(..., json_schema_extra={"example": "2026-07-01"})
+    reward_period_end: str = Field(..., json_schema_extra={"example": "2026-07-07"})
+    evidence_note: str = Field(default="", json_schema_extra={"example": "Submitted daily standups for the full week."})
+    awarded_by: int = Field(..., json_schema_extra={"example": 3})
+    awarded_by_name: str = Field(default="", json_schema_extra={"example": "Bob Mentor"})
+    awarded_at: str = Field(..., json_schema_extra={"example": "2026-07-07T10:30:00+00:00"})
+
+
+class DeadlineRewardListResponse(BaseModel):
+    rewards: list[DeadlineRewardRecord] = Field(default_factory=list)

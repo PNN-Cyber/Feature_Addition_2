@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    DeadlineImprovementReward,
     MentorBatch,
     MentorGroup,
     Team,
@@ -93,4 +94,24 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def deadline_improvement_reward_to_dict(reward: DeadlineImprovementReward) -> dict:
+    return {
+        "id": reward.id,
+        "intern_id": reward.intern_id,
+        "intern_name": reward.intern.name if reward.intern else "",
+        "intern_username": reward.intern.corpus_username if reward.intern else "",
+        "batch_id": reward.batch_id,
+        "batch_name": reward.batch.name if reward.batch else "",
+        "deadline_type": reward.deadline_type,
+        "reward_key": reward.reward_key,
+        "reward_label": reward.reward_label,
+        "reward_period_start": reward.reward_period_start.isoformat(),
+        "reward_period_end": reward.reward_period_end.isoformat(),
+        "evidence_note": reward.evidence_note or "",
+        "awarded_by": reward.awarded_by,
+        "awarded_by_name": reward.awarder.name if reward.awarder else "",
+        "awarded_at": reward.awarded_at.isoformat(),
     }

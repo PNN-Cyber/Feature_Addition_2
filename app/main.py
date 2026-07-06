@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    deadline_rewards,
     leaderboard,
     me,
     mentor_access,
@@ -63,6 +64,10 @@ _TAGS = [
     {
         "name": "Weekly Performance",
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
+    },
+    {
+        "name": "Deadline Rewards",
+        "description": "Recognize interns who correct repeated deadline-miss patterns after intervention.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
@@ -183,6 +188,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(deadline_rewards.router, prefix="/api/deadline-rewards")
 
 
 @app.get("/api/health")
