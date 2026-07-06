@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    onboarding,
     selector,
     standup,
     teams,
@@ -178,6 +179,7 @@ app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
+app.include_router(onboarding.router, prefix="/api/onboarding")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")

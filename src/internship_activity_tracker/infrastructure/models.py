@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,50 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Onboarding Checklist ──────────────────────────────────────────────────────
+
+
+class OnboardingChecklistItem(Base):
+    """
+    A template item for the onboarding checklist.
+    Managed by admins.
+    """
+
+    __tablename__ = "onboarding_checklist_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    category: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+
+    completions: Mapped[List["OnboardingChecklistCompletion"]] = relationship(
+        back_populates="item", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<OnboardingChecklistItem(id={self.id}, title='{self.title}')>"
+
+
+class OnboardingChecklistCompletion(Base):
+    """
+    Records an intern's completion of an onboarding checklist item.
+    """
+
+    __tablename__ = "onboarding_checklist_completions"
+    __table_args__ = (UniqueConstraint("user_id", "item_id", name="uq_onboarding_completion"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("onboarding_checklist_items.id"), nullable=False, index=True)
+    completed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship("User")
+    item: Mapped["OnboardingChecklistItem"] = relationship(back_populates="completions")
+
+    def __repr__(self) -> str:
+        return f"<OnboardingChecklistCompletion(user_id={self.user_id}, item_id={self.item_id})>"
