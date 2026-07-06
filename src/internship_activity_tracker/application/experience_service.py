@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 from app.schemas.experience import ExperienceCreate, ExperienceUpdate
 from src.internship_activity_tracker.infrastructure.models import Experience
 
+# ... (rest of your service code)
+
 
 def get_user_experiences(db: Session, user_id: int) -> List[Experience]:
     return db.query(Experience).filter(Experience.user_id == user_id).order_by(Experience.start_date.desc()).all()

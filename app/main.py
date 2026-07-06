@@ -116,9 +116,9 @@ if _IS_DEV:
     from fastapi.openapi.utils import get_openapi
 
     def _dev_openapi():
-        if app.openapi_schema:
-            return app.openapi_schema
-        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        if app.openapi_schema:  # pyrefly: ignore
+            return app.openapi_schema  # pyrefly: ignore
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)  # pyrefly: ignore
         schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(
             {
                 "CorpusToken": {
@@ -139,7 +139,7 @@ if _IS_DEV:
             for operation in path_item.values():
                 if isinstance(operation, dict):
                     operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": []}])
-        app.openapi_schema = schema
+        app.openapi_schema = schema  # pyrefly: ignore
         return schema
 
     app.openapi = _dev_openapi  # type: ignore[method-assign]
