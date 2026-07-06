@@ -4,6 +4,7 @@ from internship_activity_tracker.application.standup_service import (
     _align_selected_date_analytics_total,
     _build_full_submission_index,
     _build_slot_results,
+    _build_standup_deadline_signals,
     _count_completed_slots,
     _serialize_intern_analytics_row,
 )
@@ -83,6 +84,20 @@ def test_selected_date_analytics_total_is_corrected_when_mismatched() -> None:
     )
 
     assert aligned_totals["2026-06-26"] == 1
+
+
+def test_build_standup_deadline_signals_marks_missing_days() -> None:
+    user = User(name="Test User", corpus_username="test_user", role="intern")
+
+    signals = _build_standup_deadline_signals(
+        user,
+        ["2026-07-01", "2026-07-02"],
+        {"2026-07-01": 1, "2026-07-02": 0},
+    )
+
+    assert [signal.deadline_type for signal in signals] == ["standup", "standup"]
+    assert [signal.completed for signal in signals] == [True, False]
+    assert signals[1].metadata == {"valid_count": 0, "required_standup_count": 4}
 
 
 def test_slot_results_use_new_visible_windows() -> None:

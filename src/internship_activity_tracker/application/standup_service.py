@@ -15,6 +15,10 @@ import requests
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from internship_activity_tracker.application.deadline_miss_service import (
+    DeadlineSignal,
+    detect_deadline_miss_patterns,
+)
 from internship_activity_tracker.application.exceptions import AppError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import batch_to_dict, user_to_dict
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
@@ -1356,6 +1360,30 @@ def _align_selected_date_analytics_total(
     return row, daily_totals
 
 
+def _build_standup_deadline_signals(
+    user: User,
+    date_keys: list[str],
+    daily_totals: dict[str, int],
+) -> list[DeadlineSignal]:
+    corpus_username = _normalize_username(user.corpus_username)
+    return [
+        DeadlineSignal(
+            user_id=corpus_username,
+            user_name=user.name,
+            batch_id=user.batch_id,
+            batch_name=user.batch.name if user.batch else "",
+            deadline_type="standup",
+            date_key=date_key,
+            completed=daily_totals.get(date_key, 0) > 0,
+            metadata={
+                "valid_count": daily_totals.get(date_key, 0),
+                "required_standup_count": REQUIRED_STANDUP_COUNT,
+            },
+        )
+        for date_key in date_keys
+    ]
+
+
 def _serialize_team_daily_status(
     team: Team,
     date_key: str,
@@ -1581,6 +1609,7 @@ def get_standup_analytics(
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
     intern_daily_totals: dict[str, dict[str, int]] = {}
+    deadline_signals: list[DeadlineSignal] = []
     rows: list[dict[str, Any]] = []
     selected_date_key = _date_key(end_date)
 
@@ -1602,6 +1631,7 @@ def get_standup_analytics(
         )
         rows.append(row)
         intern_daily_totals[_normalize_username(user.corpus_username)] = daily_totals
+        deadline_signals.extend(_build_standup_deadline_signals(user, date_keys, daily_totals))
 
     logger.info(
         "[Standup] Analytics ready actor=%s start=%s end=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
@@ -1623,6 +1653,7 @@ def get_standup_analytics(
         "date_keys": date_keys,
         "interns": rows,
         "intern_daily_totals": intern_daily_totals,
+        "deadline_miss_patterns": detect_deadline_miss_patterns(deadline_signals),
         "partial": partial,
         "warnings": warnings,
         "snapshot_source": snapshot_meta["snapshot_source"],
