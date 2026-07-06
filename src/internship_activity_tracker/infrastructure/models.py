@@ -338,9 +338,7 @@ class SupervisorEvaluation(Base):
     """
 
     __tablename__ = "supervisor_evaluations"
-    __table_args__ = (
-        UniqueConstraint("intern_id", "mentor_id", "batch_id", name="uq_supervisor_evaluation"),
-    )
+    __table_args__ = (UniqueConstraint("intern_id", "mentor_id", "batch_id", name="uq_supervisor_evaluation"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -356,7 +354,9 @@ class SupervisorEvaluation(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<SupervisorEvaluation(intern_id={self.intern_id}, mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+        return (
+            f"<SupervisorEvaluation(intern_id={self.intern_id}, mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+        )
 
 
 # ── SupervisorEvaluationRating ────────────────────────────────────────────────
@@ -372,9 +372,7 @@ class SupervisorEvaluationRating(Base):
     """
 
     __tablename__ = "supervisor_evaluation_ratings"
-    __table_args__ = (
-        UniqueConstraint("evaluation_id", "parameter_key", name="uq_evaluation_rating"),
-    )
+    __table_args__ = (UniqueConstraint("evaluation_id", "parameter_key", name="uq_evaluation_rating"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     evaluation_id: Mapped[int] = mapped_column(

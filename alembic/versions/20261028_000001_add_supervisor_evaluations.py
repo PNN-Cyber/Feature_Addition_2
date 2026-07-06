@@ -37,15 +37,9 @@ def upgrade() -> None:
         sa.UniqueConstraint("intern_id", "mentor_id", "batch_id", name="uq_supervisor_evaluation"),
     )
     op.create_index(op.f("ix_supervisor_evaluations_id"), "supervisor_evaluations", ["id"], unique=False)
-    op.create_index(
-        op.f("ix_supervisor_evaluations_intern_id"), "supervisor_evaluations", ["intern_id"], unique=False
-    )
-    op.create_index(
-        op.f("ix_supervisor_evaluations_mentor_id"), "supervisor_evaluations", ["mentor_id"], unique=False
-    )
-    op.create_index(
-        op.f("ix_supervisor_evaluations_batch_id"), "supervisor_evaluations", ["batch_id"], unique=False
-    )
+    op.create_index(op.f("ix_supervisor_evaluations_intern_id"), "supervisor_evaluations", ["intern_id"], unique=False)
+    op.create_index(op.f("ix_supervisor_evaluations_mentor_id"), "supervisor_evaluations", ["mentor_id"], unique=False)
+    op.create_index(op.f("ix_supervisor_evaluations_batch_id"), "supervisor_evaluations", ["batch_id"], unique=False)
 
     # ── supervisor_evaluation_ratings ──────────────────────────────────────────
     op.create_table(
@@ -58,9 +52,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("evaluation_id", "parameter_key", name="uq_evaluation_rating"),
     )
-    op.create_index(
-        op.f("ix_supervisor_evaluation_ratings_id"), "supervisor_evaluation_ratings", ["id"], unique=False
-    )
+    op.create_index(op.f("ix_supervisor_evaluation_ratings_id"), "supervisor_evaluation_ratings", ["id"], unique=False)
     op.create_index(
         op.f("ix_supervisor_evaluation_ratings_evaluation_id"),
         "supervisor_evaluation_ratings",
@@ -70,9 +62,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(
-        op.f("ix_supervisor_evaluation_ratings_evaluation_id"), table_name="supervisor_evaluation_ratings"
-    )
+    op.drop_index(op.f("ix_supervisor_evaluation_ratings_evaluation_id"), table_name="supervisor_evaluation_ratings")
     op.drop_index(op.f("ix_supervisor_evaluation_ratings_id"), table_name="supervisor_evaluation_ratings")
     op.drop_table("supervisor_evaluation_ratings")
 
