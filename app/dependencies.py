@@ -24,6 +24,12 @@ _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 _ADMIN_CORPUS_USERNAMES: set[str] = {
     u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",") if u.strip()
 }
+_FACULTY_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("FACULTY_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
+_INCHARGE_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("INCHARGE_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
 
 
 def get_db() -> Generator[Session, None, None]:
