@@ -14,6 +14,7 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
+    activity_points,
     auth,
     batches,
     compliance,
@@ -63,6 +64,10 @@ _TAGS = [
     {
         "name": "Weekly Performance",
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
+    },
+    {
+        "name": "Activity Points",
+        "description": "Track Activity Point Programme entries, review points, and NBA graduate attribute coverage for accreditation reporting.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
@@ -182,6 +187,7 @@ app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
+app.include_router(activity_points.router, prefix="/api/activity-points")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
 
