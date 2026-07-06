@@ -8,7 +8,10 @@ from alembic import context
 from internship_activity_tracker.infrastructure.database import Base, resolve_database_url  # noqa: F401
 from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     Batch,
+    KnowledgeSharingEvent,
     MentorBatch,
+    MentorGroup,
+    MentorGroupMember,
     Team,
     TeamMembership,
     User,

@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,40 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── KnowledgeSharingEvent ─────────────────────────────────────────────────────
+
+
+class KnowledgeSharingEvent(Base):
+    """
+    One detected (or manually given) instance of an intern helping a peer.
+
+    source_type: mr_comment / issue_comment / shared_doc_edit / standup_mention /
+    worklog_mention / peer_kudos. recipient_user_id is often ambiguous for
+    comment-based detection (null when no @mention resolves to a tracked user).
+
+    A unique (helper_user_id, source_type, reference) constraint makes detection
+    idempotent — re-running detection over the same GitLab data does not create
+    duplicate rows. peer_kudos rows have no reference (NULL), which Postgres
+    treats as distinct, so repeat kudos between the same pair are allowed.
+    """
+
+    __tablename__ = "knowledge_sharing_events"
+    __table_args__ = (
+        UniqueConstraint("helper_user_id", "source_type", "reference", name="uq_knowledge_sharing_event"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    helper_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    recipient_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    source_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    reference: Mapped[Optional[str]] = mapped_column(Text)
+    note: Mapped[Optional[str]] = mapped_column(Text)
+    detected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    helper: Mapped["User"] = relationship("User", foreign_keys=[helper_user_id])
+    recipient: Mapped[Optional["User"]] = relationship("User", foreign_keys=[recipient_user_id])
+
+    def __repr__(self) -> str:
+        return f"<KnowledgeSharingEvent(helper_user_id={self.helper_user_id}, source_type='{self.source_type}')>"
