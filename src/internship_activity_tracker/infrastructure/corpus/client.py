@@ -456,6 +456,10 @@ class CorpusClient:
             "audio_url": audio_url or "",
             "tagged_usernames": _unique_non_empty_strings(tagged_usernames),
             "uploader_username": normalized_uploader,
+            # Free-text fields the intern typed when submitting the standup — the
+            # only source of narrative content for text-based corroboration checks.
+            "title": _pick_string(item, ("title",)) or "",
+            "description": _pick_string(item, ("description",)) or "",
         }
 
     def fetch_categories(self) -> list[dict[str, Any]]:

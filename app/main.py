@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    corroboration,
     leaderboard,
     me,
     mentor_access,
@@ -65,6 +66,13 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Corroboration",
+        "description": (
+            "Cross-signal corroboration flags — discrepancies between self-reported data and "
+            "objective GitLab/Corpus activity, surfaced for mentor review during evaluation."
+        ),
+    },
 ]
 
 
@@ -183,6 +191,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(corroboration.router, prefix="/api/corroboration")
 
 
 @app.get("/api/health")
