@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,39 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── CorroborationFlag ─────────────────────────────────────────────────────────
+
+
+class CorroborationFlag(Base):
+    """
+    A discrepancy between self-reported data (standups, worklogs) and objective
+    activity (GitLab, attendance) surfaced for mentor review during evaluation.
+
+    Design decisions
+    ────────────────
+    • Flags are visibility tools, not automatic penalties — mentors retain full
+      discretion to dismiss false positives via `resolved` + `resolution_note`.
+    • `check_type` distinguishes which corroboration rule produced the flag
+      (e.g. "unfiled_blocker"); `related_parameter_key` optionally links the
+      flag to a supervisor-evaluation rubric parameter for contextual display.
+    • Rows are never deleted — `resolved` marks them as reviewed instead.
+    """
+
+    __tablename__ = "corroboration_flags"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    check_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    flagged_date: Mapped[date] = mapped_column(Date, nullable=False)
+    related_parameter_key: Mapped[Optional[str]] = mapped_column(String(50))
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+    def __repr__(self) -> str:
+        return f"<CorroborationFlag(user_id={self.user_id}, check_type='{self.check_type}', resolved={self.resolved})>"
