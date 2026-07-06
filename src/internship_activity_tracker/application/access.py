@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from internship_activity_tracker.application.exceptions import ForbiddenError
 from internship_activity_tracker.infrastructure.models import MentorBatch, User
 
-VALID_ROLES = {"intern", "mentor", "admin"}
+VALID_ROLES = {"intern", "mentor", "admin", "faculty"}
 
 
 def require_role(user: User, *roles: str) -> None:
@@ -16,6 +16,10 @@ def require_role(user: User, *roles: str) -> None:
 
 def require_admin(user: User) -> None:
     require_role(user, "admin")
+
+
+def require_faculty(user: User) -> None:
+    require_role(user, "faculty")
 
 
 def mentor_batch_ids(session: Session, user: User) -> list[int]:

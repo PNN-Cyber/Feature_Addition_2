@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from internship_activity_tracker.application.access import require_admin
+from internship_activity_tracker.application.access import require_admin, require_role
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
 from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
@@ -12,7 +12,12 @@ from internship_activity_tracker.infrastructure.models import Batch, TeamMembers
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.memberships),
+            selectinload(User.assigned_faculty),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -20,10 +25,29 @@ def _get_user(session: Session, user_id: int) -> User:
     return user
 
 
+def _validate_faculty_assignment(session: Session, intern: User, faculty_id: int | None) -> int | None:
+    """Validate a faculty_id before assigning it to an intern. Returns the value to store (None clears it)."""
+    if faculty_id is None:
+        return None
+    if faculty_id == intern.id:
+        raise ConflictError("A user cannot be assigned as their own faculty.")
+    faculty = session.get(User, faculty_id)
+    if faculty is None:
+        raise NotFoundError("Faculty member not found.")
+    if faculty.role != "faculty":
+        raise ConflictError("Assigned user is not a faculty member.")
+    return faculty_id
+
+
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.mentor_batches),
+            selectinload(User.assigned_faculty),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +60,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team)).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.assigned_faculty))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -117,15 +145,39 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
         user.batch_id = new_batch_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
-        if role not in {"intern", "mentor", "admin"}:
+        if role not in {"intern", "mentor", "admin", "faculty"}:
             raise ConflictError("Invalid role.")
         user.role = role
+    if "faculty_id" in payload:
+        user.faculty_id = _validate_faculty_assignment(session, user, payload.get("faculty_id"))
     if user.gitlab_username:
         existing = session.scalar(select(User).where(User.gitlab_username == user.gitlab_username, User.id != user.id))
         if existing is not None:
             raise ConflictError("That GitLab username is already linked to another user.")
     session.flush()
     return user_to_dict(user)
+
+
+def assign_faculty(session: Session, actor: User, user_id: int, faculty_id: int | None) -> dict:
+    """Admin assigns/reassigns the faculty member for an intern. Pass faculty_id=None to unassign."""
+    require_admin(actor)
+    user = _get_user(session, user_id)
+    user.faculty_id = _validate_faculty_assignment(session, user, faculty_id)
+    session.flush()
+    session.refresh(user)
+    return user_to_dict(user)
+
+
+def list_assigned_interns(session: Session, actor: User) -> list[dict]:
+    """Faculty lists the interns currently assigned to them."""
+    require_role(actor, "faculty")
+    users = session.scalars(
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.assigned_faculty))
+        .where(User.faculty_id == actor.id)
+        .order_by(User.name)
+    ).all()
+    return [user_to_dict(u) for u in users]
 
 
 def set_self_batch(session: Session, actor: User, batch_id: int) -> dict:

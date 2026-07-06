@@ -95,6 +95,10 @@ class UserRecord(BaseModel):
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    faculty_id: Optional[int] = Field(
+        default=None, description="ID of the faculty member assigned to this intern.", json_schema_extra={"example": 7}
+    )
+    faculty_name: str = Field(default="", json_schema_extra={"example": "Dr. Carol Faculty"})
 
 
 class UserListResponse(BaseModel):
@@ -110,7 +114,9 @@ class UserCreatePayload(BaseModel):
         default=None, description="Batch to assign the user to.", json_schema_extra={"example": 1}
     )
     role: str = Field(
-        default="intern", description="Role: intern, mentor, or admin.", json_schema_extra={"example": "intern"}
+        default="intern",
+        description="Role: intern, mentor, admin, or faculty.",
+        json_schema_extra={"example": "intern"},
     )
     email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@example.com"})
     institution_id: Optional[str] = Field(default=None, json_schema_extra={"example": "INST001"})
@@ -144,7 +150,12 @@ class UserUpdatePayload(BaseModel):
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     role: Optional[str] = Field(
-        default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
+        default=None, description="intern, mentor, admin, or faculty.", json_schema_extra={"example": "intern"}
+    )
+    faculty_id: Optional[int] = Field(
+        default=None,
+        description="Admin only: assign/reassign the faculty member for this intern. Send null to unassign.",
+        json_schema_extra={"example": 7},
     )
 
 
@@ -167,6 +178,14 @@ class SelfProfileUpdatePayload(BaseModel):
 
 class SetBatchPayload(BaseModel):
     batch_id: int = Field(..., description="ID of the batch to join.", json_schema_extra={"example": 1})
+
+
+class AssignFacultyPayload(BaseModel):
+    faculty_id: Optional[int] = Field(
+        default=None,
+        description="ID of the faculty member to assign to this intern. Send null to unassign.",
+        json_schema_extra={"example": 7},
+    )
 
 
 class AddTeamMemberPayload(BaseModel):

@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+from app.schemas.roster import (
+    AssignFacultyPayload,
+    MembershipRecord,
+    UserCreatePayload,
+    UserListResponse,
+    UserRecord,
+    UserUpdatePayload,
+)
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
@@ -63,7 +70,7 @@ def list_users(
     summary="Create User",
     description=(
         "Manually create a new user. Provide at minimum a `name` and `corpus_username`. "
-        "Optionally assign them to a batch, set their role (intern/mentor/admin), "
+        "Optionally assign them to a batch, set their role (intern/mentor/admin/faculty), "
         "and link their GitLab and global usernames for activity tracking."
     ),
     response_description="The newly created user.",
@@ -153,7 +160,8 @@ def get_user(user_id: int, db: Session = Depends(get_db), current_user: User = D
     description=(
         "Update a user's profile fields. Admin/mentor only for most fields. "
         "Updatable fields: `gitlab_username`, `global_username`, `global_email`, "
-        "`date_of_joining`, `batch_id`, `team_id`, `role`. All fields are optional."
+        "`date_of_joining`, `batch_id`, `team_id`, `role`, `faculty_id`. All fields are optional. "
+        "Prefer `PATCH /{user_id}/faculty` for assigning faculty — it validates the target has the faculty role."
     ),
     response_description="The updated user profile.",
     responses={**_401, **_404},
@@ -167,6 +175,30 @@ def update_user(
     return UserRecord(
         **user_service.update_user_profile(db, current_user, user_id, payload.model_dump(exclude_unset=True))
     )
+
+
+@router.patch(
+    "/{user_id}/faculty",
+    response_model=UserRecord,
+    summary="Assign Faculty",
+    description=(
+        "Admin-only: assign or reassign the faculty member responsible for an intern. "
+        "Send `faculty_id: null` to unassign. The target user must have the `faculty` role."
+    ),
+    response_description="Updated user profile with the new faculty assignment.",
+    responses={
+        **_401,
+        **_404,
+        409: {"description": "The target user is not a faculty member, or self-assignment was attempted."},
+    },
+)
+def assign_faculty(
+    user_id: int,
+    payload: AssignFacultyPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return UserRecord(**user_service.assign_faculty(db, current_user, user_id, payload.faculty_id))
 
 
 @router.delete(

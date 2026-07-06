@@ -7,7 +7,9 @@ Tables
   teams            — teams within a batch  (globally unique names)
                        • start_date / end_date track team lifetime
                        • end_date auto-set when the last member leaves
-  users            — intern / mentor / admin accounts
+  users            — intern / mentor / admin / faculty accounts
+                       • faculty_id — self-referential FK: the faculty member
+                         currently assigned to an intern (nullable, one at a time)
   team_memberships — full history: which user was in which team and when
                        • joined_at / left_at track exact membership duration
                        • left_at = NULL  →  currently active in this team
@@ -104,7 +106,7 @@ class Team(Base):
 
 class User(Base):
     """
-    An intern, mentor, or admin registered in the tracker.
+    An intern, mentor, admin, or faculty registered in the tracker.
 
     Field groups
     ────────────
@@ -115,10 +117,16 @@ class User(Base):
         gitlab_username, global_username, global_email, date_of_joining
 
     Admin assigns:
-        role, batch_id
+        role, batch_id, faculty_id
 
     Intern self-service:
         team_id  — set when intern creates / joins a team
+
+    Faculty assignment
+    ───────────────────
+    faculty_id is a direct, nullable, many-to-one FK to another user's id
+    (the assigned faculty member) — mirrors the batch_id/team_id pattern
+    since each intern has exactly one assigned faculty member at a time.
     """
 
     __tablename__ = "users"
@@ -144,11 +152,23 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), index=True)  # assigned faculty member
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
+    )
+    assigned_faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        remote_side="User.id",
+        foreign_keys=[faculty_id],
+        back_populates="assigned_interns",
+    )
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        foreign_keys=[faculty_id],
+        back_populates="assigned_faculty",
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
