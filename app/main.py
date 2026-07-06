@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    internship_feedback,
     leaderboard,
     me,
     mentor_access,
@@ -65,6 +66,14 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Internship Feedback",
+        "description": (
+            "Format 7 post-internship feedback form. "
+            "Interns submit once after both faculty and mentor approvals are granted. "
+            "Immutable after submission. Read-only for faculty, mentor, and admin."
+        ),
+    },
 ]
 
 
@@ -183,6 +192,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(internship_feedback.router, prefix="/api/internship-feedback")
 
 
 @app.get("/api/health")
