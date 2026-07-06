@@ -305,18 +305,21 @@ async def _get_gitlab_profile_async(
         logger.info("[Compliance/%s] profile_attach_timelogs time=%.2fs", username, t_attach_done - t_attach_start)
 
         local_user_id = None
-        from internship_activity_tracker.infrastructure.database import get_session as get_db_session_ctx
+        try:
+            from internship_activity_tracker.infrastructure.database import get_session as get_db_session_ctx
 
-        with get_db_session_ctx() as db_sess:
-            from sqlalchemy import select
+            with get_db_session_ctx() as db_sess:
+                from sqlalchemy import select
 
-            from internship_activity_tracker.infrastructure.models import User as DbUser
+                from internship_activity_tracker.infrastructure.models import User as DbUser
 
-            row = db_sess.scalar(
-                select(DbUser).where((DbUser.gitlab_username == username) | (DbUser.corpus_username == username))
-            )
-            if row:
-                local_user_id = row.id
+                row = db_sess.scalar(
+                    select(DbUser).where((DbUser.gitlab_username == username) | (DbUser.corpus_username == username))
+                )
+                if row:
+                    local_user_id = row.id
+        except Exception as db_exc:
+            logger.warning("[Compliance/%s] Failed to query local user ID from database: %s", username, db_exc)
 
         result["data"] = {
             "user": user_obj,
