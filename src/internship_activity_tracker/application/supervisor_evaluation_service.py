@@ -158,6 +158,7 @@ def upsert_evaluation(
             row.rating = rating_value
 
     session.flush()
+    session.expire(evaluation, attribute_names=["ratings"])
     return supervisor_evaluation_to_dict(_load_evaluation(session, evaluation.id))
 
 
