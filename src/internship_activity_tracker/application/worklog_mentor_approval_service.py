@@ -31,7 +31,9 @@ def _get_intern_for_mentor(session: Session, actor: User, user_id: int) -> User:
     intern = session.get(User, user_id)
     if intern is None:
         raise NotFoundError("User not found.")
-    if not can_access_batch(session, actor, intern.batch_id):
+    if actor.role == "admin":
+        return intern
+    if intern.batch_id is None or not can_access_batch(session, actor, intern.batch_id):
         raise ForbiddenError("You do not have access to this user's batch.")
     return intern
 

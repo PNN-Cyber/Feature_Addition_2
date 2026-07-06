@@ -8,6 +8,7 @@ or mentors lives in worklog_faculty_approval_service.py / worklog_mentor_approva
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,6 +21,12 @@ from internship_activity_tracker.infrastructure.models import User, WorkLog
 def _reject_future_date(log_date: date) -> None:
     if log_date > date.today():
         raise ConflictError("Cannot log or self-approve a future date.")
+
+
+def _to_decimal(hours_spent: float | None) -> Decimal | None:
+    if hours_spent is None:
+        return None
+    return Decimal(str(hours_spent))
 
 
 def _get_own_worklog(session: Session, actor: User, log_date: date) -> WorkLog | None:
@@ -73,19 +80,20 @@ def create_or_update_my_worklog(
         raise ConflictError("summary cannot be empty.")
 
     now = datetime.utcnow()
+    hours_decimal = _to_decimal(hours_spent)
     worklog = _get_own_worklog(session, actor, log_date)
     if worklog is not None:
         if worklog.status == "self_approved":
             raise ConflictError("This entry is self-approved and can no longer be edited.")
         worklog.summary = summary
-        worklog.hours_spent = hours_spent
+        worklog.hours_spent = hours_decimal
         worklog.updated_at = now
     else:
         worklog = WorkLog(
             user_id=actor.id,
             log_date=log_date,
             summary=summary,
-            hours_spent=hours_spent,
+            hours_spent=hours_decimal,
             status="draft",
             created_at=now,
             updated_at=now,
