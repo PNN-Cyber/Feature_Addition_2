@@ -23,10 +23,11 @@ from app.schemas.roster import (
     BatchListResponse,
     BatchPayload,
     BatchRecord,
+    BatchTeamLongevityResponse,
     BatchToggleTeamChangePayload,
     BatchUpdatePayload,
 )
-from internship_activity_tracker.application import batch_analytics_service, batch_service
+from internship_activity_tracker.application import batch_analytics_service, batch_service, team_longevity_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Batches"])
@@ -229,3 +230,21 @@ def stream_batch_analytics(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get(
+    "/{batch_id}/team-longevity",
+    response_model=BatchTeamLongevityResponse,
+    summary="Get Batch Team Longevity",
+    description="Returns longevity metrics for all teams in the batch. Mentor/admin only.",
+    response_description="Longevity metrics for all teams in the batch.",
+    responses={**_401, **_403, **_404},
+)
+def get_batch_team_longevity(
+    batch_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mentor_or_admin),
+):
+    batch_service.get_batch(db, current_user, batch_id)
+    records = team_longevity_service.get_team_longevity_for_batch(db, batch_id)
+    return BatchTeamLongevityResponse(teams=records)

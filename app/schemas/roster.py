@@ -284,3 +284,20 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class TeamLongevityRecord(BaseModel):
+    team_id: int = Field(..., json_schema_extra={"example": 5})
+    team_name: str = Field(..., json_schema_extra={"example": "Team Alpha"})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    start_date: str = Field(..., json_schema_extra={"example": "2025-06-01"})
+    end_date: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-08-31"})
+    is_active: bool = Field(..., json_schema_extra={"example": True})
+    lifespan_days: int = Field(..., json_schema_extra={"example": 90})
+    total_members_joined: int = Field(..., json_schema_extra={"example": 5})
+    active_members: int = Field(..., json_schema_extra={"example": 3})
+    members_left: int = Field(..., json_schema_extra={"example": 2})
+
+
+class BatchTeamLongevityResponse(BaseModel):
+    teams: list[TeamLongevityRecord] = Field(default_factory=list)
