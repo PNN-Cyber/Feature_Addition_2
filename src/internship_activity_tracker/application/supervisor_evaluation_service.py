@@ -37,7 +37,7 @@ SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
     "creativity",
     "problem_analysis",
     "self_reliance",
-     "is_self_reliant",
+    "is_self_reliant",
     "oral_communication",
     "written_communication",
     "professional_attitude",
