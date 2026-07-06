@@ -103,6 +103,7 @@ class Team(Base):
 
 # ── User ──────────────────────────────────────────────────────────────────────
 
+
 class Degree(Base):
     """Reference table for degree programs."""
 
@@ -132,6 +133,8 @@ class Degree(Base):
 
     def __repr__(self) -> str:
         return f"<Degree(name='{self.name}', level='{self.level}')>"
+
+
 class User(Base):
     """
     An intern, mentor, or admin registered in the tracker.
@@ -166,7 +169,6 @@ class User(Base):
         nullable=True,
     )
     degree: Mapped[Optional["Degree"]] = relationship()
-
 
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
