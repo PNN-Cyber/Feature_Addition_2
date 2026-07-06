@@ -13,9 +13,17 @@ written with explicit mocks so they run regardless of DB availability.
 
 from __future__ import annotations
 
+import sys
+import types
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from app.schemas.supervisor_evaluation import (  # pyrefly: ignore [missing-import]
+    VALID_PARAMETER_KEYS,
+    VALID_RATING_VALUES,
+    SupervisorRatingUpsertRequest,
+)
 
 # ── 1. Schema / validation tests ──────────────────────────────────────────────
 
@@ -24,15 +32,11 @@ class TestSupervisorRatingUpsertRequestValidation:
     """Verify that the Pydantic schema accepts/rejects parameter_key and rating."""
 
     def test_valid_parameter_key_accepted(self) -> None:
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
-
         req = SupervisorRatingUpsertRequest(parameter_key="performs_dependably", rating="good")
         assert req.parameter_key == "performs_dependably"
 
     def test_invalid_parameter_key_rejected(self) -> None:
         from pydantic import ValidationError
-
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
 
         with pytest.raises(ValidationError) as exc_info:
             SupervisorRatingUpsertRequest(parameter_key="does_not_exist", rating="good")
@@ -44,15 +48,11 @@ class TestSupervisorRatingUpsertRequestValidation:
         ["needs_improvement", "satisfactory", "good", "excellent"],
     )
     def test_all_valid_ratings_accepted(self, rating: str) -> None:
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
-
         req = SupervisorRatingUpsertRequest(parameter_key="performs_dependably", rating=rating)
         assert req.rating == rating
 
     def test_invalid_rating_rejected(self) -> None:
         from pydantic import ValidationError
-
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
 
         with pytest.raises(ValidationError) as exc_info:
             SupervisorRatingUpsertRequest(parameter_key="performs_dependably", rating="outstanding")
@@ -60,14 +60,10 @@ class TestSupervisorRatingUpsertRequestValidation:
         assert any("rating" in str(e) or "Invalid rating" in str(e) for e in errors)
 
     def test_notes_are_optional(self) -> None:
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
-
         req = SupervisorRatingUpsertRequest(parameter_key="performs_dependably", rating="satisfactory")
         assert req.notes is None
 
     def test_notes_can_be_provided(self) -> None:
-        from app.schemas.supervisor_evaluation import SupervisorRatingUpsertRequest
-
         req = SupervisorRatingUpsertRequest(
             parameter_key="performs_dependably",
             rating="excellent",
@@ -76,13 +72,9 @@ class TestSupervisorRatingUpsertRequestValidation:
         assert req.notes == "Consistently on time."
 
     def test_valid_parameter_keys_constant_contains_performs_dependably(self) -> None:
-        from app.schemas.supervisor_evaluation import VALID_PARAMETER_KEYS
-
         assert "performs_dependably" in VALID_PARAMETER_KEYS
 
     def test_valid_rating_values_constant_has_four_entries(self) -> None:
-        from app.schemas.supervisor_evaluation import VALID_RATING_VALUES
-
         assert set(VALID_RATING_VALUES) == {"needs_improvement", "satisfactory", "good", "excellent"}
 
 
@@ -220,33 +212,34 @@ class TestGitLabSignals:
         )
 
         mock_client = MagicMock()
-        # Mock commit fetch: 5 commits on 3 distinct days in a 7-day window
         mock_commits = [
             {"committed_date": "2026-06-01T10:00:00+05:30"},
-            {"committed_date": "2026-06-01T14:00:00+05:30"},  # same day as above
+            {"committed_date": "2026-06-01T14:00:00+05:30"},
             {"committed_date": "2026-06-03T09:00:00+05:30"},
             {"committed_date": "2026-06-05T16:00:00+05:30"},
             {"committed_date": "2026-06-07T11:00:00+05:30"},
         ]
+        fake_compliance_service = types.ModuleType("internship_activity_tracker.application.compliance_service")
+        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})
+        fake_users = types.ModuleType("internship_activity_tracker.infrastructure.gitlab.users")
+        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))
 
-        with patch(
-            "internship_activity_tracker.application.compliance_service.get_user_commits",
-            return_value={"commits": mock_commits},
+        with patch.dict(
+            sys.modules,
+            {
+                fake_compliance_service.__name__: fake_compliance_service,
+                fake_users.__name__: fake_users,
+            },
         ):
-            # Also mock the users/projects to avoid real API calls
-            with patch(
-                "internship_activity_tracker.infrastructure.gitlab.users.get_user_by_username",
-                side_effect=Exception("skip"),
-            ):
-                result = get_gitlab_dependability_signals(
-                    gitlab_username="intern_gl",
-                    gitlab_client=mock_client,
-                    since="2026-06-01",
-                    until="2026-06-07",
-                )
+            result = get_gitlab_dependability_signals(
+                gitlab_username="intern_gl",
+                gitlab_client=mock_client,
+                since="2026-06-01",
+                until="2026-06-07",
+            )
 
         assert result["source"] == "code.swecha.org"
-        assert result["commit_days"] == 4  # 4 distinct dates: 01, 03, 05, 07
+        assert result["commit_days"] == 4
         assert result["total_days"] == 7
 
     def test_no_unexplained_long_gap_for_daily_commits(self) -> None:
@@ -257,24 +250,26 @@ class TestGitLabSignals:
 
         mock_client = MagicMock()
         mock_commits = [{"committed_date": f"2026-06-0{i}T10:00:00+05:30"} for i in range(1, 8)]
+        fake_compliance_service = types.ModuleType("internship_activity_tracker.application.compliance_service")
+        fake_compliance_service.get_user_commits = MagicMock(return_value={"commits": mock_commits})
+        fake_users = types.ModuleType("internship_activity_tracker.infrastructure.gitlab.users")
+        fake_users.get_user_by_username = MagicMock(side_effect=Exception("skip"))
 
-        with patch(
-            "internship_activity_tracker.application.compliance_service.get_user_commits",
-            return_value={"commits": mock_commits},
+        with patch.dict(
+            sys.modules,
+            {
+                fake_compliance_service.__name__: fake_compliance_service,
+                fake_users.__name__: fake_users,
+            },
         ):
-            with patch(
-                "internship_activity_tracker.infrastructure.gitlab.users.get_user_by_username",
-                side_effect=Exception("skip"),
-            ):
-                result = get_gitlab_dependability_signals(
-                    gitlab_username="intern_gl",
-                    gitlab_client=mock_client,
-                    since="2026-06-01",
-                    until="2026-06-07",
-                )
+            result = get_gitlab_dependability_signals(
+                gitlab_username="intern_gl",
+                gitlab_client=mock_client,
+                since="2026-06-01",
+                until="2026-06-07",
+            )
 
         assert result["longest_gap_days"] == 0
-
 
 class TestLearningSignals:
     """Tests for learning platform stub (learning.swecha.org)."""

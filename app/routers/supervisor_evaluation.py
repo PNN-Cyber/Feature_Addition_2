@@ -245,7 +245,7 @@ def get_evaluation_signals(
     # If not available, the service gracefully returns stub/partial data.
     gitlab_client = None
     try:
-        from app.session_store import get_session
+        from app.session_store import get_session  # pyrefly: ignore [missing-import]
         from internship_activity_tracker.application.auth_service import DEFAULT_GITLAB_URL
         from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 
