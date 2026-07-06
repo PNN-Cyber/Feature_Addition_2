@@ -117,7 +117,7 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
         user.batch_id = new_batch_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
-        if role not in {"intern", "mentor", "admin"}:
+        if role not in {"intern", "mentor", "faculty", "admin"}:
             raise ConflictError("Invalid role.")
         user.role = role
     if user.gitlab_username:
@@ -207,3 +207,31 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
 
 def get_member_by_username(session: Session, username: str) -> dict | None:
     return get_user_by_username(session, username)
+
+
+def assign_faculty(session: Session, actor: User, intern_id: int, faculty_id: int) -> dict:
+    require_admin(actor)
+    intern = _get_user(session, intern_id)
+    if intern.role != "intern":
+        raise ConflictError("Target user must have role='intern'.")
+    faculty = _get_user(session, faculty_id)
+    if faculty.role != "faculty":
+        raise ConflictError("Assigned user must have role='faculty'.")
+    intern.faculty_id = faculty.id
+    session.flush()
+    return user_to_dict(intern)
+
+
+def reassign_faculty(session: Session, actor: User, intern_id: int, faculty_id: int) -> dict:
+    return assign_faculty(session, actor, intern_id, faculty_id)
+
+
+def list_assigned_interns(session: Session, faculty: User) -> list[dict]:
+    if faculty.role != "faculty":
+        raise ForbiddenError("Faculty access required.")
+    interns = session.scalars(
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team))
+        .where(User.faculty_id == faculty.id, User.role == "intern")
+    ).all()
+    return [user_to_dict(intern) for intern in interns]

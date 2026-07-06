@@ -144,6 +144,7 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
@@ -152,6 +153,17 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    assigned_faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        foreign_keys=[faculty_id],
+        remote_side="User.id",
+        back_populates="assigned_interns",
+    )
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        foreign_keys=[faculty_id],
+        back_populates="assigned_faculty",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"

@@ -5,7 +5,15 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+from app.schemas.roster import (
+    FacultyAssignmentPayload,
+    FacultyInternRecord,
+    MembershipRecord,
+    UserCreatePayload,
+    UserListResponse,
+    UserRecord,
+    UserUpdatePayload,
+)
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
@@ -179,3 +187,70 @@ def update_user(
 def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     user_service.delete_user(db, current_user, user_id)
     return {"status": "ok"}
+
+
+@router.post(
+    "/faculty/assign",
+    response_model=UserRecord,
+    summary="Assign Faculty to Intern",
+    description="Assign a faculty member to an intern. Admin only.",
+    response_description="The updated intern profile.",
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
+)
+def assign_faculty(
+    payload: FacultyAssignmentPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return UserRecord(**user_service.assign_faculty(db, current_user, payload.intern_id, payload.faculty_id))
+
+
+@router.post(
+    "/faculty/reassign",
+    response_model=UserRecord,
+    summary="Reassign Faculty to Intern",
+    description="Reassign a faculty member to an intern (overwrites any existing assignment). Admin only.",
+    response_description="The updated intern profile.",
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
+)
+def reassign_faculty(
+    payload: FacultyAssignmentPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return UserRecord(**user_service.reassign_faculty(db, current_user, payload.intern_id, payload.faculty_id))
+
+
+@router.get(
+    "/faculty/interns",
+    response_model=list[FacultyInternRecord],
+    summary="List Assigned Interns",
+    description="List all interns assigned to the current faculty member.",
+    response_description="List of assigned interns.",
+    responses={**_401},
+)
+def list_faculty_interns(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "faculty":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Faculty access required.")
+    return [FacultyInternRecord(**i) for i in user_service.list_assigned_interns(db, current_user)]
