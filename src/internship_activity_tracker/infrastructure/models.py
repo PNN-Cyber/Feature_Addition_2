@@ -153,9 +153,10 @@ class User(Base):
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
     skills: Mapped[List["Skill"]] = relationship(
-      back_populates="user",
-      cascade="all, delete-orphan",
-    ) 
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
@@ -168,9 +169,7 @@ class Skill(Base):
 
     __tablename__ = "skills"
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_skill_user_name"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
 
@@ -193,7 +192,7 @@ class Skill(Base):
 
     def __repr__(self) -> str:
         return f"<Skill(user_id={self.user_id}, name='{self.name}')>"
-    
+
 
 Member = User
 
