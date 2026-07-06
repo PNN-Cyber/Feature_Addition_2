@@ -152,12 +152,46 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    skills: Mapped[List["Skill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
     def __str__(self) -> str:
         return f"{self.name} (@{self.corpus_username})"
+
+
+class Skill(Base):
+    """Skill tag added by an intern to their profile."""
+
+    __tablename__ = "skills"
+
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    proficiency: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="skills",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Skill(user_id={self.user_id}, name='{self.name}')>"
 
 
 Member = User
