@@ -6,6 +6,7 @@ from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+
 # pyrefly: ignore [missing-import]
 from app.schemas.volunteering import VolunteeringListResponse, VolunteeringRecord
 from internship_activity_tracker.application import user_service, volunteering_service
