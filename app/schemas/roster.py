@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -207,6 +208,45 @@ class MembershipRecord(BaseModel):
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
     joined_at: str = Field(..., json_schema_extra={"example": "2025-06-01T10:00:00"})
     left_at: str = Field(default="", json_schema_extra={"example": ""})
+
+
+class ExperiencePayload(BaseModel):
+    title: str = Field(..., max_length=255, json_schema_extra={"example": "Software Engineering Intern"})
+    organization: str = Field(..., max_length=255, json_schema_extra={"example": "Swecha"})
+    employment_type: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "Internship"})
+    location: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Hyderabad"})
+    start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-01-01"})
+    end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-06-30"})
+    description: Optional[str] = Field(
+        default=None,
+        json_schema_extra={"example": "Built backend APIs and automated reporting workflows."},
+    )
+
+
+class ExperienceUpdatePayload(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Backend Intern"})
+    organization: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Swecha"})
+    employment_type: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "Part-time"})
+    location: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Remote"})
+    start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-01-01"})
+    end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-06-30"})
+    description: Optional[str] = Field(default=None, json_schema_extra={"example": "Maintained FastAPI services."})
+
+
+class ExperienceRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    user_id: int = Field(..., json_schema_extra={"example": 12})
+    title: str = Field(..., json_schema_extra={"example": "Software Engineering Intern"})
+    organization: str = Field(..., json_schema_extra={"example": "Swecha"})
+    employment_type: str = Field(default="", json_schema_extra={"example": "Internship"})
+    location: str = Field(default="", json_schema_extra={"example": "Hyderabad"})
+    start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-01-01"})
+    end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2026-06-30"})
+    description: str = Field(default="", json_schema_extra={"example": "Built backend APIs."})
+
+
+class ExperienceListResponse(BaseModel):
+    experiences: list[ExperienceRecord] = Field(default_factory=list)
 
 
 class TeamDetailRecord(TeamRecord):
