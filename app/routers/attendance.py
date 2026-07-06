@@ -218,7 +218,7 @@ def get_batch_attendance(
         "attendance scanning. Interns can only get their own QR data; "
         "mentors/admins can get anyone's."
     ),
-     # pyrefly: ignore [bad-argument-type]
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_qr_payload(
