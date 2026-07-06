@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +152,16 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    seminar_evaluation = relationship(
+        "SeminarEvaluation",
+        foreign_keys="[SeminarEvaluation.user_id]",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +315,90 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Volunteering ─────────────────────────────────────────────────────────────
+
+
+class Volunteering(Base):
+    """
+    Volunteering history for a user.
+    """
+
+    __tablename__ = "volunteering"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[Optional[str]] = mapped_column(String(255))
+    cause: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="volunteering_entries")
+
+    def __repr__(self) -> str:
+        return f"<Volunteering(organization='{self.organization}', user_id={self.user_id})>"
+
+
+class FacultySiteVisit(Base):
+    __tablename__ = "faculty_site_visits"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    visited_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    visit_date = Column(Date, nullable=False)
+    intern_present = Column(Boolean, nullable=False)
+    prior_intimation_given = Column(Boolean, nullable=True)
+    remarks = Column(Text, nullable=True)
+    flagged = Column(Boolean, nullable=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # Relationships
+    intern = relationship("User", foreign_keys=[user_id])
+    faculty = relationship("User", foreign_keys=[visited_by])
+
+
+class SeminarEvaluation(Base):
+    __tablename__ = "seminar_evaluations"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    conducted_at = Column(Date, nullable=False)
+    quality_of_content = Column(String(20), nullable=True)
+    planning_and_organization = Column(String(20), nullable=True)
+    effectiveness_of_presentation = Column(String(20), nullable=True)
+    depth_of_knowledge = Column(String(20), nullable=True)
+    overall_result = Column(String(20), nullable=True)
+    remarks = Column(Text, nullable=True)
+    recorded_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # Relationships
+    user = relationship("User", foreign_keys=[user_id], back_populates="seminar_evaluation")
+    recorder = relationship("User", foreign_keys=[recorded_by])
+    committee_members = relationship(
+        "SeminarEvaluationCommitteeMember", back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+
+class SeminarEvaluationCommitteeMember(Base):
+    __tablename__ = "seminar_evaluation_committee_members"
+    __table_args__ = (UniqueConstraint("seminar_evaluation_id", "faculty_id", name="uq_committee_member"),)
+
+    id = Column(Integer, primary_key=True)
+    seminar_evaluation_id = Column(
+        Integer, ForeignKey("seminar_evaluations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    faculty_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+
+    # Relationships
+    evaluation = relationship("SeminarEvaluation", back_populates="committee_members")
+    faculty = relationship("User", foreign_keys=[faculty_id])
