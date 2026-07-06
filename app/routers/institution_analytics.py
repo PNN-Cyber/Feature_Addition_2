@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_current_user, get_db
+from app.dependencies import get_current_user, get_db  # pyrefly: ignore [missing-import]
+
+# pyrefly: ignore [missing-import]
 from app.schemas.institution_analytics import (
     InstitutionAnalyticsResponse,
     InstitutionDrilldownResponse,
