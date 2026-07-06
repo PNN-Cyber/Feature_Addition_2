@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    DepartmentalCoordinator,
     MentorBatch,
     MentorGroup,
     Team,
@@ -93,4 +94,20 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def departmental_coordinator_to_dict(dc: DepartmentalCoordinator) -> dict:
+    return {
+        "id": dc.id,
+        "user_id": dc.user_id,
+        "user_name": dc.user.name if dc.user else "",
+        "user_corpus_username": dc.user.corpus_username if dc.user else "",
+        "batch_id": dc.batch_id,
+        "batch_name": dc.batch.name if dc.batch else "",
+        "assigned_by": dc.assigned_by,
+        "assigner_name": dc.assigner.name if dc.assigner else "",
+        "assigned_at": dc.assigned_at.isoformat() if dc.assigned_at else "",
+        "revoked_at": dc.revoked_at.isoformat() if dc.revoked_at else "",
+        "is_active": dc.revoked_at is None,
     }
