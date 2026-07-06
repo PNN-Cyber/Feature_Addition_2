@@ -44,10 +44,14 @@ def _get_user_from_session(db: Session, browser_session: SessionData | None) -> 
 
 
 def _elevate_admin(user: User) -> User:
-    if user.corpus_username and user.corpus_username.lower() in _ADMIN_CORPUS_USERNAMES:
+    uname = user.corpus_username.lower() if user.corpus_username else ""
+    if uname in _ADMIN_CORPUS_USERNAMES:
         user.role = "admin"
+    elif uname in _FACULTY_CORPUS_USERNAMES:
+        user.role = "faculty"
+    elif uname in _INCHARGE_CORPUS_USERNAMES:
+        user.role = "incharge"
     return user
-
 
 def resolve_user_from_request(
     request: Request,
