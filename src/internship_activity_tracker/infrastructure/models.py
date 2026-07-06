@@ -152,7 +152,10 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
-    volunteering_entries: Mapped[List["Volunteering"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
@@ -305,6 +308,8 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
 # ── Volunteering ─────────────────────────────────────────────────────────────
 
 
@@ -316,11 +321,7 @@ class Volunteering(Base):
     __tablename__ = "volunteering"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), 
-        nullable=False, 
-        index=True
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     organization: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[Optional[str]] = mapped_column(String(255))
     cause: Mapped[Optional[str]] = mapped_column(String(255))

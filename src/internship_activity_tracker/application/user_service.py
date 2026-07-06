@@ -12,7 +12,12 @@ from internship_activity_tracker.infrastructure.models import Batch, TeamMembers
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.volunteering_entries), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.volunteering_entries),
+            selectinload(User.memberships),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -23,7 +28,12 @@ def _get_user(session: Session, user_id: int) -> User:
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.volunteering_entries), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.volunteering_entries),
+            selectinload(User.mentor_batches),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +46,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team), selectinload(User.volunteering_entries)).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.volunteering_entries))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(

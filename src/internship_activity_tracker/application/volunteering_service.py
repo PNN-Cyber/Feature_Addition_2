@@ -17,15 +17,13 @@ def create_volunteering(session: Session, user_id: int, payload: VolunteeringCre
     return entry
 
 
-def update_volunteering(
-    session: Session, user_id: int, entry_id: int, payload: VolunteeringUpdate
-) -> Volunteering:
+def update_volunteering(session: Session, user_id: int, entry_id: int, payload: VolunteeringUpdate) -> Volunteering:
     """Updates an existing volunteering entry, ensuring the user owns it."""
     entry = session.scalar(select(Volunteering).where(Volunteering.id == entry_id))
-    
+
     if not entry:
         raise NotFoundError("Volunteering entry not found.")
-    
+
     if entry.user_id != user_id:
         raise ForbiddenError("You do not have permission to modify this entry.")
 
@@ -41,10 +39,10 @@ def update_volunteering(
 def delete_volunteering(session: Session, user_id: int, entry_id: int) -> None:
     """Deletes a volunteering entry, ensuring the user owns it."""
     entry = session.scalar(select(Volunteering).where(Volunteering.id == entry_id))
-    
+
     if not entry:
         raise NotFoundError("Volunteering entry not found.")
-    
+
     if entry.user_id != user_id:
         raise ForbiddenError("You do not have permission to delete this entry.")
 
