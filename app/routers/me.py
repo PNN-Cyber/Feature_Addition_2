@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
+from app.schemas.education import EducationListResponse, EducationPayload, EducationRecord, EducationUpdatePayload
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import (
     CreateMyTeamPayload,
     MembershipRecord,
@@ -13,7 +16,7 @@ from app.schemas.roster import (
     TeamRecord,
     UserRecord,
 )
-from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application import education_service, team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
@@ -163,3 +166,69 @@ def leave_my_team(db: Session = Depends(get_db), current_user: User = Depends(ge
         raise HTTPException(status_code=409, detail="You are not in a team.")
     result = team_service.leave_team(db, current_user, current_user.team_id)
     return UserRecord(**result)
+
+
+@router.get(
+    "/education",
+    response_model=EducationListResponse,
+    summary="My Education",
+    description="Returns all education entries for the currently logged-in user, ordered by start date descending.",
+    response_description="List of education entries.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def get_my_education(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    entries = education_service.list_education(db, current_user, current_user.id)
+    return EducationListResponse(education=[EducationRecord(**e) for e in entries])
+
+
+@router.post(
+    "/education",
+    response_model=EducationRecord,
+    status_code=201,
+    summary="Create My Education Entry",
+    description="Add a new education entry to your own profile.",
+    response_description="The newly created education entry.",
+    responses=_401,
+)
+def create_my_education(
+    payload: EducationPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    result = education_service.create_education(db, current_user, current_user.id, payload.model_dump())
+    return EducationRecord(**result)
+
+
+@router.patch(
+    "/education/{entry_id}",
+    response_model=EducationRecord,
+    summary="Update My Education Entry",
+    description="Update one or more fields of one of your own education entries.",
+    response_description="The updated education entry.",
+    responses={**_401, 404: {"description": "Education entry not found."}},
+)
+def update_my_education(
+    entry_id: int,
+    payload: EducationUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = education_service.update_education(
+        db, current_user, entry_id, payload.model_dump(exclude_unset=True)
+    )
+    return EducationRecord(**result)
+
+
+@router.delete(
+    "/education/{entry_id}",
+    summary="Delete My Education Entry",
+    description="Permanently delete one of your own education entries.",
+    response_description="Status ok.",
+    responses={**_401, 404: {"description": "Education entry not found."}},
+)
+def delete_my_education(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    education_service.delete_education(db, current_user, entry_id)
+    return {"status": "ok"}
