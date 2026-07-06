@@ -7,6 +7,9 @@ from internship_activity_tracker.infrastructure.models import (
     Team,
     TeamMembership,
     User,
+    WorkLog,
+    WorklogFacultyApproval,
+    WorklogMentorApproval,
 )
 
 
@@ -54,6 +57,8 @@ def user_to_dict(user: User) -> dict:
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+        "faculty_id": user.faculty_id,
+        "faculty_name": user.assigned_faculty.name if user.assigned_faculty else "",
     }
 
 
@@ -93,4 +98,41 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def _worklog_approval_to_dict(row, approver: User | None) -> dict:
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "user_name": row.intern.name if row.intern else "",
+        "user_corpus_username": row.intern.corpus_username if row.intern else "",
+        "week_start_date": str(row.week_start_date),
+        "approved_by": row.approved_by,
+        "approver_name": approver.name if approver else "",
+        "status": row.status,
+        "comments": row.comments or "",
+        "approved_at": row.approved_at.isoformat() if row.approved_at else "",
+    }
+
+
+def worklog_faculty_approval_to_dict(row: WorklogFacultyApproval) -> dict:
+    return _worklog_approval_to_dict(row, row.faculty)
+
+
+def worklog_mentor_approval_to_dict(row: WorklogMentorApproval) -> dict:
+    return _worklog_approval_to_dict(row, row.mentor)
+
+
+def worklog_to_dict(worklog: WorkLog) -> dict:
+    return {
+        "id": worklog.id,
+        "user_id": worklog.user_id,
+        "log_date": str(worklog.log_date),
+        "summary": worklog.summary,
+        "hours_spent": float(worklog.hours_spent) if worklog.hours_spent is not None else None,
+        "status": worklog.status,
+        "self_approved_at": worklog.self_approved_at.isoformat() if worklog.self_approved_at else "",
+        "created_at": worklog.created_at.isoformat() if worklog.created_at else "",
+        "updated_at": worklog.updated_at.isoformat() if worklog.updated_at else "",
     }

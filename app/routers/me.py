@@ -11,6 +11,7 @@ from app.schemas.roster import (
     SelfProfileUpdatePayload,
     SetBatchPayload,
     TeamRecord,
+    UserListResponse,
     UserRecord,
 )
 from internship_activity_tracker.application import team_service, user_service
@@ -71,6 +72,22 @@ def set_my_batch(
 ):
     result = user_service.set_self_batch(db, current_user, payload.batch_id)
     return UserRecord(**result)
+
+
+@router.get(
+    "/assigned-interns",
+    response_model=UserListResponse,
+    summary="My Assigned Interns",
+    description="Faculty-only: returns the interns currently assigned to the logged-in faculty member.",
+    response_description="List of interns assigned to this faculty member.",
+    responses={
+        **_401,
+        403: {"description": "Only faculty members can use this endpoint."},
+    },
+)
+def get_my_assigned_interns(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    interns = user_service.list_assigned_interns(db, current_user)
+    return UserListResponse(users=interns)
 
 
 @router.get(
