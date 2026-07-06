@@ -40,6 +40,7 @@ SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
     "oral_communication",
     "written_communication",
     "professional_attitude",
+    "has_professional_attitude",
     "professional_appearance",
     "punctuality",
     "time_management",

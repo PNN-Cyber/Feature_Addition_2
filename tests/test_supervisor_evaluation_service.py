@@ -76,7 +76,12 @@ def test_mentor_creates_supervisor_evaluation(session):
 
     assert result["user_id"] == intern.id
     assert result["evaluated_by"] == mentor.id
-    assert len(result["ratings"]) == 20
+    assert len(result["ratings"]) == 21
+    assert result["ratings"]["has_professional_attitude"] == "excellent"
+    assert result["parameter_labels"]["has_professional_attitude"] == "Has a professional attitude"
+    assert any("standup" in sig.lower() for sig in result["supporting_signals"]["has_professional_attitude"])
+    assert any("discussion" in sig.lower() for sig in result["supporting_signals"]["has_professional_attitude"])
+    assert any("forum" in sig.lower() for sig in result["supporting_signals"]["has_professional_attitude"])
     assert result["score"] == 100.0
 
 
@@ -118,6 +123,12 @@ def test_invalid_rating_is_rejected(session):
 
     with pytest.raises(ConflictError, match="dependability must be one of"):
         upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings)
+
+    ratings2 = _make_ratings()
+    ratings2["has_professional_attitude"] = "mediocre"
+
+    with pytest.raises(ConflictError, match="has_professional_attitude must be one of"):
+        upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings2)
 
 
 def test_mentor_without_batch_access_cannot_evaluate(session):

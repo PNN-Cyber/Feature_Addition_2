@@ -10,6 +10,18 @@ from internship_activity_tracker.infrastructure.models import (
     User,
 )
 
+SUPERVISOR_EVALUATION_PARAMETER_LABELS = {
+    "has_professional_attitude": "Has a professional attitude",
+}
+
+SUPERVISOR_EVALUATION_SUPPORTING_SIGNALS = {
+    "has_professional_attitude": [
+        "Tone and conduct in standup submissions.",
+        "Tone in MR/issue comments and code review discussions — absence of conflict or dismissiveness in discussion threads.",
+        "Forum conduct once learning platform integration is available.",
+    ],
+}
+
 
 def batch_to_dict(batch: Batch) -> dict:
     return {
@@ -116,6 +128,8 @@ def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
         "overall_performance": evaluation.overall_performance or "",
         "additional_comments": evaluation.additional_comments or "",
         "ratings": ratings,
+        "parameter_labels": SUPERVISOR_EVALUATION_PARAMETER_LABELS,
+        "supporting_signals": SUPERVISOR_EVALUATION_SUPPORTING_SIGNALS,
         "score": score,
         "evaluated_at": evaluation.evaluated_at.isoformat() if evaluation.evaluated_at else "",
     }
