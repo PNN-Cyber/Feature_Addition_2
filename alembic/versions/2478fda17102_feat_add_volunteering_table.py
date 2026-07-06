@@ -1,12 +1,13 @@
 """feat: add volunteering table"""
+import sqlalchemy as sa
+
+from alembic import op
 
 revision = '2478fda17102'
 down_revision = '20261026_000001'
 branch_labels = None
 depends_on = None
 
-from alembic import op
-import sqlalchemy as sa
 
 
 def upgrade() -> None:
