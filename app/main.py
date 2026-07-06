@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    moodle,
     selector,
     standup,
     teams,
@@ -65,6 +66,10 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Moodle",
+        "description": "learning.swecha.org (Moodle) training-phase data — login and per-course completion/grades.",
+    },
 ]
 
 
@@ -183,6 +188,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(moodle.router, prefix="/api/v1/moodle")
 
 
 @app.get("/api/health")
