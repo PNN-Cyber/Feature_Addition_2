@@ -25,7 +25,7 @@ Tables
   internship_feedback_ratings — Likert-scale ratings for each Format 7 statement
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
@@ -351,7 +351,7 @@ class InternshipFeedback(Base):
     suggestions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # ── Audit ─────────────────────────────────────────────────────────────────
-    submitted_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # ── Relationships ─────────────────────────────────────────────────────────
     user: Mapped["User"] = relationship("User", back_populates="feedback")
