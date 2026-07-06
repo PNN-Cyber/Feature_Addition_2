@@ -134,7 +134,7 @@ class User(Base):
         index=True,
     )
     institution_name: Mapped[Optional[str]] = mapped_column(String)
-    institution: Mapped[Optional[Institution]] = relationship()
+    institution: Mapped[Optional["Institution"]] = relationship()
 
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
