@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
+    Attendance,
     Batch,
     MentorBatch,
     MentorGroup,
@@ -93,4 +94,16 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def attendance_to_dict(record: Attendance) -> dict:
+    return {
+        "id": record.id,
+        "user_id": record.user_id,
+        "date": str(record.date),
+        "check_in_time": str(record.check_in_time) if record.check_in_time else None,
+        "check_out_time": str(record.check_out_time) if record.check_out_time else None,
+        "qr_token": record.qr_token or "",
+        "scanned_by_id": record.scanned_by_id,
     }
