@@ -2,6 +2,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.volunteering import VolunteeringResponse
+
 
 class BatchPayload(BaseModel):
     name: str = Field(..., description="Display name for the batch.", json_schema_extra={"example": "Summer 2025"})
@@ -95,6 +97,7 @@ class UserRecord(BaseModel):
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    volunteering: list[VolunteeringResponse] = Field(default_factory=list, description="User's volunteering history")
 
 
 class UserListResponse(BaseModel):

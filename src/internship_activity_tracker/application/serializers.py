@@ -54,6 +54,7 @@ def user_to_dict(user: User) -> dict:
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+            "volunteering": user.volunteering_entries,
     }
 
 
