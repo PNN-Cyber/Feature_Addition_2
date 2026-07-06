@@ -2,13 +2,12 @@
 Service for handling weekly worklog approvals.
 """
 
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.infrastructure.models import User, WeeklyWorklogApproval
 from app.schemas.weekly_performance import WeeklyWorklogApprovalResponse
+from internship_activity_tracker.infrastructure.models import User, WeeklyWorklogApproval
 
 
 def get_monday_of_week(date_str: str) -> str:
@@ -16,8 +15,6 @@ def get_monday_of_week(date_str: str) -> str:
     Ensure the given date is a Monday (start of the week).
     If not, return the Monday of that week.
     """
-    from datetime import date, timedelta
-    
     d = date.fromisoformat(date_str)
     # Monday is weekday 0
     days_back = d.weekday()
