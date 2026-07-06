@@ -18,8 +18,12 @@ def test_volunteering_migration_creates_and_drops_required_table(monkeypatch):
     migration = _load_migration()
     calls = []
 
-    monkeypatch.setattr(migration.op, "create_table", lambda *args, **kwargs: calls.append(("create_table", args, kwargs)))
-    monkeypatch.setattr(migration.op, "create_index", lambda *args, **kwargs: calls.append(("create_index", args, kwargs)))
+    monkeypatch.setattr(
+        migration.op, "create_table", lambda *args, **kwargs: calls.append(("create_table", args, kwargs))
+    )
+    monkeypatch.setattr(
+        migration.op, "create_index", lambda *args, **kwargs: calls.append(("create_index", args, kwargs))
+    )
     monkeypatch.setattr(migration.op, "drop_index", lambda *args, **kwargs: calls.append(("drop_index", args, kwargs)))
     monkeypatch.setattr(migration.op, "drop_table", lambda *args, **kwargs: calls.append(("drop_table", args, kwargs)))
 
