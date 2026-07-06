@@ -4,6 +4,15 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from internship_activity_tracker.application.activity_point_service import (
+    ACTIVITY_KEYS,
+    assign_nba_attributes,
+    create_activity_point_entry,
+    evaluate_activity_point_entry,
+    get_activity_coverage_for_batch,
+    get_activity_coverage_for_user,
+    get_nba_attributes,
+)
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
 from internship_activity_tracker.application.exceptions import ForbiddenError
@@ -176,3 +185,95 @@ def test_cross_batch_join_respects_team_change_disabled(session):
 
     with pytest.raises(ForbiddenError, match="Team changes are currently disabled"):
         join_team(session, intern_b, team["id"])
+
+
+def test_intern_can_log_activity_point_entry(session):
+    intern = sync_user_from_corpus(session, {"username": "activity-user", "full_name": "Activity User"})
+    entry = create_activity_point_entry(
+        session,
+        intern,
+        {
+            "activity_key": ACTIVITY_KEYS[0],
+            "duration_hours": 42.5,
+            "evidence_description": "Project report uploaded.",
+        },
+    )
+
+    assert entry["user_id"] == intern.id
+    assert entry["activity_key"] == ACTIVITY_KEYS[0]
+    assert entry["duration_hours"] == 42.5
+    assert entry["status"] == "draft"
+    assert entry["attribute_ids"] == []
+
+
+def test_admin_can_evaluate_activity_point_entry(session):
+    admin = User(name="Admin", corpus_username="admin-evaluator", role="admin")
+    session.add(admin)
+    session.flush()
+
+    intern = sync_user_from_corpus(session, {"username": "activity-intern", "full_name": "Intern Evaluator"})
+    entry = create_activity_point_entry(
+        session,
+        intern,
+        {
+            "activity_key": ACTIVITY_KEYS[1],
+            "duration_hours": 35.0,
+            "evidence_description": "Attendance sheet and report.",
+        },
+    )
+
+    evaluated = evaluate_activity_point_entry(
+        session,
+        admin,
+        entry["id"],
+        {"status": "evaluated", "points_awarded": 20},
+    )
+
+    assert evaluated["status"] == "evaluated"
+    assert evaluated["points_awarded"] == 20
+    assert evaluated["evaluated_by"] == admin.id
+    assert evaluated["evaluated_at"] is not None
+
+
+def test_nba_attributes_are_seeded_by_default(session):
+    attributes = get_nba_attributes(session)
+
+    assert len(attributes) == 12
+    assert {attribute["code"] for attribute in attributes} == {f"GA{i}" for i in range(1, 13)}
+
+
+def test_nba_attributes_can_be_tagged_and_reported(session):
+    admin = User(name="Admin", corpus_username="admin-report", role="admin")
+    session.add(admin)
+    session.flush()
+
+    batch = create_batch(session, admin, name="Batch A", start_date="2026-01-01", end_date="2026-12-31")
+    intern = sync_user_from_corpus(session, {"username": "attribute-user", "full_name": "Attribute User"})
+    set_self_batch(session, intern, batch["id"])
+
+    attributes = get_nba_attributes(session)
+    assert len(attributes) == 12
+    assert [attribute["code"] for attribute in attributes[:2]] == ["GA1", "GA10"]
+
+    entry = create_activity_point_entry(
+        session,
+        intern,
+        {
+            "activity_key": ACTIVITY_KEYS[2],
+            "duration_hours": 40.0,
+            "evidence_description": "Report and photographs.",
+        },
+    )
+
+    tagged = assign_nba_attributes(session, intern, entry["id"], [attributes[0]["id"], attributes[1]["id"]])
+    assert set(tagged["attribute_ids"]) == {attributes[0]["id"], attributes[1]["id"]}
+
+    user_report = get_activity_coverage_for_user(session, admin, intern.id)
+    assert user_report["total_entries"] == 1
+    assert user_report["total_points_awarded"] == 0
+    assert len(user_report["coverage"]) == 2
+
+    batch_report = get_activity_coverage_for_batch(session, admin, batch["id"])
+    assert batch_report["total_entries"] == 1
+    assert batch_report["total_points_awarded"] == 0
+    assert len(batch_report["coverage"]) == 2

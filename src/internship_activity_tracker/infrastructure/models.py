@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,12 +152,83 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    activity_point_entries: Mapped[List["ActivityPointEntry"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="[ActivityPointEntry.user_id]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
     def __str__(self) -> str:
         return f"{self.name} (@{self.corpus_username})"
+
+
+class ActivityPointEntry(Base):
+    """Community service activity points logged by an intern."""
+
+    __tablename__ = "activity_point_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    activity_key: Mapped[str] = mapped_column(String(150), nullable=False)
+    duration_hours: Mapped[Optional[float]] = mapped_column(Numeric(5, 2))
+    evidence_description: Mapped[Optional[str]] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    points_awarded: Mapped[Optional[int]] = mapped_column(Integer)
+    evaluated_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    evaluated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship(back_populates="activity_point_entries", foreign_keys=[user_id])
+    evaluated_by_user: Mapped[Optional["User"]] = relationship(foreign_keys=[evaluated_by])
+    attribute_tags: Mapped[List["ActivityAttributeTag"]] = relationship(
+        back_populates="activity_point_entry",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return f"<ActivityPointEntry(user_id={self.user_id}, activity_key={self.activity_key}, status={self.status})>"
+
+
+class NBAGraduateAttribute(Base):
+    """Static NBA graduate attribute reference data."""
+
+    __tablename__ = "nba_graduate_attributes"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(10), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    tags: Mapped[List["ActivityAttributeTag"]] = relationship(back_populates="attribute", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<NBAGraduateAttribute(code='{self.code}', name='{self.name}')>"
+
+
+class ActivityAttributeTag(Base):
+    """Tags mapping an activity point entry to NBA graduate attributes."""
+
+    __tablename__ = "activity_attribute_tags"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    activity_point_entry_id: Mapped[int] = mapped_column(
+        ForeignKey("activity_point_entries.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    attribute_id: Mapped[int] = mapped_column(ForeignKey("nba_graduate_attributes.id"), nullable=False, index=True)
+
+    activity_point_entry: Mapped["ActivityPointEntry"] = relationship(back_populates="attribute_tags")
+    attribute: Mapped["NBAGraduateAttribute"] = relationship(back_populates="tags")
+
+    __table_args__ = (UniqueConstraint("activity_point_entry_id", "attribute_id", name="uq_activity_attribute_tag"),)
+
+    def __repr__(self) -> str:
+        return f"<ActivityAttributeTag(entry_id={self.activity_point_entry_id}, attribute_id={self.attribute_id})>"
 
 
 Member = User
