@@ -186,11 +186,13 @@ def get_my_education(db: Session = Depends(get_db), current_user: User = Depends
     "/education",
     response_model=EducationRecord,
     status_code=201,
-    summary="Create My Education Entry",
-    description="Add a new education entry to your own profile.",
-    response_description="The newly created education entry.",
+    summary="Create My Education",
+    description="...",
+    response_description="...",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
+
 def create_my_education(
     payload: EducationPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
@@ -212,7 +214,9 @@ def update_my_education(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = education_service.update_education(db, current_user, entry_id, payload.model_dump(exclude_unset=True))
+    result = education_service.update_education(
+        db, current_user, entry_id, payload.model_dump(exclude_unset=True)
+    )
     return EducationRecord(**result)
 
 
