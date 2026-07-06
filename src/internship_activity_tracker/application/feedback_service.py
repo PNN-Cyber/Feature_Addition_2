@@ -82,28 +82,28 @@ def _check_approvals_exist(session: Session, user_id: int) -> None:
     try:
         from sqlalchemy import text
 
-        # Probe for faculty_approvals
-        faculty_exists = session.execute(
-            text("SELECT 1 FROM faculty_approvals WHERE user_id = :uid AND status = 'approved' LIMIT 1"),
-            {"uid": user_id},
-        ).first()
+        with session.begin_nested():
+            # Probe for faculty_approvals
+            faculty_exists = session.execute(
+                text("SELECT 1 FROM faculty_approvals WHERE user_id = :uid AND status = 'approved' LIMIT 1"),
+                {"uid": user_id},
+            ).first()
 
-        # Probe for mentor_approvals
-        mentor_exists = session.execute(
-            text("SELECT 1 FROM mentor_approvals WHERE user_id = :uid AND status = 'approved' LIMIT 1"),
-            {"uid": user_id},
-        ).first()
+            # Probe for mentor_approvals
+            mentor_exists = session.execute(
+                text("SELECT 1 FROM mentor_approvals WHERE user_id = :uid AND status = 'approved' LIMIT 1"),
+                {"uid": user_id},
+            ).first()
 
-        if not faculty_exists or not mentor_exists:
-            raise AppError(
-                "Feedback can only be submitted after faculty and mentor approvals are complete.",
-                status_code=422,
-            )
+            if not faculty_exists or not mentor_exists:
+                raise AppError(
+                    "Feedback can only be submitted after faculty and mentor approvals are complete.",
+                    status_code=422,
+                )
 
     except (OperationalError, ProgrammingError):
         # Approval tables do not yet exist — skip the check (permissive mode)
-        # We need session.rollback() because Postgres aborts the transaction on UndefinedTable
-        session.rollback()
+        pass
 
 
 # ── Load helper ────────────────────────────────────────────────────────────────
