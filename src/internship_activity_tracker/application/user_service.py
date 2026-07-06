@@ -22,8 +22,12 @@ def _get_user(session: Session, user_id: int) -> User:
 
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
-        select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.mentor_batches))
+        select(User).options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.faculty),
+            selectinload(User.mentor_batches),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +40,7 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team)).order_by(User.name)
+    query = select(User).options(selectinload(User.batch), selectinload(User.team), selectinload(User.faculty)).order_by(User.name)
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -115,9 +119,18 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
 
             remove_intern_from_all_groups_in_batch(session, user.id, user.batch_id)
         user.batch_id = new_batch_id
+    if "faculty_id" in payload:
+        faculty_id = payload.get("faculty_id")
+        if faculty_id is not None:
+            faculty = session.get(User, faculty_id)
+            if faculty is None:
+                raise NotFoundError("Faculty user not found.")
+            if faculty.role != "faculty":
+                raise ConflictError("Assigned faculty must have role 'faculty'.")
+        user.faculty_id = faculty_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
-        if role not in {"intern", "mentor", "admin"}:
+        if role not in {"intern", "mentor", "faculty", "admin"}:
             raise ConflictError("Invalid role.")
         user.role = role
     if user.gitlab_username:
@@ -178,7 +191,16 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
         date_of_joining=(str(payload.get("date_of_joining") or "").strip() or None),
         role=str(payload.get("role") or "intern").strip() or "intern",
         batch_id=payload.get("batch_id"),
+        faculty_id=payload.get("faculty_id"),
     )
+    if user.role not in {"intern", "mentor", "faculty", "admin"}:
+        raise ConflictError("Invalid role.")
+    if user.faculty_id is not None:
+        faculty = session.get(User, user.faculty_id)
+        if faculty is None:
+            raise NotFoundError("Faculty user not found.")
+        if faculty.role != "faculty":
+            raise ConflictError("Assigned faculty must have role 'faculty'.")
     session.add(user)
     session.flush()
     return user_to_dict(user)

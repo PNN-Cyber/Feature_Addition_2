@@ -53,6 +53,8 @@ def user_to_dict(user: User) -> dict:
         "team_name": user.team.name if user.team else "",
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
+        "faculty_id": user.faculty_id,
+        "faculty_name": user.faculty.name if user.faculty else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
     }
 
