@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -144,7 +145,7 @@ def get_session_state(
     response_description="Redirects to GitLab OAuth page.",
     responses={401: {"description": "Corpus login required."}},
 )
-def gitlab_login(request: Request, response: Response, current_user: User = Depends(get_current_user)):
+def gitlab_login(request: Request, response: Response, current_user: Any = Depends(get_current_user)):
     url, state = build_gitlab_authorize_url()
     redirect = RedirectResponse(url)
     browser_session = bind_session_cookie(request, redirect)
@@ -172,8 +173,8 @@ def gitlab_callback(
     state: str,
     request: Request,
     response: Response,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    db: Any = Depends(get_db),
+    current_user: Any = Depends(get_current_user),
 ):
     started_at = time.monotonic()
     browser_session = get_session(request)

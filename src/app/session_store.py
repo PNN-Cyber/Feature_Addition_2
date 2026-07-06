@@ -31,7 +31,7 @@ class SessionData:
     standup_snapshot_lock: Lock = field(default_factory=Lock)
 
 
-_SESSIONS: dict[str, SessionData] = {}
+_SESSIONS: dict[str, Any] = {}
 
 
 def _set_session_cookie(response: Response, sid: str) -> None:

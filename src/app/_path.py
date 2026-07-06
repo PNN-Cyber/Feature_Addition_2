@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 
-_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _SRC_DIR = os.path.join(_BACKEND_DIR, "src")
 for _path in (_BACKEND_DIR, _SRC_DIR):
     if _path not in sys.path:

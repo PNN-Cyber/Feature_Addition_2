@@ -8,8 +8,7 @@ from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-# pyrefly: ignore [missing-import]
-import app._path  # noqa: F401 — sets up sys.path and loads .env before app imports
+from app import _path as _app_path  # noqa: F401 — sets up sys.path and loads .env before app imports
 from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: ignore [missing-import]
 
 # pyrefly: ignore [missing-import]
