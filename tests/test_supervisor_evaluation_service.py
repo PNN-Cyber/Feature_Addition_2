@@ -76,7 +76,12 @@ def test_mentor_creates_supervisor_evaluation(session):
 
     assert result["user_id"] == intern.id
     assert result["evaluated_by"] == mentor.id
-    assert len(result["ratings"]) == 20
+    assert len(result["ratings"]) == 21
+    assert result["ratings"]["communicates_well"] == "excellent"
+    assert result["parameter_labels"]["communicates_well"] == "Communicates well"
+    assert any("Standup" in sig for sig in result["supporting_signals"]["communicates_well"])
+    assert any("discussion" in sig for sig in result["supporting_signals"]["communicates_well"])
+    assert any("forum" in sig for sig in result["supporting_signals"]["communicates_well"])
     assert result["score"] == 100.0
 
 
@@ -118,6 +123,12 @@ def test_invalid_rating_is_rejected(session):
 
     with pytest.raises(ConflictError, match="dependability must be one of"):
         upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings)
+
+    ratings2 = _make_ratings()
+    ratings2["communicates_well"] = "superb"
+
+    with pytest.raises(ConflictError, match="communicates_well must be one of"):
+        upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings2)
 
 
 def test_mentor_without_batch_access_cannot_evaluate(session):
