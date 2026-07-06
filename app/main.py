@@ -23,9 +23,11 @@ from app.routers import (
     mentor_access,
     mentor_groups,
     selector,
+    site_visits,
     standup,
     teams,
     users,
+    volunteering,
     weekly_performance,
 )
 from internship_activity_tracker.application.exceptions import AppError
@@ -176,6 +178,7 @@ app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
+app.include_router(volunteering.router, prefix="/api/volunteering")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
@@ -183,6 +186,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(site_visits.router)
 
 
 @app.get("/api/health")

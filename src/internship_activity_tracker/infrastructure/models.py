@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +152,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +308,46 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Volunteering ─────────────────────────────────────────────────────────────
+
+
+class Volunteering(Base):
+    """
+    Volunteering history for a user.
+    """
+
+    __tablename__ = "volunteering"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[Optional[str]] = mapped_column(String(255))
+    cause: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="volunteering_entries")
+
+    def __repr__(self) -> str:
+        return f"<Volunteering(organization='{self.organization}', user_id={self.user_id})>"
+
+
+class FacultySiteVisit(Base):
+    __tablename__ = "faculty_site_visits"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    visited_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    visit_date = Column(Date, nullable=False)
+    intern_present = Column(Boolean, nullable=False)
+    prior_intimation_given = Column(Boolean, nullable=True)
+    remarks = Column(Text, nullable=True)
+    flagged = Column(Boolean, nullable=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    # Relationships
+    intern = relationship("User", foreign_keys=[user_id])
+    faculty = relationship("User", foreign_keys=[visited_by])
