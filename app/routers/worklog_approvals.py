@@ -153,10 +153,11 @@ def get_pending_batch_approvals(
             detail="Only mentors and admins can view pending approvals.",
         )
 
-    if current_user.role == "admin":
-        # For now, admins see all pending approvals. Can be refined later.
-        # This is a simplified version - you might want to add batch filtering for admins too
-        pass
+    if not current_user.batch_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is not assigned to a batch.",
+        )
 
     return worklog_approval_service.get_pending_approvals_for_batch(
         db,

@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import WeeklyWorklogApprovalResponse
 from internship_activity_tracker.infrastructure.models import User, WeeklyWorklogApproval
 
