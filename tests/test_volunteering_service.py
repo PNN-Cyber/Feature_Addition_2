@@ -6,9 +6,9 @@ They are skipped automatically when the DB is unreachable (see conftest.py).
 
 from __future__ import annotations
 
+import os
 from datetime import date
 
-import os
 import pytest
 from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.orm import sessionmaker

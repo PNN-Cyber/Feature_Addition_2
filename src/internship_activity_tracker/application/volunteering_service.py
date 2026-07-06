@@ -10,7 +10,6 @@ from internship_activity_tracker.application.exceptions import ConflictError, Fo
 from internship_activity_tracker.application.serializers import volunteering_to_dict
 from internship_activity_tracker.infrastructure.models import User, Volunteering
 
-
 _OPTIONAL_TEXT_FIELDS = ("role", "cause", "description")
 
 
