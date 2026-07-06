@@ -1,5 +1,6 @@
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "20261028_000001"
 down_revision = "20261026_000001_add_mentor_groups"

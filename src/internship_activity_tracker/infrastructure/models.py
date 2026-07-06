@@ -130,11 +130,11 @@ class User(Base):
     corpus_username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     institution_id: Mapped[Optional[str]] = mapped_column(
-    ForeignKey("institutions.id"),
-    index=True,
+        ForeignKey("institutions.id"),
+        index=True,
     )
     institution_name: Mapped[Optional[str]] = mapped_column(String)
-    institution: Mapped[Optional["Institution"]] = relationship()
+    institution: Mapped[Optional[Institution]] = relationship()
 
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
