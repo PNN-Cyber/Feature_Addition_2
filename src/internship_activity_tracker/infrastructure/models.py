@@ -102,6 +102,67 @@ class Team(Base):
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
+class Institution(Base):
+    """Local cache of Corpus institution metadata."""
+
+    __tablename__ = "institutions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+
+    university_name: Mapped[str] = mapped_column(
+        String(200),
+        nullable=False,
+    )
+
+    college_name: Mapped[str] = mapped_column(
+        String(300),
+        nullable=False,
+    )
+
+    academic_stream: Mapped[Optional[str]] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    district: Mapped[Optional[str]] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
+    address: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    code: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    college_type: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    management_type: Mapped[Optional[str]] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
+    medium: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    synced_at: Mapped[Optional[str]] = mapped_column(
+        String,
+        nullable=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<Institution(id='{self.id}', college_name='{self.college_name}')>"
+
+
 class User(Base):
     """
     An intern, mentor, or admin registered in the tracker.
@@ -134,7 +195,7 @@ class User(Base):
         index=True,
     )
     institution_name: Mapped[Optional[str]] = mapped_column(String)
-    institution: Mapped[Optional["Institution"]] = relationship()  # noqa: F821
+    institution: Mapped[Optional["Institution"]] = relationship()
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     global_username: Mapped[Optional[str]] = mapped_column(String, index=True)
