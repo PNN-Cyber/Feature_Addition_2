@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import sqlalchemy
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -39,7 +40,7 @@ def _accessible_scoped_users(session: Session, actor: User, batch_id: int | None
         stmt = stmt.where(User.batch_id == batch_id)
     elif actor.role == "mentor":
         allowed = mentor_batch_ids(session, actor)
-        stmt = stmt.where(User.batch_id.in_(allowed)) if allowed else stmt.where(False)
+        stmt = stmt.where(User.batch_id.in_(allowed)) if allowed else stmt.where(sqlalchemy.false())
     return list(session.scalars(stmt).all())
 
 
