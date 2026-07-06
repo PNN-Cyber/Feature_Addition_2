@@ -25,6 +25,7 @@ Integration notes
 
 from __future__ import annotations
 
+import importlib
 import logging
 from typing import Any
 
@@ -261,7 +262,7 @@ def get_gitlab_dependability_signals(
     try:
         from datetime import date, timedelta
 
-        from internship_activity_tracker.application import compliance_service
+        compliance_service = importlib.import_module("internship_activity_tracker.application.compliance_service")
 
         # ── commit frequency consistency ──────────────────────────────────────
         commit_payload = compliance_service.get_user_commits(
@@ -314,7 +315,7 @@ def get_gitlab_dependability_signals(
         # services/batch/compliance_checks.py helpers work per-project;
         # here we aggregate across all intern projects.
         try:
-            from internship_activity_tracker.infrastructure.gitlab import users as _users
+            _users = importlib.import_module("internship_activity_tracker.infrastructure.gitlab.users")
 
             user_info = _users.get_user_by_username(gitlab_client, gitlab_username)
             user_gl_id = user_info.get("id") if user_info else None
