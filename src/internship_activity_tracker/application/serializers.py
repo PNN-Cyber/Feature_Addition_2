@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    ProfileProject,
     Team,
     TeamMembership,
     User,
@@ -93,4 +94,19 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def profile_project_to_dict(project: ProfileProject) -> dict:
+    return {
+        "id": project.id,
+        "user_id": project.user_id,
+        "title": project.title,
+        "description": project.description or "",
+        "tech_stack": project.tech_stack or [],
+        "project_url": project.project_url or "",
+        "repo_url": project.repo_url or "",
+        "gitlab_project_path": project.gitlab_project_path or "",
+        "start_date": project.start_date.isoformat() if project.start_date else "",
+        "end_date": project.end_date.isoformat() if project.end_date else "",
     }
