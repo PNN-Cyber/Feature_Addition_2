@@ -10,6 +10,18 @@ from internship_activity_tracker.infrastructure.models import (
     User,
 )
 
+SUPERVISOR_EVALUATION_PARAMETER_LABELS = {
+    "demonstrates_organizational_skills": "Demonstrates organizational skills",
+}
+
+SUPERVISOR_EVALUATION_SUPPORTING_SIGNALS = {
+    "demonstrates_organizational_skills": [
+        "Worklog entry structure and consistency, including timely daily entries rather than bulk backfills.",
+        "Issue and merge request hygiene, including clear titles, descriptions, labels, branch names, and task breakdown.",
+        "Structured pacing through the learning curriculum when learning platform data is available.",
+    ],
+}
+
 
 def batch_to_dict(batch: Batch) -> dict:
     return {
@@ -116,6 +128,8 @@ def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
         "overall_performance": evaluation.overall_performance or "",
         "additional_comments": evaluation.additional_comments or "",
         "ratings": ratings,
+        "parameter_labels": SUPERVISOR_EVALUATION_PARAMETER_LABELS,
+        "supporting_signals": SUPERVISOR_EVALUATION_SUPPORTING_SIGNALS,
         "score": score,
         "evaluated_at": evaluation.evaluated_at.isoformat() if evaluation.evaluated_at else "",
     }

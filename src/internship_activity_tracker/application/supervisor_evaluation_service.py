@@ -43,6 +43,7 @@ SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
     "professional_appearance",
     "punctuality",
     "time_management",
+    "demonstrates_organizational_skills",
 )
 
 

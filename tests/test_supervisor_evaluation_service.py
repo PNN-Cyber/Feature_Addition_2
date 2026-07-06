@@ -76,7 +76,10 @@ def test_mentor_creates_supervisor_evaluation(session):
 
     assert result["user_id"] == intern.id
     assert result["evaluated_by"] == mentor.id
-    assert len(result["ratings"]) == 20
+    assert len(result["ratings"]) == 21
+    assert result["ratings"]["demonstrates_organizational_skills"] == "excellent"
+    assert result["parameter_labels"]["demonstrates_organizational_skills"] == "Demonstrates organizational skills"
+    assert "Worklog entry structure" in result["supporting_signals"]["demonstrates_organizational_skills"][0]
     assert result["score"] == 100.0
 
 
@@ -114,9 +117,9 @@ def test_invalid_rating_is_rejected(session):
     intern = _make_user(session, "Intern", "intern", batch_id=batch["id"])
     _give_batch_access(session, mentor, batch["id"])
     ratings = _make_ratings()
-    ratings["dependability"] = "average"
+    ratings["demonstrates_organizational_skills"] = "average"
 
-    with pytest.raises(ConflictError, match="dependability must be one of"):
+    with pytest.raises(ConflictError, match="demonstrates_organizational_skills must be one of"):
         upsert_evaluation(session, mentor, user_id=intern.id, ratings=ratings)
 
 
