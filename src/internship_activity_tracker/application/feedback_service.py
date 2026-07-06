@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.exceptions import (
@@ -100,9 +100,10 @@ def _check_approvals_exist(session: Session, user_id: int) -> None:
                 status_code=422,
             )
 
-    except OperationalError:
+    except (OperationalError, ProgrammingError):
         # Approval tables do not yet exist — skip the check (permissive mode)
-        pass
+        # We need session.rollback() because Postgres aborts the transaction on UndefinedTable
+        session.rollback()
 
 
 # ── Load helper ────────────────────────────────────────────────────────────────
