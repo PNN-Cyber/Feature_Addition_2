@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,44 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluation ───────────────────────────────────────────────────────
+
+
+class SupervisorEvaluation(Base):
+    """
+    A mentor's rating of an intern on a named evaluation parameter.
+
+    Design decisions
+    ────────────────
+    • One row per (intern_id, mentor_id, parameter) triple — enforced by a
+      unique constraint.  Submitting again updates the existing row (upsert).
+    • `parameter` is a plain string so new rubric items can be added without
+      schema changes (validation is enforced at the service/schema layer).
+    • `rating` stores one of: needs_improvement | satisfactory | good | excellent
+    • `notes` is optional free-text for the mentor.
+    • `created_at` / `updated_at` are set by the service layer.
+    """
+
+    __tablename__ = "supervisor_evaluations"
+    __table_args__ = (UniqueConstraint("intern_id", "mentor_id", "parameter", name="uq_supervisor_evaluation_param"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    parameter: Mapped[str] = mapped_column(String(100), nullable=False)
+    rating: Mapped[str] = mapped_column(String(50), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    mentor: Mapped["User"] = relationship("User", foreign_keys=[mentor_id])
+
+    def __repr__(self) -> str:
+        return (
+            f"<SupervisorEvaluation(intern_id={self.intern_id}, "
+            f"mentor_id={self.mentor_id}, parameter='{self.parameter}', "
+            f"rating='{self.rating}')>"
+        )
