@@ -334,9 +334,7 @@ class Education(Base):
     __tablename__ = "education"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     institution_name: Mapped[str] = mapped_column(String(255), nullable=False)
     degree: Mapped[Optional[str]] = mapped_column(String(255))
     field_of_study: Mapped[Optional[str]] = mapped_column(String(255))

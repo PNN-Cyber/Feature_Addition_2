@@ -17,15 +17,17 @@ class EducationPayload(BaseModel):
         default=None, description="Start date (YYYY-MM-DD).", json_schema_extra={"example": "2020-06-01"}
     )
     end_date: Optional[str] = Field(
-        default=None, description="End date (YYYY-MM-DD). Null for currently studying.",
-        json_schema_extra={"example": "2024-05-30"}
+        default=None,
+        description="End date (YYYY-MM-DD). Null for currently studying.",
+        json_schema_extra={"example": "2024-05-30"},
     )
     grade: Optional[str] = Field(
         default=None, description="Grade or GPA achieved.", json_schema_extra={"example": "8.5 CGPA"}
     )
     description: Optional[str] = Field(
-        default=None, description="Optional description of the program.",
-        json_schema_extra={"example": "Focused on software engineering and machine learning."}
+        default=None,
+        description="Optional description of the program.",
+        json_schema_extra={"example": "Focused on software engineering and machine learning."},
     )
 
 
@@ -33,21 +35,11 @@ class EducationUpdatePayload(BaseModel):
     institution_name: Optional[str] = Field(
         default=None, json_schema_extra={"example": "Indian Institute of Technology"}
     )
-    degree: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "Bachelor of Technology"}
-    )
-    field_of_study: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "Computer Science"}
-    )
-    start_date: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "2020-06-01"}
-    )
-    end_date: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "2024-05-30"}
-    )
-    grade: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "8.5 CGPA"}
-    )
+    degree: Optional[str] = Field(default=None, json_schema_extra={"example": "Bachelor of Technology"})
+    field_of_study: Optional[str] = Field(default=None, json_schema_extra={"example": "Computer Science"})
+    start_date: Optional[str] = Field(default=None, json_schema_extra={"example": "2020-06-01"})
+    end_date: Optional[str] = Field(default=None, json_schema_extra={"example": "2024-05-30"})
+    grade: Optional[str] = Field(default=None, json_schema_extra={"example": "8.5 CGPA"})
     description: Optional[str] = Field(
         default=None, json_schema_extra={"example": "Focused on software engineering and machine learning."}
     )

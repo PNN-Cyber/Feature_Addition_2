@@ -26,9 +26,7 @@ def list_education(session: Session, actor: User, user_id: int) -> list[dict]:
         if target_user.batch_id not in allowed:
             raise ForbiddenError("You do not have access to this user.")
     entries = session.scalars(
-        select(Education)
-        .where(Education.user_id == user_id)
-        .order_by(Education.start_date.desc())
+        select(Education).where(Education.user_id == user_id).order_by(Education.start_date.desc())
     ).all()
     return [education_to_dict(e) for e in entries]
 

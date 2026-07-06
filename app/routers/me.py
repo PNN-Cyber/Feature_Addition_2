@@ -212,9 +212,7 @@ def update_my_education(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = education_service.update_education(
-        db, current_user, entry_id, payload.model_dump(exclude_unset=True)
-    )
+    result = education_service.update_education(db, current_user, entry_id, payload.model_dump(exclude_unset=True))
     return EducationRecord(**result)
 
 
