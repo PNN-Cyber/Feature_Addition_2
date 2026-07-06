@@ -84,14 +84,19 @@ def test_shows_initiative_is_valid_parameter_key() -> None:
     params = evaluation_service.get_supported_parameters()
     keys = [p["parameter_key"] for p in params]
     assert "shows_initiative" in keys
+    assert "accepts_criticism" in keys
 
 
 def test_parameter_registry_has_label_and_description() -> None:
-    """shows_initiative must have a label and description."""
+    """shows_initiative and accepts_criticism must have a label and description."""
     params = evaluation_service.get_supported_parameters()
-    param = next(p for p in params if p["parameter_key"] == "shows_initiative")
-    assert param["label"] == "Shows initiative"
-    assert "Proactively" in param["description"]
+    param1 = next(p for p in params if p["parameter_key"] == "shows_initiative")
+    assert param1["label"] == "Shows initiative"
+    assert "Proactively" in param1["description"]
+
+    param2 = next(p for p in params if p["parameter_key"] == "accepts_criticism")
+    assert param2["label"] == "Accepts criticism"
+    assert "Constructively accepts feedback" in param2["description"]
 
 
 def test_invalid_parameter_key_rejected(session: Session) -> None:

@@ -23,6 +23,7 @@ class EvaluationParameterKey(str, Enum):
     """Supported supervisor evaluation parameter keys."""
 
     SHOWS_INITIATIVE = "shows_initiative"
+    ACCEPTS_CRITICISM = "accepts_criticism"
 
 
 # ── Rating scale ──────────────────────────────────────────────────────────────
@@ -43,6 +44,10 @@ EVALUATION_PARAMETERS: dict[str, dict[str, str]] = {
     EvaluationParameterKey.SHOWS_INITIATIVE: {
         "label": "Shows initiative",
         "description": ("Proactively identifying and acting on work without being explicitly told."),
+    },
+    EvaluationParameterKey.ACCEPTS_CRITICISM: {
+        "label": "Accepts criticism",
+        "description": ("Constructively accepts feedback and uses it to improve their work."),
     },
 }
 
