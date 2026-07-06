@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+# pyrefly: ignore [missing-import]
 from app.schemas.volunteering import VolunteeringCreate, VolunteeringResponse, VolunteeringUpdate
 from internship_activity_tracker.application import volunteering_service
 from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError

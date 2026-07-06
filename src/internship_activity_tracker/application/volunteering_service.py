@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.schemas.volunteering import VolunteeringCreate, VolunteeringUpdate
 from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
 from internship_activity_tracker.infrastructure.models import Volunteering
