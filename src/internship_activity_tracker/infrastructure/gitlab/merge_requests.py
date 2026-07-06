@@ -31,6 +31,7 @@ def _build_mr_query(role: str) -> str:
     )
     mrs_f.field("pageInfo", fields=["hasNextPage", "endCursor"])
     nodes_f = mrs_f.field("nodes")
+
     for field_name in (
         "id",
         "iid",
@@ -47,19 +48,41 @@ def _build_mr_query(role: str) -> str:
         "userNotesCount",
     ):
         nodes_f.field(field_name)
+
     nodes_f.field("author", fields=["username", "name"])
+
+    # pyrefly: ignore [bad-argument-type]
+    notes_f = nodes_f.field("notes", args={"first": 100})
+    notes_nodes = notes_f.field("nodes")
+    notes_nodes.field("body")
+    notes_nodes.field("createdAt")
+    notes_nodes.field("system")
+    notes_nodes.field("author", fields=["username", "name"])
+    
+   # Approvals
+    approved_by_f = nodes_f.field("approvedBy")
+    approved_nodes = approved_by_f.field("nodes")
+    approved_nodes.field("username")
+    approved_nodes.field("name")
+    
+
     if role == "Assigned":
         assignees_f = nodes_f.field("assignees")
         assignees_f.field("nodes", fields=["username", "name"])
+
     nodes_f.field("headPipeline", fields=["status"])
+
     project_f = nodes_f.field("project", fields=["fullPath", "name"])
     project_f.field("id")
+
     # pyrefly: ignore [bad-argument-type]
     commits = nodes_f.field("commits", args={"first": 100})
     commits.field("nodes", fields=["title", "sha"])
+
     # pyrefly: ignore [bad-argument-type]
     timelogs = nodes_f.field("timelogs", args={"first": 100})
     timelogs.field("nodes", fields=["timeSpent", "spentAt"])
+
     return q.build()
 
 
@@ -85,6 +108,8 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         for t in tl_nodes
         if (t.get("timeSpent") or 0) > 0
     ]
+    review_notes = (node.get("notes") or {}).get("nodes") or []
+    approved_by = (node.get("approvedBy") or {}).get("nodes") or []
 
     return mr_int_id, {
         "id": mr_int_id,
@@ -110,6 +135,8 @@ def _mr_node_to_dict(node: dict, role: str, username: str | None) -> tuple[int, 
         "_commit_msgs": commit_msgs,
         "_commit_nodes": commit_nodes,
         "timelogs": embedded_timelogs,
+        "review_notes": review_notes,
+        "approved_by": approved_by,
     }
 
 
