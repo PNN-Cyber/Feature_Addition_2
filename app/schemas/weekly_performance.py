@@ -9,38 +9,48 @@ from pydantic import BaseModel, Field
 
 class EventDetail(BaseModel):
     # pyrefly: ignore [no-matching-overload]
-    type: str = Field(..., description="Event type: 'commit', 'mr', or 'issue'.", example="commit")
+    type: str = Field(
+        ..., description="Event type: 'commit', 'mr', or 'issue'.", json_schema_extra={"example": "commit"}
+    )
     # pyrefly: ignore [no-matching-overload]
-    title: str = Field(..., example="feat: add login page")
+    title: str = Field(..., json_schema_extra={"example": "feat: add login page"})
     # pyrefly: ignore [no-matching-overload]
-    url: str = Field(..., example="https://code.swecha.org/group/project/-/commit/abc123")
+    url: str = Field(..., json_schema_extra={"example": "https://code.swecha.org/group/project/-/commit/abc123"})
     # pyrefly: ignore [no-matching-overload]
-    timestamp: Optional[str] = Field(default=None, example="2025-06-10T10:30:00Z")
+    timestamp: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-10T10:30:00Z"})
 
 
 class GitLabDailyData(BaseModel):
     # pyrefly: ignore [no-matching-overload]
-    mrs: int = Field(default=0, description="Number of MRs created or updated on this day.", example=1)
-    # pyrefly: ignore [no-matching-overload]
-    issues: int = Field(default=0, description="Number of issues created or updated on this day.", example=2)
-    # pyrefly: ignore [no-matching-overload]
-    commits: int = Field(default=0, description="Number of commits on this day.", example=5)
-    # pyrefly: ignore [no-matching-overload]
-    time_spent_seconds: int = Field(default=0, description="Total time logged on GitLab (seconds).", example=7200)
-    # pyrefly: ignore [no-matching-overload]
-    mrs_open_time: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    mrs_merged_time: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    issues_open_time: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    issues_closed_time: int = Field(default=0, example=0)
-    # pyrefly: ignore [no-matching-overload]
-    active_hours: List[int] = Field(
-        default=[], description="Hours of the day (0-23) when activity was recorded.", example=[9, 10, 14]
+    mrs: int = Field(
+        default=0, description="Number of MRs created or updated on this day.", json_schema_extra={"example": 1}
     )
     # pyrefly: ignore [no-matching-overload]
-    activity_timestamps: List[str] = Field(default=[], example=["2025-06-10T09:15:00Z"])
+    issues: int = Field(
+        default=0, description="Number of issues created or updated on this day.", json_schema_extra={"example": 2}
+    )
+    # pyrefly: ignore [no-matching-overload]
+    commits: int = Field(default=0, description="Number of commits on this day.", json_schema_extra={"example": 5})
+    # pyrefly: ignore [no-matching-overload]
+    time_spent_seconds: int = Field(
+        default=0, description="Total time logged on GitLab (seconds).", json_schema_extra={"example": 7200}
+    )
+    # pyrefly: ignore [no-matching-overload]
+    mrs_open_time: int = Field(default=0, json_schema_extra={"example": 0})
+    # pyrefly: ignore [no-matching-overload]
+    mrs_merged_time: int = Field(default=0, json_schema_extra={"example": 0})
+    # pyrefly: ignore [no-matching-overload]
+    issues_open_time: int = Field(default=0, json_schema_extra={"example": 0})
+    # pyrefly: ignore [no-matching-overload]
+    issues_closed_time: int = Field(default=0, json_schema_extra={"example": 0})
+    # pyrefly: ignore [no-matching-overload]
+    active_hours: List[int] = Field(
+        default=[],
+        description="Hours of the day (0-23) when activity was recorded.",
+        json_schema_extra={"example": [9, 10, 14]},
+    )
+    # pyrefly: ignore [no-matching-overload]
+    activity_timestamps: List[str] = Field(default=[], json_schema_extra={"example": ["2025-06-10T09:15:00Z"]})
     events_by_hour: Dict[str, List[Dict[str, Any]]] = Field(
         default={}, description="Activity events grouped by hour string."
     )
@@ -57,14 +67,16 @@ class DailyData(BaseModel):
 
 class WeeklyActivityResponse(BaseModel):
     # pyrefly: ignore [no-matching-overload]
-    intern_name: str = Field(..., example="Alice")
+    intern_name: str = Field(..., json_schema_extra={"example": "Alice"})
     # pyrefly: ignore [no-matching-overload]
-    gitlab_username: str = Field(..., example="alice_gl")
+    gitlab_username: str = Field(..., json_schema_extra={"example": "alice_gl"})
     # pyrefly: ignore [no-matching-overload]
-    corpus_uid: str = Field(..., example="alice123")
+    corpus_uid: str = Field(..., json_schema_extra={"example": "alice123"})
     daily_data: Dict[str, DailyData] = Field(default={}, description="Activity data keyed by date string (YYYY-MM-DD).")
     # pyrefly: ignore [no-matching-overload]
-    total_weekly_time: int = Field(default=0, description="Total time logged across the week (seconds).", example=36000)
+    total_weekly_time: int = Field(
+        default=0, description="Total time logged across the week (seconds).", json_schema_extra={"example": 36000}
+    )
     audio_fetched: bool = Field(default=False, description="True if standup audio data was fetched from Corpus.")
     commits: List[Dict[str, Any]] = Field(
         default=[], description="Full commit list for the week (only when include_commits=true)."
@@ -76,13 +88,13 @@ class WeeklyPerformanceRequest(BaseModel):
     start_date: Optional[str] = Field(
         default=None,
         description="Start of the date range (YYYY-MM-DD). Defaults to 7 days ago if not provided.",
-        example="2025-06-01",
+        json_schema_extra={"example": "2025-06-01"},
     )
     # pyrefly: ignore [no-matching-overload]
     end_date: Optional[str] = Field(
         default=None,
         description="End of the date range (YYYY-MM-DD). Defaults to today if not provided.",
-        example="2025-06-07",
+        json_schema_extra={"example": "2025-06-07"},
     )
     include_commits: bool = Field(
         default=False,
