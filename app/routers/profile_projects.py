@@ -4,12 +4,18 @@ from typing import Generator
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_current_user, get_db
+# pyrefly: ignore [missing-import]
+from app.dependencies import _IS_DEV, DEFAULT_GITLAB_URL, get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.profile_project import (
     ProfileProjectCreatePayload,
     ProfileProjectRecord,
     ProfileProjectUpdatePayload,
 )
+
+# pyrefly: ignore [missing-import]
+from app.session_store import get_session
 from internship_activity_tracker.application import profile_project_service
 from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 from internship_activity_tracker.infrastructure.models import User
@@ -23,9 +29,6 @@ def get_optional_gitlab_client(
     request: Request,
     x_gitlab_token: str | None = Header(default=None, include_in_schema=False),
 ) -> Generator[GitLabClient | None, None, None]:
-    from app.dependencies import _IS_DEV, DEFAULT_GITLAB_URL
-    from app.session_store import get_session
-
     browser_session = get_session(request)
     client: GitLabClient | None = None
     try:
@@ -56,6 +59,7 @@ def get_optional_gitlab_client(
     response_model=list[ProfileProjectRecord],
     summary="List Projects",
     description="Returns a list of profile projects for the specified user or the authenticated user.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def list_projects(
