@@ -14,6 +14,7 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
+    allotment,
     auth,
     batches,
     compliance,
@@ -173,6 +174,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(allotment.router, prefix="/api")
 app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
