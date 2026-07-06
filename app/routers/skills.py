@@ -2,8 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.skills import SkillCreatePayload, SkillRecord
+
 from internship_activity_tracker.infrastructure.models import Skill, User
 
 router = APIRouter(prefix="/skills", tags=["Skills"])
