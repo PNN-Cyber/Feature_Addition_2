@@ -16,6 +16,7 @@ PARAMETER_KEYS = (
     "creativity",
     "problem_analysis",
     "self_reliance",
+    "is_self_reliant",
     "oral_communication",
     "written_communication",
     "professional_attitude",
