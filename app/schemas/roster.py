@@ -284,3 +284,55 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class FacultyAssignmentPayload(BaseModel):
+    intern_id: int = Field(..., description="ID of the intern to assign.", json_schema_extra={"example": 12})
+    faculty_id: int = Field(..., description="ID of the faculty member to assign.", json_schema_extra={"example": 5})
+
+
+class FacultyInternRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 12})
+    name: str = Field(..., json_schema_extra={"example": "Alice"})
+    corpus_username: str = Field(..., json_schema_extra={"example": "alice123"})
+    email: str = Field(default="", json_schema_extra={"example": "alice@example.com"})
+    institution_id: str = Field(default="", json_schema_extra={"example": "INST001"})
+    institution_name: str = Field(default="", json_schema_extra={"example": "ICFAI University"})
+    gitlab_username: str = Field(default="", json_schema_extra={"example": "alice_gl"})
+    global_username: str = Field(default="", json_schema_extra={"example": "alice_gh"})
+    global_email: str = Field(default="", json_schema_extra={"example": "alice@gmail.com"})
+    date_of_joining: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
+    role: str = Field(..., json_schema_extra={"example": "intern"})
+    team_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
+    team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
+    batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
+    mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
+
+
+class FacultyWorklogApprovalPayload(BaseModel):
+    intern_id: int = Field(..., description="ID of the intern.", json_schema_extra={"example": 12})
+    week_start_date: str = Field(
+        ..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"}
+    )
+
+
+class FacultyWorklogRejectPayload(BaseModel):
+    intern_id: int = Field(..., description="ID of the intern.", json_schema_extra={"example": 12})
+    week_start_date: str = Field(
+        ..., description="ISO week start date (YYYY-MM-DD, Monday).", json_schema_extra={"example": "2026-06-01"}
+    )
+    comments: Optional[str] = Field(
+        default=None, description="Reason for rejection.", json_schema_extra={"example": "Missing daily submissions"}
+    )
+
+
+class FacultyWorklogApprovalRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    user_id: int = Field(..., json_schema_extra={"example": 12})
+    week_start_date: str = Field(..., json_schema_extra={"example": "2026-06-01"})
+    approved_by: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
+    status: str = Field(..., json_schema_extra={"example": "approved"})
+    comments: str = Field(default="", json_schema_extra={"example": "Missing submissions"})
+    approved_at: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-06-05T10:00:00"})

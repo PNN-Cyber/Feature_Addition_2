@@ -1,3 +1,5 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
@@ -5,8 +7,19 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
-from internship_activity_tracker.application import user_service
+from app.schemas.roster import (
+    FacultyAssignmentPayload,
+    FacultyInternRecord,
+    FacultyWorklogApprovalPayload,
+    FacultyWorklogApprovalRecord,
+    FacultyWorklogRejectPayload,
+    MembershipRecord,
+    UserCreatePayload,
+    UserListResponse,
+    UserRecord,
+    UserUpdatePayload,
+)
+from internship_activity_tracker.application import user_service, worklog_faculty_approval_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
 
@@ -179,3 +192,159 @@ def update_user(
 def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     user_service.delete_user(db, current_user, user_id)
     return {"status": "ok"}
+
+
+@router.post(
+    "/faculty/assign",
+    response_model=UserRecord,
+    summary="Assign Faculty to Intern",
+    description="Assign a faculty member to an intern. Admin only.",
+    response_description="The updated intern profile.",
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
+)
+def assign_faculty(
+    payload: FacultyAssignmentPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return UserRecord(**user_service.assign_faculty(db, current_user, payload.intern_id, payload.faculty_id))
+
+
+@router.post(
+    "/faculty/reassign",
+    response_model=UserRecord,
+    summary="Reassign Faculty to Intern",
+    description="Reassign a faculty member to an intern (overwrites any existing assignment). Admin only.",
+    response_description="The updated intern profile.",
+    responses={
+        **_401,
+        404: {"description": "Intern or faculty not found."},
+        409: {"description": "Invalid assignment."},
+    },
+)
+def reassign_faculty(
+    payload: FacultyAssignmentPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "admin":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    return UserRecord(**user_service.reassign_faculty(db, current_user, payload.intern_id, payload.faculty_id))
+
+
+@router.get(
+    "/faculty/interns",
+    response_model=list[FacultyInternRecord],
+    summary="List Assigned Interns",
+    description="List all interns assigned to the current faculty member.",
+    response_description="List of assigned interns.",
+    responses={**_401},
+)
+def list_faculty_interns(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "faculty":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Faculty access required.")
+    return [FacultyInternRecord(**i) for i in user_service.list_assigned_interns(db, current_user)]
+
+
+@router.post(
+    "/faculty/worklogs/approve",
+    response_model=FacultyWorklogApprovalRecord,
+    summary="Approve Weekly Worklog",
+    description="Approve an intern's weekly worklog. Faculty only.",
+    response_description="The approval record.",
+    responses={
+        **_401,
+        403: {"description": "Faculty access required or intern not assigned."},
+        404: {"description": "Intern not found."},
+        409: {"description": "Already approved or self-approval missing."},
+    },
+)
+def approve_worklog_week(
+    payload: FacultyWorklogApprovalPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "faculty":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Faculty access required.")
+    try:
+        week_start_date = date.fromisoformat(payload.week_start_date)
+    except ValueError:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="week_start_date must be a valid ISO date (YYYY-MM-DD).")
+    return FacultyWorklogApprovalRecord(
+        **worklog_faculty_approval_service.approve_week(db, current_user, payload.intern_id, week_start_date)
+    )
+
+
+@router.post(
+    "/faculty/worklogs/reject",
+    response_model=FacultyWorklogApprovalRecord,
+    summary="Reject Weekly Worklog",
+    description="Reject an intern's weekly worklog with comments. Faculty only.",
+    response_description="The rejection record.",
+    responses={
+        **_401,
+        403: {"description": "Faculty access required or intern not assigned."},
+        404: {"description": "Intern not found."},
+        409: {"description": "Already reviewed or self-approval missing."},
+    },
+)
+def reject_worklog_week(
+    payload: FacultyWorklogRejectPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "faculty":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Faculty access required.")
+    try:
+        week_start_date = date.fromisoformat(payload.week_start_date)
+    except ValueError:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=422, detail="week_start_date must be a valid ISO date (YYYY-MM-DD).")
+    return FacultyWorklogApprovalRecord(
+        **worklog_faculty_approval_service.reject_week(
+            db, current_user, payload.intern_id, week_start_date, payload.comments or ""
+        )
+    )
+
+
+@router.get(
+    "/faculty/worklogs/pending",
+    response_model=list[FacultyWorklogApprovalRecord],
+    summary="List Pending Weekly Worklogs",
+    description="List all weeks with pending faculty approval for interns assigned to the current faculty member.",
+    response_description="List of pending approval records.",
+    responses={**_401},
+)
+def list_pending_worklogs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role != "faculty":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Faculty access required.")
+    return [
+        FacultyWorklogApprovalRecord(**r) for r in worklog_faculty_approval_service.list_pending_weeks(db, current_user)
+    ]
