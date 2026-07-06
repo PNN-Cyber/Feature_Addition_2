@@ -170,6 +170,11 @@ class User(Base):
         uselist=False,
         foreign_keys="[AllotmentResult.user_id]",
     )
+    student_coordinators: Mapped[List["StudentCoordinator"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="[StudentCoordinator.user_id]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -468,3 +473,36 @@ class AllotmentResult(Base):
 
     def __repr__(self) -> str:
         return f"<AllotmentResult(user_id={self.user_id}, opening_id={self.opening_id})>"
+
+
+# ── Student Coordinator Designation (from #120) ──────────────────────────────
+
+
+class StudentCoordinator(Base):
+    """Batch-wide student representative (intern)."""
+
+    __tablename__ = "student_coordinators"
+    __table_args__ = (UniqueConstraint("user_id", "batch_id", name="uq_student_coordinator_user_batch"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    assigned_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="student_coordinators", foreign_keys=[user_id])
+    batch: Mapped["Batch"] = relationship()
+    assigner: Mapped[Optional["User"]] = relationship(foreign_keys=[assigned_by])
+
+    def __repr__(self) -> str:
+        status = "active" if self.revoked_at is None else f"revoked {self.revoked_at}"
+        return f"<StudentCoordinator(user_id={self.user_id}, batch_id={self.batch_id}, {status})>"

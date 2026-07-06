@@ -26,6 +26,7 @@ from app.routers import (
     selector,
     skills,
     standup,
+    student_coordinators,
     teams,
     users,
     weekly_performance,
@@ -175,6 +176,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(allotment.router, prefix="/api")
+app.include_router(student_coordinators.router, prefix="/api")
 app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")

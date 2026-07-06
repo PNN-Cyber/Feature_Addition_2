@@ -7,6 +7,7 @@ from internship_activity_tracker.infrastructure.models import (
     MentorBatch,
     MentorGroup,
     ProjectOpening,
+    StudentCoordinator,
     Team,
     TeamMembership,
     User,
@@ -138,4 +139,20 @@ def allotment_result_to_dict(res: AllotmentResult) -> dict:
         "finalized_by": res.finalized_by,
         "finalizer_name": res.finalizer.name if res.finalizer else "",
         "finalized_at": res.finalized_at.isoformat() if res.finalized_at else "",
+    }
+
+
+def student_coordinator_to_dict(sc: StudentCoordinator) -> dict:
+    return {
+        "id": sc.id,
+        "user_id": sc.user_id,
+        "user_name": sc.user.name if sc.user else "",
+        "user_corpus_username": sc.user.corpus_username if sc.user else "",
+        "batch_id": sc.batch_id,
+        "batch_name": sc.batch.name if sc.batch else "",
+        "assigned_by": sc.assigned_by,
+        "assigner_name": sc.assigner.name if sc.assigner else "",
+        "assigned_at": sc.assigned_at.isoformat() if sc.assigned_at else "",
+        "revoked_at": sc.revoked_at.isoformat() if sc.revoked_at else "",
+        "is_active": sc.revoked_at is None,
     }
