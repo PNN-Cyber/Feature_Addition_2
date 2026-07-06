@@ -3,6 +3,7 @@
 DB-dependent tests are gated via conftest.py and require DATABASE_URL to be
 set to a live PostgreSQL instance.  Pure-logic tests run without any DB.
 """
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,7 @@ import pytest
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_user(role: str = "admin", user_id: int = 1, batch_id: int | None = None) -> MagicMock:
     u = MagicMock()
