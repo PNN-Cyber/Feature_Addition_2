@@ -42,7 +42,7 @@ def _make_dc(user_id: int = 2, batch_id: int = 10, revoked: bool = False) -> Mag
     dc.assigned_at.isoformat.return_value = "2026-01-01T00:00:00"
     dc.revoked_at = MagicMock() if revoked else None
     if revoked:
-        dc.revoked_at.isoformat.return_value = "2026-06-01T00:00:00"
+        dc.revoked_at.isoformat.return_value = "2026-06-01T00:00:00"  # pyrefly: ignore [missing-attribute]
     dc.user = _make_user(role="mentor", user_id=user_id)
     dc.batch = _make_batch(batch_id)
     dc.assigner = _make_user(role="admin", user_id=1)
