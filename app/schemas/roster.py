@@ -1,6 +1,7 @@
 from typing import Optional
 
 from pydantic import BaseModel, Field
+
 # pyrefly: ignore [missing-import]
 from app.schemas.volunteering import VolunteeringResponse
 
