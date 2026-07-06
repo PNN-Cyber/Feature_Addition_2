@@ -1,11 +1,17 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_allowed_gitlab_usernames, get_db, get_gitlab_client, require_mentor_or_admin
 
 # pyrefly: ignore [missing-import]
-from app.schemas.leaderboard import LeaderboardAnalyzeRequest, LeaderboardAnalyzeResponse, TeamResult, TeamsListResponse
+from app.schemas.leaderboard import (
+    LeaderboardAnalyzeRequest,
+    LeaderboardAnalyzeResponse,
+    MemberLeaderboardResponse,
+    TeamResult,
+    TeamsListResponse,
+)
 from internship_activity_tracker.application import leaderboard_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -61,3 +67,103 @@ def analyze_teams(
         db, client, body.teams, since=body.since, until=body.until, allowed_usernames=allowed_usernames
     )
     return LeaderboardAnalyzeResponse(teams=[TeamResult(**result) for result in results])
+
+
+@router.get(
+    "/members/teams/{team_id}",
+    response_model=MemberLeaderboardResponse,
+    summary="Analyze Team Member Leaderboard",
+    description=(
+        "Fetches GitLab activity for current members of one team and returns individuals ranked by score. "
+        "The score reuses the existing formula: commits×1 + merged_MRs×5 + total_MRs×2 + closed_issues×3. "
+        "Optionally filter activity by a date range using `since` and `until`. Mentor/admin only."
+    ),
+    response_description="Individual members ranked within the selected team.",
+    responses={**_401, **_403},
+)
+def analyze_team_members(
+    team_id: int,
+    since: str | None = Query(default=None, description="ISO 8601 start datetime."),
+    until: str | None = Query(default=None, description="ISO 8601 end datetime."),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+    allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
+) -> MemberLeaderboardResponse:
+    result = leaderboard_service.analyze_team_members(
+        db,
+        client,
+        current_user,
+        team_id,
+        since=since,
+        until=until,
+        allowed_usernames=allowed_usernames,
+    )
+    return MemberLeaderboardResponse(**result)
+
+
+@router.get(
+    "/members/batches/{batch_id}",
+    response_model=MemberLeaderboardResponse,
+    summary="Analyze Batch Member Leaderboard",
+    description=(
+        "Fetches GitLab activity for interns in one batch and returns individuals ranked by score. "
+        "The score reuses the existing formula: commits×1 + merged_MRs×5 + total_MRs×2 + closed_issues×3. "
+        "Optionally filter activity by a date range using `since` and `until`. Mentor/admin only."
+    ),
+    response_description="Individual members ranked within the selected batch.",
+    responses={**_401, **_403},
+)
+def analyze_batch_members(
+    batch_id: int,
+    since: str | None = Query(default=None, description="ISO 8601 start datetime."),
+    until: str | None = Query(default=None, description="ISO 8601 end datetime."),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+    allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
+) -> MemberLeaderboardResponse:
+    result = leaderboard_service.analyze_batch_members(
+        db,
+        client,
+        current_user,
+        batch_id,
+        since=since,
+        until=until,
+        allowed_usernames=allowed_usernames,
+    )
+    return MemberLeaderboardResponse(**result)
+
+
+@router.get(
+    "/members/colleges/{institution_id}",
+    response_model=MemberLeaderboardResponse,
+    summary="Analyze College Member Leaderboard",
+    description=(
+        "Fetches GitLab activity for interns in one institution and returns individuals ranked by score. "
+        "The score reuses the existing formula: commits×1 + merged_MRs×5 + total_MRs×2 + closed_issues×3. "
+        "Mentors only see interns from their assigned batches. "
+        "Optionally filter activity by a date range using `since` and `until`. Mentor/admin only."
+    ),
+    response_description="Individual members ranked within the selected college/institution.",
+    responses={**_401, **_403},
+)
+def analyze_college_members(
+    institution_id: str,
+    since: str | None = Query(default=None, description="ISO 8601 start datetime."),
+    until: str | None = Query(default=None, description="ISO 8601 end datetime."),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+    allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
+) -> MemberLeaderboardResponse:
+    result = leaderboard_service.analyze_college_members(
+        db,
+        client,
+        current_user,
+        institution_id,
+        since=since,
+        until=until,
+        allowed_usernames=allowed_usernames,
+    )
+    return MemberLeaderboardResponse(**result)
