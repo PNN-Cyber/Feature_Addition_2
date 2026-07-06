@@ -8,7 +8,9 @@ class WorklogApprovalRecord(BaseModel):
     user_id: int = Field(..., json_schema_extra={"example": 12})
     user_name: str = Field(default="", json_schema_extra={"example": "Alice"})
     user_corpus_username: str = Field(default="", json_schema_extra={"example": "alice123"})
-    week_start_date: str = Field(..., description="Monday of the ISO week.", json_schema_extra={"example": "2026-10-26"})
+    week_start_date: str = Field(
+        ..., description="Monday of the ISO week.", json_schema_extra={"example": "2026-10-26"}
+    )
     approved_by: int = Field(..., json_schema_extra={"example": 7})
     approver_name: str = Field(default="", json_schema_extra={"example": "Dr. Carol Faculty"})
     status: str = Field(..., json_schema_extra={"example": "pending"})
@@ -51,7 +53,9 @@ class WorkLogListResponse(BaseModel):
 
 class WorkLogUpsertPayload(BaseModel):
     summary: str = Field(
-        ..., description="Free-form description of what was worked on.", json_schema_extra={"example": "Fixed CI pipeline."}
+        ...,
+        description="Free-form description of what was worked on.",
+        json_schema_extra={"example": "Fixed CI pipeline."},
     )
     hours_spent: Optional[float] = Field(
         default=None, description="Optional hours logged for the day.", json_schema_extra={"example": 6.0}
