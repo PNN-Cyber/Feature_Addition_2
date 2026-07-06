@@ -40,6 +40,7 @@ def list_teams(
     description=(
         "Fetches GitLab activity for each member of each team and returns a ranked leaderboard. "
         "Each member gets a composite score: commits×1 + merged_MRs×5 + total_MRs×2 + closed_issues×3. "
+        "When review reciprocity stats are available, each member and team total also includes reciprocity_ratio. "
         "Teams are sorted by their total score descending. "
         "Optionally filter activity by a date range using `since` and `until`. Mentor/admin only."
     ),

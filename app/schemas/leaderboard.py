@@ -10,6 +10,11 @@ from pydantic import BaseModel, Field
 class TeamMember(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     username: str = Field(..., description="GitLab username of the team member.", example="alice_gl")
+    reciprocity_ratio: Optional[float] = Field(
+        default=None,
+        description="Review reciprocity ratio from review_reciprocity_stats, when available.",
+        example=0.75,
+    )
 
 
 class Team(BaseModel):
@@ -71,6 +76,11 @@ class MemberRow(BaseModel):
     issues_assigned: int = Field(default=0, example=2)
     # pyrefly: ignore [no-matching-overload]
     groups: int = Field(default=0, description="Number of GitLab groups the user belongs to.", example=2)
+    reciprocity_ratio: Optional[float] = Field(
+        default=None,
+        description="Review reciprocity ratio from review_reciprocity_stats, when available.",
+        example=0.75,
+    )
     # pyrefly: ignore [no-matching-overload]
     score: int = Field(
         default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47
@@ -107,6 +117,11 @@ class TeamTotals(BaseModel):
     issues_assigned: int = Field(default=0, example=5)
     # pyrefly: ignore [no-matching-overload]
     team_score: int = Field(default=0, description="Sum of all member scores.", example=152)
+    reciprocity_ratio: Optional[float] = Field(
+        default=None,
+        description="Average member review reciprocity ratio for the team, when available.",
+        example=0.8,
+    )
 
 
 class TeamResult(BaseModel):
