@@ -13,6 +13,8 @@ from app.schemas.attendance import (
     AttendanceListResponse,
     CheckInResponse,
     CheckOutResponse,
+    LunchEndResponse,
+    LunchStartResponse,
     QRCodeResponse,
     UserAttendanceListResponse,
 )
@@ -34,8 +36,11 @@ _401 = {401: {"description": "Corpus login required."}}
         "Only mentors and admins can perform check-ins. "
         "Returns an error if the intern is already checked in today."
     ),
-    # pyrefly: ignore [bad-argument-type]
-    responses={**_401, 403: {"description": "Not authorized."}, 409: {"description": "Already checked in today."}},
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+        409: {"description": "Already checked in today."},
+    },
 )
 def check_in(
     user_id: int,
@@ -55,8 +60,11 @@ def check_in(
         "Only mentors and admins can perform check-outs. "
         "Returns an error if the intern has not checked in or is already checked out."
     ),
-    # pyrefly: ignore [bad-argument-type]
-    responses={**_401, 403: {"description": "Not authorized."}, 409: {"description": "Not checked in or already checked out."}},
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+        409: {"description": "Not checked in or already checked out."},
+    },
 )
 def check_out(
     user_id: int,
@@ -64,6 +72,52 @@ def check_out(
     current_user: User = Depends(get_current_user),
 ):
     return attendance_service.check_out(db, current_user, user_id)
+
+
+@router.post(
+    "/lunch-start/{user_id}",
+    response_model=LunchStartResponse,
+    summary="Start Lunch Break",
+    description=(
+        "Record lunch break start for an intern. "
+        "The internship team scans the intern's QR code. "
+        "Only mentors and admins can perform this action."
+    ),
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+        409: {"description": "Invalid lunch start."},
+    },
+)
+def lunch_start(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return attendance_service.lunch_start(db, current_user, user_id)
+
+
+@router.post(
+    "/lunch-end/{user_id}",
+    response_model=LunchEndResponse,
+    summary="End Lunch Break",
+    description=(
+        "Record lunch break end for an intern. "
+        "The internship team scans the intern's QR code. "
+        "Only mentors and admins can perform this action."
+    ),
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+        409: {"description": "Invalid lunch end."},
+    },
+)
+def lunch_end(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return attendance_service.lunch_end(db, current_user, user_id)
 
 
 @router.get(
@@ -76,7 +130,6 @@ def check_out(
         "Mentors see records for their assigned batches. "
         "Admins see all records."
     ),
-    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_today_attendance(
@@ -95,17 +148,31 @@ def get_today_attendance(
         "Interns can only view their own history. "
         "Mentors and admins can view any user in their scope."
     ),
-    # pyrefly: ignore [bad-argument-type]
-    responses={**_401, 403: {"description": "Not authorized."}},
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+    },
 )
 def get_user_attendance(
     user_id: int,
-    start: date | None = Query(default=None, description="Start date (YYYY-MM-DD)."),
-    end: date | None = Query(default=None, description="End date (YYYY-MM-DD)."),
+    start: date | None = Query(
+        default=None,
+        description="Start date (YYYY-MM-DD).",
+    ),
+    end: date | None = Query(
+        default=None,
+        description="End date (YYYY-MM-DD).",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return attendance_service.get_user_attendance(db, current_user, user_id, start_date=start, end_date=end)
+    return attendance_service.get_user_attendance(
+        db,
+        current_user,
+        user_id,
+        start_date=start,
+        end_date=end,
+    )
 
 
 @router.get(
@@ -117,16 +184,27 @@ def get_user_attendance(
         "Defaults to today if no date is specified. "
         "Mentor/admin only."
     ),
-    # pyrefly: ignore [bad-argument-type]
-    responses={**_401, 403: {"description": "Not authorized."}},
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+    },
 )
 def get_batch_attendance(
     batch_id: int,
-    attendance_date: date | None = Query(default=None, alias="date", description="Date (YYYY-MM-DD). Defaults to today."),
+    attendance_date: date | None = Query(
+        default=None,
+        alias="date",
+        description="Date (YYYY-MM-DD). Defaults to today.",
+    ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return attendance_service.get_batch_attendance(db, current_user, batch_id, attendance_date=attendance_date)
+    return attendance_service.get_batch_attendance(
+        db,
+        current_user,
+        batch_id,
+        attendance_date=attendance_date,
+    )
 
 
 @router.get(
@@ -134,11 +212,11 @@ def get_batch_attendance(
     response_model=QRCodeResponse,
     summary="Get QR Payload",
     description=(
-        "Returns the QR code payload data (user_id and corpus_username) for an intern. "
-        "Used by the frontend to generate QR codes for attendance scanning. "
-        "Interns can only get their own QR data; mentors/admins can get anyone's."
+        "Returns the QR code payload data (user_id and corpus_username) "
+        "for an intern. Used by the frontend to generate QR codes for "
+        "attendance scanning. Interns can only get their own QR data; "
+        "mentors/admins can get anyone's."
     ),
-    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_qr_payload(

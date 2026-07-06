@@ -13,9 +13,7 @@ from internship_activity_tracker.infrastructure.models import AttendanceLog, Use
 
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
-        select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
-        .where(User.id == user_id)
+        select(User).options(selectinload(User.batch), selectinload(User.team)).where(User.id == user_id)
     )
     if user is None:
         raise NotFoundError("User not found.")
@@ -35,6 +33,21 @@ def _ensure_can_access_intern(actor: User, target_user: User) -> None:
 
 
 def _attendance_to_dict(record: AttendanceLog) -> dict:
+    net_work_duration = ""
+
+    if record.logout_time:
+        worked = record.logout_time - record.login_time
+
+        if record.lunch_start_time and record.lunch_end_time:
+            worked -= record.lunch_end_time - record.lunch_start_time
+
+        total_seconds = int(worked.total_seconds())
+
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+
+        net_work_duration = f"{hours:02}:{minutes:02}"
+
     return {
         "id": record.id,
         "user_id": record.user_id,
@@ -42,7 +55,10 @@ def _attendance_to_dict(record: AttendanceLog) -> dict:
         "corpus_username": record.user.corpus_username if record.user else "",
         "date": str(record.date),
         "login_time": record.login_time.isoformat() if record.login_time else "",
+        "lunch_start_time": record.lunch_start_time.isoformat() if record.lunch_start_time else "",
+        "lunch_end_time": record.lunch_end_time.isoformat() if record.lunch_end_time else "",
         "logout_time": record.logout_time.isoformat() if record.logout_time else "",
+        "net_work_duration": net_work_duration,
         "scanned_by": record.scanned_by,
         "scanned_by_name": record.scanner.name if record.scanner else "",
     }
@@ -61,9 +77,7 @@ def check_in(session: Session, actor: User, target_user_id: int) -> dict:
         )
     )
     if existing is not None:
-        raise ConflictError(
-            f"{target.name} is already checked in today at {existing.login_time.strftime('%H:%M')}."
-        )
+        raise ConflictError(f"{target.name} is already checked in today at {existing.login_time.strftime('%H:%M')}.")
 
     now = datetime.now()
     record = AttendanceLog(
@@ -102,17 +116,112 @@ def check_out(session: Session, actor: User, target_user_id: int) -> dict:
     if record is None:
         raise ConflictError(f"{target.name} has not checked in today.")
     if record.logout_time is not None:
-        raise ConflictError(
-            f"{target.name} already checked out today at {record.logout_time.strftime('%H:%M')}."
-        )
+        raise ConflictError(f"{target.name} already checked out today at {record.logout_time.strftime('%H:%M')}.")
 
     now = datetime.now()
     record.logout_time = now
+
+    if record.lunch_start_time and record.lunch_end_time and record.lunch_end_time < record.lunch_start_time:
+        raise ConflictError("Lunch end must be after lunch start.")
+
     session.flush()
 
     return {
         "status": "ok",
         "message": f"Check-out recorded for {target.name} at {now.strftime('%H:%M')}.",
+        "record": _attendance_to_dict(record),
+    }
+
+
+def lunch_start(session: Session, actor: User, target_user_id: int) -> dict:
+    require_role(actor, "mentor", "admin")
+
+    target = _get_user(session, target_user_id)
+    _ensure_can_access_intern(actor, target)
+
+    today = date.today()
+
+    record = session.scalar(
+        select(AttendanceLog)
+        .options(
+            selectinload(AttendanceLog.user),
+            selectinload(AttendanceLog.scanner),
+        )
+        .where(
+            AttendanceLog.user_id == target_user_id,
+            AttendanceLog.date == today,
+        )
+    )
+
+    if record is None:
+        raise ConflictError(f"{target.name} has not checked in today.")
+
+    if record.logout_time is not None:
+        raise ConflictError("Cannot start lunch after check-out.")
+
+    if record.lunch_start_time is not None:
+        raise ConflictError("Lunch has already started.")
+
+    now = datetime.now()
+
+    if now <= record.login_time:
+        raise ConflictError("Lunch must start after check-in.")
+
+    record.lunch_start_time = now
+    session.flush()
+    session.refresh(record, attribute_names=["user", "scanner"])
+
+    return {
+        "status": "ok",
+        "message": f"Lunch started for {target.name} at {now.strftime('%H:%M')}.",
+        "record": _attendance_to_dict(record),
+    }
+
+
+def lunch_end(session: Session, actor: User, target_user_id: int) -> dict:
+    require_role(actor, "mentor", "admin")
+
+    target = _get_user(session, target_user_id)
+    _ensure_can_access_intern(actor, target)
+
+    today = date.today()
+
+    record = session.scalar(
+        select(AttendanceLog)
+        .options(
+            selectinload(AttendanceLog.user),
+            selectinload(AttendanceLog.scanner),
+        )
+        .where(
+            AttendanceLog.user_id == target_user_id,
+            AttendanceLog.date == today,
+        )
+    )
+
+    if record is None:
+        raise ConflictError(f"{target.name} has not checked in today.")
+
+    if record.lunch_start_time is None:
+        raise ConflictError("Lunch has not started.")
+
+    if record.lunch_end_time is not None:
+        raise ConflictError("Lunch has already ended.")
+
+    if record.logout_time is not None:
+        raise ConflictError("Cannot end lunch after check-out.")
+
+    now = datetime.now()
+
+    if now <= record.lunch_start_time:
+        raise ConflictError("Lunch end must be after lunch start.")
+
+    record.lunch_end_time = now
+    session.flush()
+    session.refresh(record, attribute_names=["user", "scanner"])
+
+    return {
+        "status": "ok",
+        "message": f"Lunch ended for {target.name} at {now.strftime('%H:%M')}.",
         "record": _attendance_to_dict(record),
     }
 
@@ -134,9 +243,7 @@ def get_today_attendance(session: Session, actor: User) -> dict:
             select(AttendanceLog)
             .options(selectinload(AttendanceLog.user), selectinload(AttendanceLog.scanner))
             .where(AttendanceLog.date == today)
-            .where(AttendanceLog.user_id.in_(
-                select(User.id).where(User.batch_id.in_(batch_ids))
-            ))
+            .where(AttendanceLog.user_id.in_(select(User.id).where(User.batch_id.in_(batch_ids))))
             .order_by(AttendanceLog.login_time)
         ).all()
     else:
@@ -209,9 +316,7 @@ def get_batch_attendance(
         select(AttendanceLog)
         .options(selectinload(AttendanceLog.user), selectinload(AttendanceLog.scanner))
         .where(AttendanceLog.date == target_date)
-        .where(AttendanceLog.user_id.in_(
-            select(User.id).where(User.batch_id == batch_id)
-        ))
+        .where(AttendanceLog.user_id.in_(select(User.id).where(User.batch_id == batch_id)))
         .order_by(AttendanceLog.login_time)
     ).all()
 

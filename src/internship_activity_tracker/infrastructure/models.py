@@ -322,11 +322,16 @@ class MentorGroupMember(Base):
 
 class AttendanceLog(Base):
     """
-    Daily attendance check-in/check-out record.
+    Daily attendance record.
 
-    One row per user per day.  login_time is recorded when a mentor/admin scans
-    the intern's QR code at check-in; logout_time is set at check-out.  If
-    logout_time remains NULL at end-of-day it is treated as "still checked in".
+     One row per user per day.
+
+     login_time records the morning check-in.
+     lunch_start_time records the lunch checkout (optional).
+     lunch_end_time records the return from lunch (optional).
+     logout_time records the end-of-day checkout.
+
+     If logout_time remains NULL at end-of-day, the intern is treated as still checked in.
     """
 
     __tablename__ = "attendance_logs"
@@ -335,12 +340,46 @@ class AttendanceLog(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     date: Mapped[date] = mapped_column(Date, nullable=False)
-    login_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    logout_time: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    scanned_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
 
-    user: Mapped["User"] = relationship(back_populates="attendance_logs", foreign_keys=[user_id])
-    scanner: Mapped["User"] = relationship(back_populates="scanned_attendance_logs", foreign_keys=[scanned_by])
+    login_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    lunch_start_time: Mapped[Optional[datetime]] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    lunch_end_time: Mapped[Optional[datetime]] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    logout_time: Mapped[Optional[datetime]] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    scanned_by: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="attendance_logs",
+        foreign_keys=[user_id],
+    )
+
+    scanner: Mapped["User"] = relationship(
+        back_populates="scanned_attendance_logs",
+        foreign_keys=[scanned_by],
+    )
 
     def __repr__(self) -> str:
-        return f"<AttendanceLog(user_id={self.user_id}, date={self.date}, login={self.login_time}, logout={self.logout_time})>"
+        return (
+            f"<AttendanceLog("
+            f"user_id={self.user_id}, "
+            f"date={self.date}, "
+            f"login={self.login_time}, "
+            f"lunch_start={self.lunch_start_time}, "
+            f"lunch_end={self.lunch_end_time}, "
+            f"logout={self.logout_time})>"
+        )
