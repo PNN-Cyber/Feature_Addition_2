@@ -4,6 +4,15 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from internship_activity_tracker.application.activity_point_service import (
+    ACTIVITY_KEYS,
+    assign_nba_attributes,
+    create_activity_point_entry,
+    evaluate_activity_point_entry,
+    get_activity_coverage_for_batch,
+    get_activity_coverage_for_user,
+    get_nba_attributes,
+)
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
 from internship_activity_tracker.application.exceptions import ForbiddenError
@@ -16,17 +25,8 @@ from internship_activity_tracker.application.team_service import (
     list_teams,
 )
 from internship_activity_tracker.application.user_service import set_self_batch
-from internship_activity_tracker.application.activity_point_service import (
-    ACTIVITY_KEYS,
-    assign_nba_attributes,
-    create_activity_point_entry,
-    evaluate_activity_point_entry,
-    get_activity_coverage_for_batch,
-    get_activity_coverage_for_user,
-    get_nba_attributes,
-)
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import NBAGraduateAttribute, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import TeamMembership, User
 
 
 @pytest.fixture()

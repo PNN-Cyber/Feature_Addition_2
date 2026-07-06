@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field
 
 class ActivityPointEntryPayload(BaseModel):
     activity_key: str = Field(
-        ..., description="One of the predefined Activity Point Programme activity names.", json_schema_extra={"example": "Develop a sustainable water management system"}
+        ...,
+        description="One of the predefined Activity Point Programme activity names.",
+        json_schema_extra={"example": "Develop a sustainable water management system"},
     )
     duration_hours: Optional[float] = Field(
         default=None,
@@ -42,13 +44,17 @@ class NBAGraduateAttributeRecord(BaseModel):
     id: int = Field(..., json_schema_extra={"example": 1})
     code: str = Field(..., json_schema_extra={"example": "GA1"})
     name: str = Field(..., json_schema_extra={"example": "Engineering Knowledge"})
-    description: str = Field(default="", json_schema_extra={"example": "Apply engineering fundamentals to solve problems."})
+    description: str = Field(
+        default="", json_schema_extra={"example": "Apply engineering fundamentals to solve problems."}
+    )
 
 
 class ActivityPointEntryRecord(BaseModel):
     id: int = Field(..., json_schema_extra={"example": 1})
     user_id: int = Field(..., json_schema_extra={"example": 12})
-    activity_key: str = Field(..., json_schema_extra={"example": "Prepare/implement plan to improve education quality in a village"})
+    activity_key: str = Field(
+        ..., json_schema_extra={"example": "Prepare/implement plan to improve education quality in a village"}
+    )
     duration_hours: Optional[float] = Field(default=None, json_schema_extra={"example": 45.0})
     evidence_description: str = Field(default="", json_schema_extra={"example": "Report link or notes."})
     status: str = Field(..., json_schema_extra={"example": "draft"})
@@ -72,7 +78,9 @@ class NBAAttributeCoverageRecord(BaseModel):
     attribute_id: int = Field(..., json_schema_extra={"example": 1})
     code: str = Field(..., json_schema_extra={"example": "GA1"})
     name: str = Field(..., json_schema_extra={"example": "Engineering Knowledge"})
-    description: str = Field(default="", json_schema_extra={"example": "Apply engineering fundamentals to solve problems."})
+    description: str = Field(
+        default="", json_schema_extra={"example": "Apply engineering fundamentals to solve problems."}
+    )
     usage_count: int = Field(..., json_schema_extra={"example": 2})
 
 

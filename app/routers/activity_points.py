@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -7,8 +9,8 @@ from app.dependencies import get_current_user, get_db
 # pyrefly: ignore [missing-import]
 from app.schemas.activity_points import (
     ActivityPointEntryListResponse,
-    ActivityPointEntryRecord,
     ActivityPointEntryPayload,
+    ActivityPointEntryRecord,
     ActivityPointReportResponse,
     EvaluateActivityPointEntryPayload,
     NBAGraduateAttributeListResponse,
@@ -19,7 +21,7 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Activity Points"])
 
-_401 = {401: {"description": "Corpus login required."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
 
 
 @router.get(
@@ -49,7 +51,9 @@ def create_activity_point_entry(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return ActivityPointEntryRecord(**activity_point_service.create_activity_point_entry(db, current_user, payload.model_dump()))
+    return ActivityPointEntryRecord(
+        **activity_point_service.create_activity_point_entry(db, current_user, payload.model_dump())
+    )
 
 
 @router.patch(
@@ -115,7 +119,9 @@ def list_nba_attributes(db: Session = Depends(get_db), current_user: User = Depe
     responses={**_401, 404: {"description": "User not found."}},
 )
 def get_user_report(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return ActivityPointReportResponse(**activity_point_service.get_activity_coverage_for_user(db, current_user, user_id))
+    return ActivityPointReportResponse(
+        **activity_point_service.get_activity_coverage_for_user(db, current_user, user_id)
+    )
 
 
 @router.get(
@@ -129,4 +135,6 @@ def get_user_report(user_id: int, db: Session = Depends(get_db), current_user: U
     responses={**_401, 404: {"description": "Batch not found."}},
 )
 def get_batch_report(batch_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return ActivityPointReportResponse(**activity_point_service.get_activity_coverage_for_batch(db, current_user, batch_id))
+    return ActivityPointReportResponse(
+        **activity_point_service.get_activity_coverage_for_batch(db, current_user, batch_id)
+    )

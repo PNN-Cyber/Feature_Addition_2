@@ -8,6 +8,7 @@ Create Date: 2026-10-27 00:00:00
 from __future__ import annotations
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "20261027_000001"
@@ -46,8 +47,16 @@ def upgrade() -> None:
     op.create_table(
         "activity_attribute_tags",
         sa.Column("id", sa.Integer(), primary_key=True, index=True),
-        sa.Column("activity_point_entry_id", sa.Integer(), sa.ForeignKey("activity_point_entries.id", ondelete="CASCADE"), nullable=False, index=True),
-        sa.Column("attribute_id", sa.Integer(), sa.ForeignKey("nba_graduate_attributes.id"), nullable=False, index=True),
+        sa.Column(
+            "activity_point_entry_id",
+            sa.Integer(),
+            sa.ForeignKey("activity_point_entries.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+        sa.Column(
+            "attribute_id", sa.Integer(), sa.ForeignKey("nba_graduate_attributes.id"), nullable=False, index=True
+        ),
         sa.UniqueConstraint("activity_point_entry_id", "attribute_id", name="uq_activity_attribute_tag"),
     )
 

@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from internship_activity_tracker.application.access import can_access_batch, require_admin, require_role
+from internship_activity_tracker.application.access import can_access_batch, require_role
 from internship_activity_tracker.application.exceptions import AppError, ForbiddenError, NotFoundError
 from internship_activity_tracker.infrastructure.models import (
     ActivityAttributeTag,
@@ -32,18 +32,66 @@ ACTIVITY_KEYS = [
     "Contribute to a national-level government initiative (Digital India/Skill India/Swachh Bharat, etc.)",
 ]
 NBA_ATTRIBUTE_SEED_DATA = [
-    {"code": "GA1", "name": "Engineering Knowledge", "description": "Apply engineering fundamentals, mathematics, and science to solve practical problems."},
-    {"code": "GA2", "name": "Problem Analysis", "description": "Identify, formulate, and analyze complex engineering problems using appropriate tools and techniques."},
-    {"code": "GA3", "name": "Design and Development", "description": "Design solutions, systems, and components to meet specified requirements under realistic constraints."},
-    {"code": "GA4", "name": "Investigation of Complex Problems", "description": "Investigate complex problems using research, experimentation, and data analysis methods."},
-    {"code": "GA5", "name": "Modern Tool Usage", "description": "Use current engineering tools, software, and technologies effectively and responsibly."},
-    {"code": "GA6", "name": "Engineer and Society", "description": "Understand the impact of engineering solutions on society, culture, and public welfare."},
-    {"code": "GA7", "name": "Environment and Sustainability", "description": "Apply environmental and sustainability principles to engineering practice."},
-    {"code": "GA8", "name": "Ethics", "description": "Demonstrate professional ethics, integrity, and accountability in engineering decisions."},
-    {"code": "GA9", "name": "Individual and Team Work", "description": "Work effectively as an individual and in multidisciplinary teams to accomplish common goals."},
-    {"code": "GA10", "name": "Communication", "description": "Communicate engineering ideas clearly and effectively through oral, written, and visual means."},
-    {"code": "GA11", "name": "Project Management", "description": "Plan, manage, and execute projects using appropriate management methods and tools."},
-    {"code": "GA12", "name": "Life-long Learning", "description": "Demonstrate the ability to engage in ongoing learning and adapt to changing technical and professional environments."},
+    {
+        "code": "GA1",
+        "name": "Engineering Knowledge",
+        "description": "Apply engineering fundamentals, mathematics, and science to solve practical problems.",
+    },
+    {
+        "code": "GA2",
+        "name": "Problem Analysis",
+        "description": "Identify, formulate, and analyze complex engineering problems using appropriate tools and techniques.",
+    },
+    {
+        "code": "GA3",
+        "name": "Design and Development",
+        "description": "Design solutions, systems, and components to meet specified requirements under realistic constraints.",
+    },
+    {
+        "code": "GA4",
+        "name": "Investigation of Complex Problems",
+        "description": "Investigate complex problems using research, experimentation, and data analysis methods.",
+    },
+    {
+        "code": "GA5",
+        "name": "Modern Tool Usage",
+        "description": "Use current engineering tools, software, and technologies effectively and responsibly.",
+    },
+    {
+        "code": "GA6",
+        "name": "Engineer and Society",
+        "description": "Understand the impact of engineering solutions on society, culture, and public welfare.",
+    },
+    {
+        "code": "GA7",
+        "name": "Environment and Sustainability",
+        "description": "Apply environmental and sustainability principles to engineering practice.",
+    },
+    {
+        "code": "GA8",
+        "name": "Ethics",
+        "description": "Demonstrate professional ethics, integrity, and accountability in engineering decisions.",
+    },
+    {
+        "code": "GA9",
+        "name": "Individual and Team Work",
+        "description": "Work effectively as an individual and in multidisciplinary teams to accomplish common goals.",
+    },
+    {
+        "code": "GA10",
+        "name": "Communication",
+        "description": "Communicate engineering ideas clearly and effectively through oral, written, and visual means.",
+    },
+    {
+        "code": "GA11",
+        "name": "Project Management",
+        "description": "Plan, manage, and execute projects using appropriate management methods and tools.",
+    },
+    {
+        "code": "GA12",
+        "name": "Life-long Learning",
+        "description": "Demonstrate the ability to engage in ongoing learning and adapt to changing technical and professional environments.",
+    },
 ]
 VALID_STATUSES = {"draft", "submitted", "evaluated"}
 MAX_POINTS = 20
@@ -69,7 +117,11 @@ def _assert_points(points_awarded: int | None) -> None:
 
 def _ensure_nba_attributes_seeded(session: Session) -> None:
     existing_codes = set(session.scalars(select(NBAGraduateAttribute.code)).all())
-    missing_attributes = [NBAGraduateAttribute(**attribute_data) for attribute_data in NBA_ATTRIBUTE_SEED_DATA if attribute_data["code"] not in existing_codes]
+    missing_attributes = [
+        NBAGraduateAttribute(**attribute_data)
+        for attribute_data in NBA_ATTRIBUTE_SEED_DATA
+        if attribute_data["code"] not in existing_codes
+    ]
     if missing_attributes:
         session.add_all(missing_attributes)
         session.flush()
@@ -140,7 +192,8 @@ def _assert_access_to_entry(session: Session, actor: User, entry: ActivityPointE
     if actor.role == "admin":
         return
     if actor.role == "mentor":
-        if not can_access_batch(session, actor, entry.user.batch_id):
+        batch_id = entry.user.batch_id
+        if batch_id is None or not can_access_batch(session, actor, batch_id):
             raise ForbiddenError("You do not have access to this activity entry.")
         return
     if actor.role == "intern" and actor.id == entry.user_id:
@@ -205,8 +258,10 @@ def get_activity_coverage_for_user(session: Session, actor: User, user_id: int) 
     target_user = session.get(User, user_id)
     if target_user is None:
         raise NotFoundError("User not found.")
-    if actor.role == "mentor" and not can_access_batch(session, actor, target_user.batch_id):
-        raise ForbiddenError("You do not have access to this user report.")
+    if actor.role == "mentor":
+        batch_id = target_user.batch_id
+        if batch_id is None or not can_access_batch(session, actor, batch_id):
+            raise ForbiddenError("You do not have access to this user report.")
     if actor.role == "intern" and actor.id != user_id:
         raise ForbiddenError("You do not have permission to view this report.")
 
@@ -230,9 +285,13 @@ def get_activity_coverage_for_user(session: Session, actor: User, user_id: int) 
     ).all()
 
     total_points = session.scalar(
-        select(func.coalesce(func.sum(ActivityPointEntry.points_awarded), 0)).where(ActivityPointEntry.user_id == user_id)
+        select(func.coalesce(func.sum(ActivityPointEntry.points_awarded), 0)).where(
+            ActivityPointEntry.user_id == user_id
+        )
     )
-    total_entries = session.scalar(select(func.count(ActivityPointEntry.id)).where(ActivityPointEntry.user_id == user_id))
+    total_entries = session.scalar(
+        select(func.count(ActivityPointEntry.id)).where(ActivityPointEntry.user_id == user_id)
+    )
 
     return {
         "user_id": user_id,
@@ -278,10 +337,14 @@ def get_activity_coverage_for_batch(session: Session, actor: User, batch_id: int
     ).all()
 
     total_points = session.scalar(
-        select(func.coalesce(func.sum(ActivityPointEntry.points_awarded), 0)).join(User, ActivityPointEntry.user_id == User.id).where(User.batch_id == batch_id)
+        select(func.coalesce(func.sum(ActivityPointEntry.points_awarded), 0))
+        .join(User, ActivityPointEntry.user_id == User.id)
+        .where(User.batch_id == batch_id)
     )
     total_entries = session.scalar(
-        select(func.count(ActivityPointEntry.id)).join(User, ActivityPointEntry.user_id == User.id).where(User.batch_id == batch_id)
+        select(func.count(ActivityPointEntry.id))
+        .join(User, ActivityPointEntry.user_id == User.id)
+        .where(User.batch_id == batch_id)
     )
 
     return {

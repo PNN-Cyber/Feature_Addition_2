@@ -11,12 +11,10 @@ from contextlib import contextmanager
 from functools import lru_cache
 from typing import Generator
 
-from sqlalchemy import create_engine
-
 from dotenv import load_dotenv
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-
 
 load_dotenv()
 
