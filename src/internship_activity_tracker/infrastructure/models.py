@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -317,3 +317,35 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── WorklogFacultyApproval ──────────────────────────────────────────────────────
+
+
+class WorklogFacultyApproval(Base):
+    """
+    Tracks faculty approval/rejection of an intern's weekly worklogs.
+
+    Design decisions
+    ────────────────
+    • One row per (intern, week_start_date).
+    • A week transitions from pending -> approved/rejected.
+    • approved_by references the faculty user id.
+    """
+
+    __tablename__ = "worklog_faculty_approvals"
+    __table_args__ = (UniqueConstraint("user_id", "week_start_date", name="uq_worklog_faculty_approval"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    week_start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    approved_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
+    comments: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    faculty: Mapped[Optional["User"]] = relationship("User", foreign_keys=[approved_by])
+
+    def __repr__(self) -> str:
+        return f"<WorklogFacultyApproval(user_id={self.user_id}, week={self.week_start_date}, status={self.status})>"

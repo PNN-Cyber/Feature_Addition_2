@@ -1,13 +1,15 @@
 import os
+from datetime import date
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from internship_activity_tracker.application import user_service
+from internship_activity_tracker.application import user_service, worklog_faculty_approval_service
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import User, WorklogFacultyApproval
 
 
 @pytest.fixture()
@@ -150,3 +152,173 @@ def test_list_assigned_interns_empty_when_no_assignments(session):
     result = user_service.list_assigned_interns(session, faculty)
 
     assert result == []
+
+
+# ── worklog faculty approval ──────────────────────────────────────────────────
+
+
+def test_approve_week_success(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+    week = date(2026, 6, 1)
+
+    result = worklog_faculty_approval_service.approve_week(session, faculty, intern.id, week)
+
+    assert result["status"] == "approved"
+    assert result["user_id"] == intern.id
+    assert result["approved_by"] == faculty.id
+
+
+def test_reject_week_success(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+    week = date(2026, 6, 1)
+
+    result = worklog_faculty_approval_service.reject_week(session, faculty, intern.id, week, "Missing worklogs")
+
+    assert result["status"] == "rejected"
+    assert result["comments"] == "Missing worklogs"
+    assert result["approved_by"] == faculty.id
+
+
+def test_non_faculty_cannot_approve(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+
+    with pytest.raises(ForbiddenError):
+        worklog_faculty_approval_service.approve_week(session, admin, intern.id, date(2026, 6, 1))
+
+
+def test_wrong_faculty_assignment_blocked(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty1 = _make_user(session, "Faculty1", "faculty1", role="faculty")
+    faculty2 = _make_user(session, "Faculty2", "faculty2", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty1.id)
+
+    with pytest.raises(ForbiddenError):
+        worklog_faculty_approval_service.approve_week(session, faculty2, intern.id, date(2026, 6, 1))
+
+
+def test_missing_self_approval_blocks(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+
+    with patch(
+        "internship_activity_tracker.application.worklog_faculty_approval_service._is_week_ready_for_faculty_approval",
+        return_value=False,
+    ):
+        with pytest.raises(ConflictError):
+            worklog_faculty_approval_service.approve_week(session, faculty, intern.id, date(2026, 6, 1))
+
+
+# ── list_pending_weeks ──────────────────────────────────────────────────────
+
+
+def test_list_pending_weeks_returns_matching(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+    worklog_faculty_approval_service.approve_week(session, faculty, intern.id, date(2026, 6, 1))
+    worklog_faculty_approval_service.reject_week(session, faculty, intern.id, date(2026, 6, 8), "late")
+    pending_week = date(2026, 6, 15)
+    approval = WorklogFacultyApproval(user_id=intern.id, week_start_date=pending_week, status="pending")
+    session.add(approval)
+    session.flush()
+
+    result = worklog_faculty_approval_service.list_pending_weeks(session, faculty)
+
+    assert len(result) == 1
+    assert result[0]["week_start_date"] == pending_week.isoformat()
+
+
+def test_list_pending_weeks_empty_when_no_pending(session):
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    result = worklog_faculty_approval_service.list_pending_weeks(session, faculty)
+    assert result == []
+
+
+def test_list_pending_weeks_forbids_non_faculty(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    with pytest.raises(ForbiddenError):
+        worklog_faculty_approval_service.list_pending_weeks(session, admin)
+
+
+# ── duplicate prevention ─────────────────────────────────────────────────────
+
+
+def test_approve_week_blocks_duplicate(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+    worklog_faculty_approval_service.approve_week(session, faculty, intern.id, date(2026, 6, 1))
+
+    with pytest.raises(ConflictError):
+        worklog_faculty_approval_service.approve_week(session, faculty, intern.id, date(2026, 6, 1))
+
+
+def test_reject_week_blocks_duplicate(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+    worklog_faculty_approval_service.reject_week(session, faculty, intern.id, date(2026, 6, 1), "missing")
+
+    with pytest.raises(ConflictError):
+        worklog_faculty_approval_service.reject_week(session, faculty, intern.id, date(2026, 6, 1), "retry")
+
+
+# ── future week blocking ─────────────────────────────────────────────────────
+
+
+def test_approve_week_blocks_future_week(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+
+    with pytest.raises(ConflictError):
+        worklog_faculty_approval_service.approve_week(session, faculty, intern.id, date(2099, 1, 1))
+
+
+def test_reject_week_blocks_future_week(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty = _make_user(session, "Faculty", "faculty1", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty.id)
+
+    with pytest.raises(ConflictError):
+        worklog_faculty_approval_service.reject_week(session, faculty, intern.id, date(2099, 1, 1), "future")
+
+
+# ── non-faculty rejection ───────────────────────────────────────────────────
+
+
+def test_non_faculty_cannot_reject(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+
+    with pytest.raises(ForbiddenError):
+        worklog_faculty_approval_service.reject_week(session, admin, intern.id, date(2026, 6, 1), "nope")
+
+
+# ── wrong faculty for rejection ─────────────────────────────────────────────
+
+
+def test_wrong_faculty_assignment_blocked_for_reject(session):
+    admin = _make_user(session, "Admin", "admin", role="admin")
+    faculty1 = _make_user(session, "Faculty1", "faculty1", role="faculty")
+    faculty2 = _make_user(session, "Faculty2", "faculty2", role="faculty")
+    intern = _make_user(session, "Intern", "intern1", role="intern")
+    user_service.assign_faculty(session, admin, intern.id, faculty1.id)
+
+    with pytest.raises(ForbiddenError):
+        worklog_faculty_approval_service.reject_week(session, faculty2, intern.id, date(2026, 6, 1), "not yours")
