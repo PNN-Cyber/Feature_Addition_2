@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,35 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── DeadlineIntervention ─────────────────────────────────────────────────────
+
+
+class DeadlineIntervention(Base):
+    """Correction workflow record for a detected deadline-miss pattern."""
+
+    __tablename__ = "deadline_interventions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    deadline_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open", index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    batch: Mapped["Batch"] = relationship("Batch")
+    creator: Mapped["User"] = relationship("User", foreign_keys=[created_by])
+
+    def __repr__(self) -> str:
+        return (
+            f"<DeadlineIntervention(intern_id={self.intern_id}, "
+            f"deadline_type='{self.deadline_type}', status='{self.status}')>"
+        )
