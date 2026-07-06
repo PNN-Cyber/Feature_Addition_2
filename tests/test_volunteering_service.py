@@ -23,7 +23,7 @@ from internship_activity_tracker.application.volunteering_service import (
     update_volunteering,
 )
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import MentorBatch, User, Volunteering
+from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, User, Volunteering
 
 
 @pytest.fixture()
@@ -142,6 +142,8 @@ def test_only_interns_can_modify_entries(session):
 
 
 def test_mentor_and_admin_can_view_read_only_profile_entries(session):
+    session.add(Batch(id=10, name="Batch 10"))
+    session.flush()
     intern = _make_user(session, "Intern", batch_id=10)
     mentor = _make_user(session, "Mentor", role="mentor")
     admin = _make_user(session, "Admin", role="admin")
