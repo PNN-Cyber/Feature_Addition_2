@@ -3,30 +3,33 @@ ORM models for the Internship Activity Tracker.
 
 Tables
 ──────
-  batches          — internship cohorts  (e.g. "Summer 2025")
-  teams            — teams within a batch  (globally unique names)
-                       • start_date / end_date track team lifetime
-                       • end_date auto-set when the last member leaves
-  users            — intern / mentor / admin accounts
-  team_memberships — full history: which user was in which team and when
-                       • joined_at / left_at track exact membership duration
-                       • left_at = NULL  →  currently active in this team
-                       • rows are NEVER deleted — history is permanent
-  mentor_batches   — many-to-many: which batches a mentor can access
-                       • rows are KEPT even if user role changes back to intern
-  mentor_groups    — named intern collections created by mentors
-                       • one group belongs to exactly one batch
-                       • at least 1 member required; auto-deleted when last member leaves
-                       • names are unique per (mentor, batch) pair
-  mentor_group_members — many-to-many: which interns are in a mentor group
-                       • unique (group_id, user_id)
-                       • cascade-deleted when the group or user is deleted
+  batches                     — internship cohorts  (e.g. "Summer 2025")
+  teams                       — teams within a batch  (globally unique names)
+                                 • start_date / end_date track team lifetime
+                                 • end_date auto-set when the last member leaves
+  users                       — intern / mentor / admin accounts
+  team_memberships            — full history: which user was in which team and when
+                                 • joined_at / left_at track exact membership duration
+                                 • left_at = NULL  →  currently active in this team
+                                 • rows are NEVER deleted — history is permanent
+  mentor_batches              — many-to-many: which batches a mentor can access
+                                 • rows are KEPT even if user role changes back to intern
+  mentor_groups               — named intern collections created by mentors
+                                 • one group belongs to exactly one batch
+                                 • at least 1 member required; auto-deleted when last member leaves
+                                 • names are unique per (mentor, batch) pair
+  mentor_group_members        — many-to-many: which interns are in a mentor group
+                                 • unique (group_id, user_id)
+                                 • cascade-deleted when the group or user is deleted
+  supervisor_evaluations      — one mentor evaluation per (intern, mentor, batch)
+  supervisor_evaluation_ratings — per-parameter rating rows linked to an evaluation
+                                 • unique (evaluation_id, parameter_key)
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +155,16 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    evaluations_as_intern: Mapped[List["SupervisorEvaluation"]] = relationship(
+        back_populates="intern",
+        foreign_keys="[SupervisorEvaluation.intern_id]",
+        cascade="all, delete-orphan",
+    )
+    evaluations_as_mentor: Mapped[List["SupervisorEvaluation"]] = relationship(
+        back_populates="mentor",
+        foreign_keys="[SupervisorEvaluation.mentor_id]",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +318,77 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluation ──────────────────────────────────────────────────────
+
+
+class SupervisorEvaluation(Base):
+    """
+    A mentor's evaluation of an intern within a specific batch.
+
+    Design decisions
+    ────────────────
+    • Unique constraint on (intern_id, mentor_id, batch_id) — one evaluation
+      row per mentor per intern per batch.  The mentor may update individual
+      parameter ratings at any time by patching the child rating rows.
+    • submitted_at is set on first submission and updated on every update.
+    • Parameter ratings are stored as child rows in supervisor_evaluation_ratings
+      — this avoids wide columns and makes adding new parameters trivial.
+    """
+
+    __tablename__ = "supervisor_evaluations"
+    __table_args__ = (
+        UniqueConstraint("intern_id", "mentor_id", "batch_id", name="uq_supervisor_evaluation"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id], back_populates="evaluations_as_intern")
+    mentor: Mapped["User"] = relationship("User", foreign_keys=[mentor_id], back_populates="evaluations_as_mentor")
+    batch: Mapped["Batch"] = relationship("Batch")
+    ratings: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluation(intern_id={self.intern_id}, mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+
+
+# ── SupervisorEvaluationRating ────────────────────────────────────────────────
+
+
+class SupervisorEvaluationRating(Base):
+    """
+    A single parameter rating within a SupervisorEvaluation.
+
+    • unique(evaluation_id, parameter_key) — one rating per parameter per evaluation.
+    • parameter_key and rating are plain strings validated at the service layer
+      against evaluation_constants.VALID_PARAMETER_KEYS and VALID_RATINGS.
+    """
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (
+        UniqueConstraint("evaluation_id", "parameter_key", name="uq_evaluation_rating"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("supervisor_evaluations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parameter_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    rating: Mapped[str] = mapped_column(String(50), nullable=False)
+
+    evaluation: Mapped["SupervisorEvaluation"] = relationship(back_populates="ratings")
+
+    def __repr__(self) -> str:
+        return (
+            f"<SupervisorEvaluationRating("
+            f"evaluation_id={self.evaluation_id}, "
+            f"parameter_key='{self.parameter_key}', "
+            f"rating='{self.rating}')>"
+        )
