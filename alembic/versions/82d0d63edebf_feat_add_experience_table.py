@@ -1,8 +1,8 @@
+"""feat: add experience table"""
+
 import sqlalchemy as sa
 
 from alembic import op
-
-"""feat: add experience table"""
 
 revision = "82d0d63edebf"
 down_revision = "6679f17adbb4"
