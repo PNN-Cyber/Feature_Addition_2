@@ -134,6 +134,7 @@ class TestGetReciprocityStat:
         mock_stat.reciprocity_ratio = 0.9
         session.scalar.return_value = mock_stat
         result = get_reciprocity_stat(session, user_id=1)
+        assert result is not None
         assert result.reciprocity_ratio == 0.9
         # Verify ordering
         call_args = session.scalar.call_args[0][0]
