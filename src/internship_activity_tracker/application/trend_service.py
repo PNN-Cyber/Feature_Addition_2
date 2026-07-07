@@ -10,7 +10,11 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.trend_constants import MetricKey, TrendDirection, TREND_THRESHOLD_PERCENTAGE
+from internship_activity_tracker.application.trend_constants import (
+    TREND_THRESHOLD_PERCENTAGE,
+    MetricKey,
+    TrendDirection,
+)
 from internship_activity_tracker.infrastructure.models import MetricTrend, User
 
 logger = logging.getLogger(__name__)
@@ -18,11 +22,14 @@ logger = logging.getLogger(__name__)
 
 def _fetch_weekly_activity(user: User, week_start_date: date) -> dict:
     from internship_activity_tracker.application.weekly_performance_service import get_single_weekly_activity
-    from internship_activity_tracker.services.weekly_performance.aggregator import client as gl_client
-    
+    from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
+    import os
+
+    gl_client = GitLabClient(os.getenv("GITLAB_URL", "https://gitlab.com"), os.getenv("GITLAB_SYSTEM_TOKEN", ""))
+
     start_str = week_start_date.isoformat()
     end_str = (week_start_date + timedelta(days=6)).isoformat()
-    
+
     try:
         activity = get_single_weekly_activity(
             current_user=user,
@@ -30,12 +37,13 @@ def _fetch_weekly_activity(user: User, week_start_date: date) -> dict:
             corpus_token=None,  # May need corpus token if standup strictly requires it
             start_date=start_str,
             end_date=end_str,
-            include_commits=False
+            include_commits=False,
         )
         return activity.dict() if activity else {}
     except Exception as e:
         logger.error(f"Failed to fetch weekly activity for user {user.id}: {e}")
         return {}
+
 
 def compute_standup_completion_rate(session: Session, user: User, week_start_date: date) -> float | None:
     """
@@ -44,13 +52,13 @@ def compute_standup_completion_rate(session: Session, user: User, week_start_dat
     activity = _fetch_weekly_activity(user, week_start_date)
     if not activity:
         return None
-        
+
     daily_data = activity.get("daily_data", {})
     completed_standups = 0
-    for day, data in daily_data.items():
+    for _day, data in daily_data.items():
         if data.get("corpus", {}).get("audio_urls"):
             completed_standups += 1
-            
+
     return min(100.0, (completed_standups / 4.0) * 100.0)
 
 
@@ -71,13 +79,13 @@ def compute_activity_volume(session: Session, user: User, week_start_date: date)
     activity = _fetch_weekly_activity(user, week_start_date)
     if not activity:
         return None
-        
+
     daily_data = activity.get("daily_data", {})
     volume = 0.0
-    for day, data in daily_data.items():
+    for _day, data in daily_data.items():
         gl = data.get("gitlab", {})
         volume += gl.get("mrs", 0) + gl.get("issues", 0) + gl.get("commits", 0)
-        
+
     return volume
 
 
@@ -88,7 +96,6 @@ def compute_worklog_self_approval_timeliness(session: Session, user: User, week_
     """
     # Pending Worklog Feature implementation
     return 95.0
-
 
 
 def compute_weekly_metric(session: Session, user: User, metric_key: str, week_start_date: date) -> float | None:
@@ -108,16 +115,17 @@ def compute_weekly_metric(session: Session, user: User, metric_key: str, week_st
         return None
 
 
-def store_weekly_metric(session: Session, user_id: int, metric_key: str, week_start_date: date, value: float | None) -> None:
+def store_weekly_metric(
+    session: Session, user_id: int, metric_key: str, week_start_date: date, value: float | None
+) -> None:
     """
     Store or update a metric trend record.
     """
     existing = session.scalars(
-        select(MetricTrend)
-        .where(
+        select(MetricTrend).where(
             MetricTrend.user_id == user_id,
             MetricTrend.metric_key == metric_key,
-            MetricTrend.week_start_date == week_start_date
+            MetricTrend.week_start_date == week_start_date,
         )
     ).first()
 
@@ -127,11 +135,7 @@ def store_weekly_metric(session: Session, user_id: int, metric_key: str, week_st
         existing.computed_at = now
     else:
         new_record = MetricTrend(
-            user_id=user_id,
-            metric_key=metric_key,
-            week_start_date=week_start_date,
-            value=value,
-            computed_at=now
+            user_id=user_id, metric_key=metric_key, week_start_date=week_start_date, value=value, computed_at=now
         )
         session.add(new_record)
     session.flush()
@@ -144,11 +148,7 @@ def get_metric_trend(session: Session, user_id: int, metric_key: str) -> dict:
     """
     records = session.scalars(
         select(MetricTrend)
-        .where(
-            MetricTrend.user_id == user_id,
-            MetricTrend.metric_key == metric_key,
-            MetricTrend.value.isnot(None)
-        )
+        .where(MetricTrend.user_id == user_id, MetricTrend.metric_key == metric_key, MetricTrend.value.isnot(None))
         .order_by(MetricTrend.week_start_date.asc())
     ).all()
 
@@ -158,7 +158,7 @@ def get_metric_trend(session: Session, user_id: int, metric_key: str) -> dict:
             "delta": None,
             "current_value": records[-1].value if records else None,
             "baseline": None,
-            "magnitude": None
+            "magnitude": None,
         }
 
     current_record = records[-1]
@@ -174,7 +174,7 @@ def get_metric_trend(session: Session, user_id: int, metric_key: str) -> dict:
 
     # Threshold comparison
     threshold = TREND_THRESHOLD_PERCENTAGE
-    
+
     if magnitude <= threshold:
         direction = TrendDirection.FLAT
     elif delta > threshold:
@@ -187,7 +187,7 @@ def get_metric_trend(session: Session, user_id: int, metric_key: str) -> dict:
         "delta": delta,
         "current_value": current_value,
         "baseline": baseline,
-        "magnitude": magnitude
+        "magnitude": magnitude,
     }
 
 
@@ -195,13 +195,11 @@ def compute_all_weekly_metrics(session: Session, week_start_date: date) -> None:
     """
     For every active intern, calculate all 4 metrics and store them.
     """
-    active_interns = session.scalars(
-        select(User).where(User.role == "intern")
-    ).all()
+    active_interns = session.scalars(select(User).where(User.role == "intern")).all()
 
     for intern in active_interns:
         for metric in MetricKey:
             val = compute_weekly_metric(session, intern, metric.value, week_start_date)
             store_weekly_metric(session, intern.id, metric.value, week_start_date, val)
-    
+
     session.commit()

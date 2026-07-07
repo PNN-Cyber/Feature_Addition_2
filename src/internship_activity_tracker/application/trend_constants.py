@@ -24,6 +24,7 @@ class TrendDirection(str, Enum):
     DECLINING = "DECLINING"
     UNKNOWN = "UNKNOWN"
 
+
 # Threshold for trend direction (percentage points or raw value depending on the metric)
 # Proposed 5% threshold
 TREND_THRESHOLD_PERCENTAGE = 5.0

@@ -283,19 +283,23 @@ def get_supporting_signals(
     learning_signals: list[str] = []
 
     # ── Trend Signals (Issue #95) ─────────────────────────────────────────────
-    from internship_activity_tracker.application.trend_service import get_metric_trend
     from internship_activity_tracker.application.trend_constants import MetricKey, TrendDirection
+    from internship_activity_tracker.application.trend_service import get_metric_trend
 
     trend_signals: list[str] = []
     for metric_key in MetricKey:
         trend = get_metric_trend(session, intern_id, metric_key.value)
         direction = trend.get("direction")
-        if direction != TrendDirection.UNKNOWN:
+        if direction is not None and direction != TrendDirection.UNKNOWN:
             delta = trend.get("delta")
-            symbol = "↑" if direction == TrendDirection.IMPROVING else ("↓" if direction == TrendDirection.DECLINING else "→")
+            symbol = (
+                "↑"
+                if direction == TrendDirection.IMPROVING
+                else ("↓" if direction == TrendDirection.DECLINING else "→")
+            )
             trend_str = f"Trend ({metric_key.value.replace('_', ' ').title()}): {symbol} {direction.value.title()} ({delta:+.1f}%)"
             trend_signals.append(trend_str)
-            
+
             # Append trend to specific signals
             if metric_key == MetricKey.STANDUP_COMPLETION_RATE:
                 corpus_signals.append(trend_str)
@@ -324,5 +328,5 @@ def get_supporting_signals(
         "trends": {
             "description": "Trend-based (Week-over-Week) Data Signals for Supervisor Evaluation Rubric Parameters",
             "signals": trend_signals or None,
-        }
+        },
     }

@@ -100,4 +100,3 @@ class SupportingSignalsResponse(BaseModel):
     gitlab: SignalSource
     learning: SignalSource
     trends: SignalSource
-
