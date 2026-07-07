@@ -7,6 +7,7 @@ from shapely import wkb
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Degree,
     Hackathon,
     HackathonLocation,
     HackathonPhase,
@@ -31,6 +32,15 @@ def batch_to_dict(batch: Batch) -> dict:
         "team_count": len(batch.teams),
         "member_count": len(batch.users),
         "team_change_enabled": batch.team_change_enabled,
+    }
+
+
+def degree_to_dict(degree: Degree) -> dict:
+    return {
+        "id": degree.id,
+        "name": degree.name,
+        "level": degree.level or "",
+        "active": degree.active,
     }
 
 
@@ -60,6 +70,8 @@ def user_to_dict(user: User) -> dict:
         "global_username": user.global_username or "",
         "global_email": user.global_email or "",
         "date_of_joining": user.date_of_joining or "",
+        "degree_id": user.degree_id,
+        "degree_name": user.degree.name if user.degree else "",
         "role": user.role,
         "team_id": user.team_id,
         "team_name": user.team.name if user.team else "",
