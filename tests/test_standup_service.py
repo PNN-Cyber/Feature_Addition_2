@@ -1,3 +1,6 @@
+from unittest.mock import MagicMock
+from sqlalchemy.orm import Session
+
 from typing import Any, cast
 
 from internship_activity_tracker.application.standup_service import (
@@ -238,8 +241,10 @@ def test_load_cached_user_audios_force_refresh_replaces_stale_cache(monkeypatch)
         fake_fetch,
     )
 
+    session = MagicMock(spec=Session)
+
     audios_by_user, _, stats = _load_cached_user_audios(
-        None,
+        session,
         actor,
         "token",
         [actor],
