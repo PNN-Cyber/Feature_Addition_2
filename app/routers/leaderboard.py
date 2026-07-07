@@ -1,12 +1,19 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_allowed_gitlab_usernames, get_db, get_gitlab_client, require_mentor_or_admin
 
 # pyrefly: ignore [missing-import]
-from app.schemas.leaderboard import LeaderboardAnalyzeRequest, LeaderboardAnalyzeResponse, TeamResult, TeamsListResponse
+from app.schemas.leaderboard import (
+    BatchMembersResponse,
+    LeaderboardAnalyzeRequest,
+    LeaderboardAnalyzeResponse,
+    TeamResult,
+    TeamsListResponse,
+)
 from internship_activity_tracker.application import leaderboard_service
+from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Leaderboard"])
@@ -61,3 +68,34 @@ def analyze_teams(
         db, client, body.teams, since=body.since, until=body.until, allowed_usernames=allowed_usernames
     )
     return LeaderboardAnalyzeResponse(teams=[TeamResult(**result) for result in results])
+
+
+@router.get(
+    "/batches/{batch_id}/members",
+    response_model=BatchMembersResponse,
+    summary="Within-Batch Member Leaderboard",
+    description=(
+        "Ranks all interns in a batch against each other by score, regardless of which team "
+        "they're on. Mentor must be scoped to the batch (via mentor_batches), or admin. "
+        "Optionally filter activity by date range using `since` and `until`."
+    ),
+    response_description="Individual interns in the batch, ranked by score descending.",
+    responses={
+        **_401,
+        **_403,
+        502: {"description": "GitLab API error while fetching member data."},
+    },
+)
+def batch_member_leaderboard(
+    batch_id: int,
+    since: str | None = None,
+    until: str | None = None,
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+) -> BatchMembersResponse:
+    if not can_access_batch(db, current_user, batch_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mentor is not scoped to this batch.")
+
+    members = leaderboard_service.analyze_batch_members(db, client, batch_id, since=since, until=until)
+    return BatchMembersResponse(batch_id=batch_id, members=members)
