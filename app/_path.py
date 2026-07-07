@@ -10,6 +10,7 @@ for _path in (_BACKEND_DIR, _SRC_DIR):
         sys.path.insert(0, _path)
 
 try:
+    # pyrefly: ignore [missing-module-attribute]
     from dotenv import load_dotenv
 except Exception:
 
