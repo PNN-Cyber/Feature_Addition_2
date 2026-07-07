@@ -136,7 +136,7 @@ Interactive docs are available at `/docs` (Swagger UI) when the server is runnin
 | `POST /api/weekly-performance/single` | Weekly Performance | Weekly activity for the logged-in intern |
 | `POST /api/weekly-performance/batch` | Weekly Performance | Weekly activity for a list of interns (mentor/admin) |
 | `GET /api/selector` | Selector | Scoped tree of batches/teams/users for UI dropdowns |
-| `GET /api/health` | — | Health check (requires auth) |
+| `GET /api/health` | — | Health check (unauthenticated; reports connection details when auth is present) |
 
 ---
 
