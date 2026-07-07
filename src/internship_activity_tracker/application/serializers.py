@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    DeadlineMissEvent,
+    ImprovementPlan,
     MentorBatch,
     MentorGroup,
+    SkillAssessment,
     Team,
     TeamMembership,
     User,
@@ -82,6 +85,46 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
         "interns": [user_to_dict(m.user) for m in group.members if m.user],
+    }
+
+
+def skill_assessment_to_dict(assessment: SkillAssessment) -> dict:
+    from app.schemas.skills import PROFICIENCY_LABELS
+
+    return {
+        "id": assessment.id,
+        "user_id": assessment.user_id,
+        "skill_name": assessment.skill_name,
+        "phase": assessment.phase,
+        "proficiency": assessment.proficiency,
+        "proficiency_label": PROFICIENCY_LABELS.get(assessment.proficiency, ""),
+        "assessed_by": assessment.assessed_by,
+        "assessed_by_name": assessment.assessor.name if assessment.assessor else "",
+        "created_at": assessment.created_at.isoformat() if assessment.created_at else "",
+    }
+
+
+def improvement_plan_to_dict(plan: ImprovementPlan) -> dict:
+    return {
+        "id": plan.id,
+        "user_id": plan.user_id,
+        "deadline_type": plan.deadline_type,
+        "status": plan.status,
+        "acknowledged_at": plan.acknowledged_at.isoformat() if plan.acknowledged_at else None,
+        "corrected_at": plan.corrected_at.isoformat() if plan.corrected_at else None,
+        "consecutive_ontime_threshold": plan.consecutive_ontime_threshold,
+        "consecutive_ontime_count_at_resolution": plan.consecutive_ontime_count_at_resolution,
+        "created_at": plan.created_at.isoformat() if plan.created_at else "",
+    }
+
+
+def deadline_miss_event_to_dict(event: DeadlineMissEvent) -> dict:
+    return {
+        "id": event.id,
+        "user_id": event.user_id,
+        "deadline_type": event.deadline_type,
+        "missed_at": event.missed_at.isoformat() if event.missed_at else "",
+        "was_ontime_next": event.was_ontime_next,
     }
 
 
