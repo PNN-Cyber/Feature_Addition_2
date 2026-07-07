@@ -21,12 +21,14 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  supervisor_evaluation_ratings — manual mentor ratings for supervisor
+                       evaluation parameters
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +154,16 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    supervisor_ratings_received: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="intern",
+        foreign_keys="[SupervisorEvaluationRating.intern_id]",
+        cascade="all, delete-orphan",
+    )
+    supervisor_ratings_given: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="mentor",
+        foreign_keys="[SupervisorEvaluationRating.mentor_id]",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +317,48 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluationRating ───────────────────────────────────────────────
+
+
+class SupervisorEvaluationRating(Base):
+    """Manual mentor rating for a supervisor evaluation parameter."""
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (
+        UniqueConstraint(
+            "intern_id",
+            "mentor_id",
+            "batch_id",
+            "parameter_key",
+            name="uq_supervisor_evaluation_rating_parameter",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    parameter_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    rating: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+    intern: Mapped["User"] = relationship(
+        "User",
+        foreign_keys=[intern_id],
+        back_populates="supervisor_ratings_received",
+    )
+    mentor: Mapped["User"] = relationship(
+        "User",
+        foreign_keys=[mentor_id],
+        back_populates="supervisor_ratings_given",
+    )
+    batch: Mapped["Batch"] = relationship("Batch")
+
+    def __repr__(self) -> str:
+        return (
+            f"<SupervisorEvaluationRating(intern_id={self.intern_id}, "
+            f"mentor_id={self.mentor_id}, parameter_key='{self.parameter_key}', rating='{self.rating}')>"
+        )
