@@ -21,12 +21,16 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  skill_assessments — two-phase (baseline / final) self-assessed skill levels
+                       • one rating per (user, skill, phase) — unique constraint
+                       • a phase is immutable once submitted (bookend "before"/"after")
+                       • powers baseline-vs-final growth comparison
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +156,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    skill_assessments: Mapped[List["SkillAssessment"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +312,51 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SkillAssessment ───────────────────────────────────────────────────────────
+
+
+class SkillAssessment(Base):
+    """
+    A timestamped, self-assessed skill proficiency captured once per phase.
+
+    Purpose
+    ───────
+    Unlike the flat, mutable current-skills list, this table records a
+    two-phase, bookend assessment so growth over the internship can be
+    measured:
+      • phase = "baseline" — captured at/near internship kickoff
+      • phase = "final"    — captured near internship completion
+
+    Design decisions
+    ────────────────
+    • Proficiency uses the same scale as the skills vocabulary —
+      beginner / intermediate / advanced / expert.
+    • One rating per (user, skill, phase) — enforced by a DB unique
+      constraint.  A phase's assessment is IMMUTABLE once submitted:
+      the service layer refuses to overwrite an existing phase, matching
+      the one-time "before"/"after" nature of the assessment.
+    • assessed_at is the submission timestamp, used to order and audit
+      the two phases.
+    • This is explicitly SELF-assessed and is not an objective/graded
+      evaluation — it is the intern's own growth narrative.
+    """
+
+    __tablename__ = "skill_assessments"
+    __table_args__ = (UniqueConstraint("user_id", "skill_name", "phase", name="uq_skill_assessment_phase"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    skill_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[str] = mapped_column(String(20), nullable=False)  # beginner/intermediate/advanced/expert
+    phase: Mapped[str] = mapped_column(String(10), nullable=False)  # baseline / final
+    assessed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="skill_assessments")
+
+    def __repr__(self) -> str:
+        return (
+            f"<SkillAssessment(user_id={self.user_id}, skill_name='{self.skill_name}', "
+            f"phase='{self.phase}', proficiency='{self.proficiency}')>"
+        )
