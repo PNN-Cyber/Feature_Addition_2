@@ -38,6 +38,8 @@ total_coverage.txt
 # Secrets & config (never commit)
 .env
 .streamlit/secrets.toml
+*.jks
+*.keystore
 
 # Logs
 *.log
