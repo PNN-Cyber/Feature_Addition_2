@@ -14,6 +14,7 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
+    allotment,
     auth,
     batches,
     compliance,
@@ -50,6 +51,10 @@ _TAGS = [
         "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data.",
     },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
+    {
+        "name": "Allotment",
+        "description": "Structured project opening preferences and skill-fit based batch allotment.",
+    },
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
     {
         "name": "Compliance",
@@ -175,6 +180,7 @@ app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
+app.include_router(allotment.router, prefix="/api/allotment")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
