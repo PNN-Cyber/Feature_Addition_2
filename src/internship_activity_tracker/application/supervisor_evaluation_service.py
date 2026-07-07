@@ -18,6 +18,7 @@ from internship_activity_tracker.infrastructure.models import (
 RATING_VALUES = ("needs_improvement", "satisfactory", "good", "excellent")
 PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE = "gives_professional_appearance"
 PARAMETER_KEY_SHOWS_GOOD_JUDGMENT = "shows_good_judgment"
+PARAMETER_KEY_DEMONSTRATES_CREATIVITY = "demonstrates_creativity"
 
 
 class SupervisorEvaluationParameterDefinition(TypedDict):
@@ -42,6 +43,16 @@ PARAMETERS: dict[str, SupervisorEvaluationParameterDefinition] = {
             "merge_request_scope_and_risk",
             "review_discussion_technical_decisions",
             "project_assessment_concept_application",
+        ],
+    },
+    PARAMETER_KEY_DEMONSTRATES_CREATIVITY: {
+        "parameter_key": PARAMETER_KEY_DEMONSTRATES_CREATIVITY,
+        "label": "Demonstrates creativity/originality",
+        "description": "Brings novel approaches or ideas rather than only following instructions.",
+        "supporting_signal_keys": [
+            "commit_and_mr_originality",
+            "voluntary_tooling_or_automation_contributions",
+            "project_submission_originality",
         ],
     },
 }
@@ -157,6 +168,33 @@ def _supporting_signals_for_parameter(parameter_key: str) -> list[dict[str, Any]
                 "signal_key": "project_assessment_concept_application",
                 "label": "Project assessment concept application",
                 "description": "Use project-based assessments for correct application of learned concepts.",
+                "source": "learning.swecha.org",
+                "availability": "pending_learning_integration",
+                "read_only": True,
+            },
+        ]
+    if parameter_key == PARAMETER_KEY_DEMONSTRATES_CREATIVITY:
+        return [
+            {
+                "signal_key": "commit_and_mr_originality",
+                "label": "Commit/MR originality",
+                "description": "Use commit messages and merge request descriptions for evidence of novel approaches.",
+                "source": "code.swecha.org",
+                "availability": "available_when_gitlab_activity_exists",
+                "read_only": True,
+            },
+            {
+                "signal_key": "voluntary_tooling_or_automation_contributions",
+                "label": "Voluntary tooling/automation contributions",
+                "description": "Use repository activity for contributions to tooling or automation beyond assigned tasks.",
+                "source": "code.swecha.org",
+                "availability": "available_when_gitlab_activity_exists",
+                "read_only": True,
+            },
+            {
+                "signal_key": "project_submission_originality",
+                "label": "Project submission originality",
+                "description": "Use project submissions for originality relative to templated or boilerplate solutions.",
                 "source": "learning.swecha.org",
                 "availability": "pending_learning_integration",
                 "read_only": True,

@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from internship_activity_tracker.application.batch_service import create_batch
 from internship_activity_tracker.application.exceptions import ConflictError
 from internship_activity_tracker.application.supervisor_evaluation_service import (
+    PARAMETER_KEY_DEMONSTRATES_CREATIVITY,
     PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE,
     PARAMETER_KEY_SHOWS_GOOD_JUDGMENT,
     create_evaluation,
@@ -190,3 +191,74 @@ class TestSupervisorEvaluationShowsGoodJudgment:
         assert judgment["label"] == "Shows good judgment"
         assert judgment["supporting_signals"][0]["source"] == "code.swecha.org"
         assert judgment["supporting_signals"][2]["source"] == "learning.swecha.org"
+
+
+class TestSupervisorEvaluationDemonstratesCreativity:
+    def test_parameter_metadata_exposes_demonstrates_creativity_label_scale_and_signals(self):
+        parameters = parameter_metadata()
+        creativity = next(
+            item for item in parameters if item["parameter_key"] == PARAMETER_KEY_DEMONSTRATES_CREATIVITY
+        )
+
+        assert creativity["label"] == "Demonstrates creativity/originality"
+        assert creativity["description"] == "Brings novel approaches or ideas rather than only following instructions."
+        assert creativity["scale"] == ["needs_improvement", "satisfactory", "good", "excellent"]
+        assert "commit_and_mr_originality" in creativity["supporting_signal_keys"]
+        assert "voluntary_tooling_or_automation_contributions" in creativity["supporting_signal_keys"]
+        assert "project_submission_originality" in creativity["supporting_signal_keys"]
+        assert all(signal["read_only"] is True for signal in creativity["supporting_signals"])
+
+    def test_mentor_can_rate_demonstrates_creativity(self, session):
+        admin = _make_user(session, "Admin", "admin")
+        batch = _make_batch(session, admin)
+        mentor = _make_user(session, "Mentor", "mentor", batch_id=batch["id"])
+        intern = _make_user(session, "Intern", "intern", batch_id=batch["id"])
+        _give_batch_access(session, mentor, batch["id"])
+
+        evaluation = create_evaluation(
+            session,
+            mentor,
+            intern_id=intern.id,
+            ratings=_rating("excellent", parameter_key=PARAMETER_KEY_DEMONSTRATES_CREATIVITY),
+        )
+
+        assert evaluation["ratings"][0]["parameter_key"] == PARAMETER_KEY_DEMONSTRATES_CREATIVITY
+        assert evaluation["ratings"][0]["label"] == "Demonstrates creativity/originality"
+        assert evaluation["ratings"][0]["rating"] == "excellent"
+        assert evaluation["ratings"][0]["supporting_signals"][0]["source"] == "code.swecha.org"
+
+    def test_read_only_view_includes_demonstrates_creativity_label(self, session):
+        admin = _make_user(session, "Admin", "admin")
+        batch = _make_batch(session, admin)
+        mentor = _make_user(session, "Mentor", "mentor", batch_id=batch["id"])
+        intern = _make_user(session, "Intern", "intern", batch_id=batch["id"])
+        _give_batch_access(session, mentor, batch["id"])
+        created = create_evaluation(
+            session,
+            mentor,
+            intern_id=intern.id,
+            ratings=_rating("satisfactory", parameter_key=PARAMETER_KEY_DEMONSTRATES_CREATIVITY),
+        )
+
+        evaluation = get_evaluation(session, intern, created["id"])
+
+        assert evaluation["ratings"][0]["label"] == "Demonstrates creativity/originality"
+        assert evaluation["ratings"][0]["scale"] == ["needs_improvement", "satisfactory", "good", "excellent"]
+        assert evaluation["ratings"][0]["supporting_signals"][2]["source"] == "learning.swecha.org"
+
+    def test_form_for_intern_includes_demonstrates_creativity_supporting_signals(self, session):
+        admin = _make_user(session, "Admin", "admin")
+        batch = _make_batch(session, admin)
+        mentor = _make_user(session, "Mentor", "mentor", batch_id=batch["id"])
+        intern = _make_user(session, "Intern", "intern", batch_id=batch["id"])
+        _give_batch_access(session, mentor, batch["id"])
+
+        form = form_for_intern(session, mentor, intern.id)
+        creativity = next(
+            item for item in form["parameters"] if item["parameter_key"] == PARAMETER_KEY_DEMONSTRATES_CREATIVITY
+        )
+
+        assert creativity["label"] == "Demonstrates creativity/originality"
+        assert creativity["supporting_signals"][0]["source"] == "code.swecha.org"
+        assert creativity["supporting_signals"][1]["source"] == "code.swecha.org"
+        assert creativity["supporting_signals"][2]["source"] == "learning.swecha.org"
