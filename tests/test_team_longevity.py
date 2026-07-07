@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.dependencies import get_current_user, get_db
-from app.main import app
+from app.dependencies import get_current_user, get_db  # pyrefly: ignore [missing-import]
+from app.main import app  # pyrefly: ignore [missing-import]
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch
 from internship_activity_tracker.application.team_longevity_service import get_team_longevity_for_batch
