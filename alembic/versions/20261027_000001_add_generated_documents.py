@@ -32,10 +32,14 @@ def upgrade() -> None:
         sa.Column("created_at", sa.String(), nullable=False),
     )
     op.create_index(op.f("ix_generated_documents_id"), "generated_documents", ["id"], unique=False)
-    op.create_index(op.f("ix_generated_documents_document_type"), "generated_documents", ["document_type"], unique=False)
+    op.create_index(
+        op.f("ix_generated_documents_document_type"), "generated_documents", ["document_type"], unique=False
+    )
     op.create_index(op.f("ix_generated_documents_user_id"), "generated_documents", ["user_id"], unique=False)
     op.create_index(op.f("ix_generated_documents_batch_id"), "generated_documents", ["batch_id"], unique=False)
-    op.create_index(op.f("ix_generated_documents_created_by_id"), "generated_documents", ["created_by_id"], unique=False)
+    op.create_index(
+        op.f("ix_generated_documents_created_by_id"), "generated_documents", ["created_by_id"], unique=False
+    )
 
 
 def downgrade() -> None:

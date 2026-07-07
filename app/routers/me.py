@@ -79,6 +79,7 @@ def set_my_batch(
     summary="Get My Faculty Certificates",
     description="Returns every faculty certificate issued to the current user.",
     response_description="List of faculty certificates.",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_my_faculty_certificates(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):

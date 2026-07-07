@@ -200,10 +200,24 @@ class MentorAccessListResponse(BaseModel):
 
 class FacultyCertificateIssuePayload(BaseModel):
     batch_id: int = Field(..., description="Batch this certificate applies to.", json_schema_extra={"example": 1})
-    assigned_intern_count: int | None = Field(default=None, description="Count of interns assigned to the faculty member during this batch.", json_schema_extra={"example": 6})
-    weekly_approval_count: int | None = Field(default=None, description="Count of weekly approvals rendered by the faculty member.", json_schema_extra={"example": 12})
-    site_visit_count: int | None = Field(default=None, description="Count of site visits conducted by the faculty member.", json_schema_extra={"example": 3})
-    seminar_committee_count: int | None = Field(default=None, description="Count of seminar or viva committee participations.", json_schema_extra={"example": 2})
+    assigned_intern_count: int | None = Field(
+        default=None,
+        description="Count of interns assigned to the faculty member during this batch.",
+        json_schema_extra={"example": 6},
+    )
+    weekly_approval_count: int | None = Field(
+        default=None,
+        description="Count of weekly approvals rendered by the faculty member.",
+        json_schema_extra={"example": 12},
+    )
+    site_visit_count: int | None = Field(
+        default=None,
+        description="Count of site visits conducted by the faculty member.",
+        json_schema_extra={"example": 3},
+    )
+    seminar_committee_count: int | None = Field(
+        default=None, description="Count of seminar or viva committee participations.", json_schema_extra={"example": 2}
+    )
 
 
 class FacultyCertificateRecord(BaseModel):
@@ -212,7 +226,9 @@ class FacultyCertificateRecord(BaseModel):
     user_id: int = Field(..., json_schema_extra={"example": 10})
     batch_id: int | None = Field(default=None, json_schema_extra={"example": 1})
     verification_code: str | None = Field(default=None, json_schema_extra={"example": "FAC-20260707-ABC123"})
-    storage_url: str | None = Field(default=None, json_schema_extra={"example": "/api/users/10/faculty-certificates/1/download"})
+    storage_url: str | None = Field(
+        default=None, json_schema_extra={"example": "/api/users/10/faculty-certificates/1/download"}
+    )
     created_at: str = Field(..., json_schema_extra={"example": "2026-07-07"})
     created_by_id: int | None = Field(default=None, json_schema_extra={"example": 1})
     payload: dict = Field(default_factory=dict)

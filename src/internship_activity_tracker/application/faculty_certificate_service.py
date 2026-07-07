@@ -7,12 +7,17 @@ from datetime import date
 from html import escape
 from typing import Any
 
-from sqlalchemy import inspect, text
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
-from internship_activity_tracker.infrastructure.models import Batch, GeneratedDocument, MentorGroup, MentorGroupMember, User
+from internship_activity_tracker.infrastructure.models import (
+    Batch,
+    GeneratedDocument,
+    MentorGroup,
+    MentorGroupMember,
+    User,
+)
 
 
 def generate_verification_code(issued_on: str | None = None) -> str:
@@ -128,8 +133,16 @@ def _count_seminar_committee_participations(session: Session, faculty_user_id: i
     return _count_from_known_tables(
         session,
         (
-            ("seminar_viva_committee_members", ("faculty_id", "mentor_id", "committee_member_id", "user_id"), ("batch_id",)),
-            ("seminar_viva_evaluations", ("faculty_id", "mentor_id", "committee_member_id", "evaluator_id"), ("batch_id",)),
+            (
+                "seminar_viva_committee_members",
+                ("faculty_id", "mentor_id", "committee_member_id", "user_id"),
+                ("batch_id",),
+            ),
+            (
+                "seminar_viva_evaluations",
+                ("faculty_id", "mentor_id", "committee_member_id", "evaluator_id"),
+                ("batch_id",),
+            ),
             ("viva_evaluations", ("faculty_id", "mentor_id", "committee_member_id", "evaluator_id"), ("batch_id",)),
             ("seminar_evaluations", ("faculty_id", "mentor_id", "committee_member_id", "evaluator_id"), ("batch_id",)),
         ),
@@ -184,10 +197,10 @@ def render_faculty_certificate_html(payload: dict[str, Any]) -> str:
       <div class=\"summary\">Recognized for participation and support during <strong>{batch_name}</strong>.</div>
       <table>
         <tr><th>Metric</th><th>Count</th></tr>
-        <tr><td>Interns assigned</td><td>{int(payload.get('assigned_intern_count') or 0)}</td></tr>
-        <tr><td>Weekly worklog approvals rendered</td><td>{int(payload.get('weekly_approval_count') or 0)}</td></tr>
-        <tr><td>Site visits conducted</td><td>{int(payload.get('site_visit_count') or 0)}</td></tr>
-        <tr><td>Seminar / viva committees served</td><td>{int(payload.get('seminar_committee_count') or 0)}</td></tr>
+        <tr><td>Interns assigned</td><td>{int(payload.get("assigned_intern_count") or 0)}</td></tr>
+        <tr><td>Weekly worklog approvals rendered</td><td>{int(payload.get("weekly_approval_count") or 0)}</td></tr>
+        <tr><td>Site visits conducted</td><td>{int(payload.get("site_visit_count") or 0)}</td></tr>
+        <tr><td>Seminar / viva committees served</td><td>{int(payload.get("seminar_committee_count") or 0)}</td></tr>
       </table>
       <div class=\"footer\">
         <p><strong>Verification Code:</strong> {verification_code}</p>
@@ -227,7 +240,9 @@ def issue_faculty_certificate(
         weekly_approval_count=weekly_approval_count
         if weekly_approval_count is not None
         else _count_weekly_approvals(session, faculty.id, batch.id),
-        site_visit_count=site_visit_count if site_visit_count is not None else _count_site_visits(session, faculty.id, batch.id),
+        site_visit_count=site_visit_count
+        if site_visit_count is not None
+        else _count_site_visits(session, faculty.id, batch.id),
         seminar_committee_count=seminar_committee_count
         if seminar_committee_count is not None
         else _count_seminar_committee_participations(session, faculty.id, batch.id),
@@ -252,19 +267,18 @@ def issue_faculty_certificate(
     return document_to_dict(document)
 
 
-def list_faculty_certificates(session: Session, actor: User, *, faculty_user_id: int | None = None) -> list[dict[str, Any]]:
+def list_faculty_certificates(
+    session: Session, actor: User, *, faculty_user_id: int | None = None
+) -> list[dict[str, Any]]:
     target_user_id = faculty_user_id if faculty_user_id is not None else actor.id
     if actor.role not in {"admin", "incharge"} and actor.id != target_user_id:
         raise ForbiddenError("You can only view your own faculty certificates.")
 
-    rows = (
-        session.scalars(
-            select(GeneratedDocument)
-            .where(GeneratedDocument.user_id == target_user_id, GeneratedDocument.document_type == "faculty_certificate")
-            .order_by(GeneratedDocument.created_at.desc(), GeneratedDocument.id.desc())
-        )
-        .all()
-    )
+    rows = session.scalars(
+        select(GeneratedDocument)
+        .where(GeneratedDocument.user_id == target_user_id, GeneratedDocument.document_type == "faculty_certificate")
+        .order_by(GeneratedDocument.created_at.desc(), GeneratedDocument.id.desc())
+    ).all()
     return [document_to_dict(row) for row in rows]
 
 

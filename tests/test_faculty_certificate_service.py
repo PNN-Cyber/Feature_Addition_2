@@ -74,12 +74,22 @@ def test_issue_faculty_certificate_uses_tracked_counts(sqlite_session) -> None:
             MentorGroupMember(group_id=group_two.id, user_id=intern_one.id),
         ]
     )
-    sqlite_session.execute(text("CREATE TABLE weekly_approvals (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)"))
-    sqlite_session.execute(text("CREATE TABLE faculty_site_visits (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)"))
     sqlite_session.execute(
-        text("CREATE TABLE seminar_viva_committee_members (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)")
+        text("CREATE TABLE weekly_approvals (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)")
     )
-    for table_name, count in (("weekly_approvals", 3), ("faculty_site_visits", 2), ("seminar_viva_committee_members", 1)):
+    sqlite_session.execute(
+        text("CREATE TABLE faculty_site_visits (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)")
+    )
+    sqlite_session.execute(
+        text(
+            "CREATE TABLE seminar_viva_committee_members (id INTEGER PRIMARY KEY, faculty_id INTEGER, batch_id INTEGER)"
+        )
+    )
+    for table_name, count in (
+        ("weekly_approvals", 3),
+        ("faculty_site_visits", 2),
+        ("seminar_viva_committee_members", 1),
+    ):
         for _ in range(count):
             sqlite_session.execute(
                 text(f"INSERT INTO {table_name} (faculty_id, batch_id) VALUES (:faculty_id, :batch_id)"),

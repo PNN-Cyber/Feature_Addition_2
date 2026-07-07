@@ -55,7 +55,6 @@ class GeneratedDocument(Base):
     def __repr__(self) -> str:
         return f"<GeneratedDocument(type={self.document_type!r}, user_id={self.user_id}, batch_id={self.batch_id})>"
 
-from .database import Base
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
 

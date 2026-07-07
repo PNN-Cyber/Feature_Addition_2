@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, File, HTMLResponse, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -174,7 +175,9 @@ def list_faculty_certificates_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return FacultyCertificateListResponse(certificates=list_faculty_certificates(db, current_user, faculty_user_id=user_id))
+    return FacultyCertificateListResponse(
+        certificates=list_faculty_certificates(db, current_user, faculty_user_id=user_id)
+    )
 
 
 @router.get(
