@@ -8,7 +8,7 @@ class SupervisorEvaluationRatingPayload(BaseModel):
     parameter_key: str = Field(
         ...,
         description="Rubric parameter key.",
-        json_schema_extra={"example": "gives_professional_appearance"},
+        json_schema_extra={"example": "shows_good_judgment"},
     )
     rating: str = Field(
         ...,
@@ -36,9 +36,9 @@ class SupervisorEvaluationPayload(BaseModel):
         json_schema_extra={
             "example": [
                 {
-                    "parameter_key": "gives_professional_appearance",
+                    "parameter_key": "shows_good_judgment",
                     "rating": "good",
-                    "comment": "Professional and prepared in presentation contexts.",
+                    "comment": "Scoped changes thoughtfully and explained technical tradeoffs.",
                 }
             ]
         },

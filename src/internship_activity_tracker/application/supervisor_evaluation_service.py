@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -17,13 +17,33 @@ from internship_activity_tracker.infrastructure.models import (
 
 RATING_VALUES = ("needs_improvement", "satisfactory", "good", "excellent")
 PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE = "gives_professional_appearance"
-PARAMETERS = {
+PARAMETER_KEY_SHOWS_GOOD_JUDGMENT = "shows_good_judgment"
+
+
+class SupervisorEvaluationParameterDefinition(TypedDict):
+    parameter_key: str
+    label: str
+    description: str
+    supporting_signal_keys: list[str]
+
+
+PARAMETERS: dict[str, SupervisorEvaluationParameterDefinition] = {
     PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE: {
         "parameter_key": PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE,
         "label": "Gives a professional appearance",
         "description": "Presentation and professionalism in intern-facing interactions, meetings, and demos.",
         "supporting_signal_keys": ["standup_audio_presentation_quality", "presentation_demo_submissions"],
-    }
+    },
+    PARAMETER_KEY_SHOWS_GOOD_JUDGMENT: {
+        "parameter_key": PARAMETER_KEY_SHOWS_GOOD_JUDGMENT,
+        "label": "Shows good judgment",
+        "description": "Sound decision-making when facing ambiguous or unexpected situations.",
+        "supporting_signal_keys": [
+            "merge_request_scope_and_risk",
+            "review_discussion_technical_decisions",
+            "project_assessment_concept_application",
+        ],
+    },
 }
 
 
@@ -96,26 +116,53 @@ def parameter_metadata() -> list[dict[str, Any]]:
 
 
 def _supporting_signals_for_parameter(parameter_key: str) -> list[dict[str, Any]]:
-    if parameter_key != PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE:
-        return []
-    return [
-        {
-            "signal_key": "standup_audio_presentation_quality",
-            "label": "Standup audio presentation quality",
-            "description": "Use recent standup audio for clarity, preparedness, and professional delivery cues.",
-            "source": "corpus.swecha.org",
-            "availability": "available_when_standup_audio_exists",
-            "read_only": True,
-        },
-        {
-            "signal_key": "presentation_demo_submissions",
-            "label": "Presentation/demo submissions",
-            "description": "Use submitted presentations or demos when the curriculum includes them.",
-            "source": "learning.swecha.org",
-            "availability": "pending_learning_integration",
-            "read_only": True,
-        },
-    ]
+    if parameter_key == PARAMETER_KEY_GIVES_PROFESSIONAL_APPEARANCE:
+        return [
+            {
+                "signal_key": "standup_audio_presentation_quality",
+                "label": "Standup audio presentation quality",
+                "description": "Use recent standup audio for clarity, preparedness, and professional delivery cues.",
+                "source": "corpus.swecha.org",
+                "availability": "available_when_standup_audio_exists",
+                "read_only": True,
+            },
+            {
+                "signal_key": "presentation_demo_submissions",
+                "label": "Presentation/demo submissions",
+                "description": "Use submitted presentations or demos when the curriculum includes them.",
+                "source": "learning.swecha.org",
+                "availability": "pending_learning_integration",
+                "read_only": True,
+            },
+        ]
+    if parameter_key == PARAMETER_KEY_SHOWS_GOOD_JUDGMENT:
+        return [
+            {
+                "signal_key": "merge_request_scope_and_risk",
+                "label": "Merge request scope and risk",
+                "description": "Use recent merge requests for signs of appropriately scoped, low-risk changes.",
+                "source": "code.swecha.org",
+                "availability": "available_when_gitlab_merge_requests_exist",
+                "read_only": True,
+            },
+            {
+                "signal_key": "review_discussion_technical_decisions",
+                "label": "Review discussion technical decisions",
+                "description": "Use review discussion threads for evidence of sound technical decisions.",
+                "source": "code.swecha.org",
+                "availability": "available_when_review_discussions_exist",
+                "read_only": True,
+            },
+            {
+                "signal_key": "project_assessment_concept_application",
+                "label": "Project assessment concept application",
+                "description": "Use project-based assessments for correct application of learned concepts.",
+                "source": "learning.swecha.org",
+                "availability": "pending_learning_integration",
+                "read_only": True,
+            },
+        ]
+    return []
 
 
 def form_for_intern(session: Session, actor: User, intern_id: int) -> dict[str, Any]:
