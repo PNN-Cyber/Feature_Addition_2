@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,6 +13,7 @@ from app.dependencies import (
     get_current_user,
     get_db,
     get_gitlab_client,
+    get_optional_corpus_token,
     require_mentor_or_admin,
 )
 
@@ -28,6 +30,9 @@ from app.schemas.roster import (
 )
 from internship_activity_tracker.application import batch_analytics_service, batch_service
 from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.services.batch.performance_export_service import (
+    export_batch_performance_csv,
+)
 
 router = APIRouter(tags=["Batches"])
 
@@ -228,4 +233,67 @@ def stream_batch_analytics(
         ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get(
+    "/{batch_id}/export/performance",
+    response_class=StreamingResponse,
+    summary="Export Batch Performance CSV",
+    description=(
+        "Generates a CSV file with performance data for all interns in a batch. "
+        "Includes commits, MRs, issues, time logged, standup rates, corpus contributions, "
+        "MR description quality scores, and leaderboard scores. "
+        "Optionally filter by date range using `since` and `until`. Mentor/admin only."
+    ),
+    response_description="CSV file download — one row per intern.",
+    responses={
+        **_401,
+        **_403,
+        **_404,
+        502: {"description": "GitLab or Corpus API error."},
+    },
+)
+def export_batch_performance(
+    batch_id: int,
+    since: Optional[str] = Query(
+        default=None,
+        description="Start date (YYYY-MM-DD). Defaults to batch start or 30 days ago.",
+        # pyrefly: ignore [bad-argument-type]
+        examples={"default": {"summary": "Example", "value": "2025-06-01"}},
+    ),
+    until: Optional[str] = Query(
+        default=None,
+        description="End date (YYYY-MM-DD). Defaults to batch end or today.",
+        # pyrefly: ignore [bad-argument-type]
+        examples={"default": {"summary": "Example", "value": "2025-07-01"}},
+    ),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_mentor_or_admin),
+    corpus_token: str | None = Depends(get_optional_corpus_token),
+):
+    batch = batch_service.get_batch(db, current_user, batch_id)
+    safe_name = batch.name.replace("/", "_").replace("\\", "_")
+    today_str = date.today().isoformat()
+    filename = f"{safe_name}_performance_{today_str}.csv"
+
+    csv_content = export_batch_performance_csv(
+        db,
+        current_user,
+        client,
+        batch_id,
+        corpus_token,
+        since=since,
+        until=until,
+    )
+    csv_bytes = csv_content.encode("utf-8-sig")
+
+    return StreamingResponse(
+        iter([csv_bytes]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Length": str(len(csv_bytes)),
+        },
     )
