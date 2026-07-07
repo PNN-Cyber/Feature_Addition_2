@@ -95,6 +95,7 @@ class UserRecord(BaseModel):
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    qr_code_url: Optional[str] = Field(default=None, json_schema_extra={"example": "/api/users/12/qr"})
 
 
 class UserListResponse(BaseModel):
