@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    CorroborationFlag,
     MentorBatch,
     MentorGroup,
     SupervisorEvaluation,
@@ -117,6 +118,9 @@ def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
     if ratings:
         points = {"needs_improvement": 1, "satisfactory": 2, "good": 3, "excellent": 4}
         score = round((sum(points[rating] for rating in ratings.values()) / (len(ratings) * 4)) * 100, 2)
+    flags_list = []
+    if evaluation.user and evaluation.user.corroboration_flags:
+        flags_list = [corroboration_flag_to_dict(flag) for flag in evaluation.user.corroboration_flags]
     return {
         "id": evaluation.id,
         "user_id": evaluation.user_id,
@@ -132,4 +136,19 @@ def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
         "ratings": ratings,
         "score": score,
         "evaluated_at": evaluation.evaluated_at.isoformat() if evaluation.evaluated_at else "",
+        "corroboration_flags": flags_list,
+    }
+
+
+def corroboration_flag_to_dict(flag: CorroborationFlag) -> dict:
+    return {
+        "id": flag.id,
+        "user_id": flag.user_id,
+        "check_type": flag.check_type,
+        "related_parameter_key": flag.related_parameter_key or "",
+        "resolved": flag.resolved,
+        "resolution_note": flag.resolution_note or "",
+        "details": flag.details or "",
+        "created_at": flag.created_at.isoformat() if flag.created_at else "",
+        "updated_at": flag.updated_at.isoformat() if flag.updated_at else "",
     }

@@ -38,6 +38,8 @@ _DB_DEPENDENT_MODULES = {
     "test_taggable_interns.py",
     "test_supervisor_evaluation_service.py",
     "test_team_service.py",
+    "test_worklog_service.py",
+    "test_corroboration_service.py",
 }
 
 

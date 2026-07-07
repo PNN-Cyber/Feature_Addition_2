@@ -49,6 +49,7 @@ SUPERVISOR_EVALUATION_PARAMETERS: tuple[str, ...] = (
 def _evaluation_query():
     return select(SupervisorEvaluation).options(
         selectinload(SupervisorEvaluation.user).selectinload(User.batch),
+        selectinload(SupervisorEvaluation.user).selectinload(User.corroboration_flags),
         selectinload(SupervisorEvaluation.evaluator),
         selectinload(SupervisorEvaluation.ratings),
     )

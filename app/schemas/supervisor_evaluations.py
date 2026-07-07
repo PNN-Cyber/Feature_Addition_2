@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.corroboration_flags import CorroborationFlagRecord
+
 RATING_VALUES = {"needs_improvement", "satisfactory", "good", "excellent"}
 PARAMETER_KEYS = (
     "dependability",
@@ -84,6 +86,7 @@ class SupervisorEvaluationRecord(BaseModel):
     ratings: dict[str, str] = Field(default_factory=dict)
     score: float = 0.0
     evaluated_at: str = ""
+    corroboration_flags: list[CorroborationFlagRecord] = Field(default_factory=list)
 
 
 class SupervisorEvaluationListResponse(BaseModel):

@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    corroboration_flags,
     leaderboard,
     me,
     mentor_access,
@@ -187,6 +188,7 @@ app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(worklogs.router, prefix="/api/worklogs")
+app.include_router(corroboration_flags.router)
 
 
 @app.get("/api/health")
