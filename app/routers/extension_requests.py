@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -17,9 +19,9 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Extension Requests"])
 
-_401 = {401: {"description": "Corpus login required."}}
-_403 = {403: {"description": "Permission denied."}}
-_404 = {404: {"description": "Request not found."}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Corpus login required."}}
+_403: dict[int | str, dict[str, Any]] = {403: {"description": "Permission denied."}}
+_404: dict[int | str, dict[str, Any]] = {404: {"description": "Request not found."}}
 
 
 @router.post(
