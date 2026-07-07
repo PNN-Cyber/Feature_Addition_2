@@ -95,6 +95,7 @@ class UserRecord(BaseModel):
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    departmental_coordinator_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
 
 
 class UserListResponse(BaseModel):
@@ -196,6 +197,29 @@ class MentorAccessRecord(BaseModel):
 
 class MentorAccessListResponse(BaseModel):
     assignments: list[MentorAccessRecord]
+
+
+class DepartmentalCoordinatorPayload(BaseModel):
+    user_id: int = Field(..., json_schema_extra={"example": 3})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+
+
+class DepartmentalCoordinatorRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 10})
+    user_id: int = Field(..., json_schema_extra={"example": 3})
+    user_name: str = Field(default="", json_schema_extra={"example": "Bob Mentor"})
+    user_username: str = Field(default="", json_schema_extra={"example": "bob123"})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
+    assigned_by: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    assigned_by_name: str = Field(default="", json_schema_extra={"example": "Incharge"})
+    assigned_at: str = Field(..., json_schema_extra={"example": "2026-07-07T10:00:00"})
+    revoked_at: str = Field(default="", json_schema_extra={"example": ""})
+    is_active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class DepartmentalCoordinatorListResponse(BaseModel):
+    designations: list[DepartmentalCoordinatorRecord]
 
 
 class MembershipRecord(BaseModel):

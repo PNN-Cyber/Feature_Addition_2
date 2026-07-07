@@ -221,7 +221,7 @@ uv run ruff check .
 uv run ruff format --check
 
 # Type check (pyrefly)
-uv run pyrefly
+uv run pyrefly check
 
 # Pre-commit (all checks above in one command)
 uv run pre-commit run --all-files

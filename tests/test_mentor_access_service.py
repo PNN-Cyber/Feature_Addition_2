@@ -4,12 +4,17 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from internship_activity_tracker.application import mentor_access_service
-from internship_activity_tracker.application.access import can_access_batch, mentor_batch_ids
+from internship_activity_tracker.application import departmental_coordinator_service, mentor_access_service
+from internship_activity_tracker.application.access import (
+    can_access_batch,
+    departmental_coordinator_batch_ids,
+    mentor_batch_ids,
+    mentor_visible_batch_ids,
+)
 from internship_activity_tracker.application.batch_service import list_batches
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import Batch, User
+from internship_activity_tracker.infrastructure.models import Batch, DepartmentalCoordinator, User
 
 
 @pytest.fixture()
@@ -276,3 +281,90 @@ def test_list_batches_shows_all_for_admin(session):
 
     visible = list_batches(session, admin)
     assert len(visible) == 2
+
+
+# ── departmental coordinator designations ────────────────────────────────────
+
+
+def test_designate_departmental_coordinator_requires_admin(session):
+    mentor = _make_mentor(session)
+    batch = _make_batch(session)
+    with pytest.raises(ForbiddenError):
+        departmental_coordinator_service.designate(session, mentor, mentor.id, batch.id)
+
+
+def test_designate_departmental_coordinator_requires_mentor_user(session):
+    admin = _make_admin(session)
+    intern = _make_intern(session)
+    batch = _make_batch(session)
+
+    with pytest.raises(ConflictError):
+        departmental_coordinator_service.designate(session, admin, intern.id, batch.id)
+
+
+def test_designate_departmental_coordinator_creates_batch_scoped_designation(session):
+    admin = _make_admin(session)
+    mentor = _make_mentor(session)
+    batch = _make_batch(session)
+
+    result = departmental_coordinator_service.designate(session, admin, mentor.id, batch.id)
+
+    assert result["user_id"] == mentor.id
+    assert result["batch_id"] == batch.id
+    assert result["assigned_by"] == admin.id
+    assert result["is_active"] is True
+    assert result["revoked_at"] == ""
+
+
+def test_duplicate_active_departmental_coordinator_raises_conflict(session):
+    admin = _make_admin(session)
+    mentor = _make_mentor(session)
+    batch = _make_batch(session)
+
+    departmental_coordinator_service.designate(session, admin, mentor.id, batch.id)
+    with pytest.raises(ConflictError):
+        departmental_coordinator_service.designate(session, admin, mentor.id, batch.id)
+
+
+def test_revoke_departmental_coordinator_preserves_history(session):
+    admin = _make_admin(session)
+    mentor = _make_mentor(session)
+    batch = _make_batch(session)
+
+    departmental_coordinator_service.designate(session, admin, mentor.id, batch.id)
+    revoked = departmental_coordinator_service.revoke(session, admin, mentor.id, batch.id)
+    session.flush()
+
+    assert revoked["is_active"] is False
+    assert revoked["revoked_at"] != ""
+    row = session.query(DepartmentalCoordinator).one()
+    assert row.user_id == mentor.id
+    assert row.batch_id == batch.id
+    assert row.revoked_at is not None
+
+
+def test_departmental_coordinator_batch_visibility_is_active_only(session):
+    admin = _make_admin(session)
+    mentor = _make_mentor(session)
+    assigned_batch = _make_batch(session, "Assigned Batch")
+    coordinator_batch = _make_batch(session, "Coordinator Batch")
+    other_batch = _make_batch(session, "Other Batch")
+
+    mentor_access_service.create_assignment(session, admin, mentor.id, assigned_batch.id)
+    departmental_coordinator_service.designate(session, admin, mentor.id, coordinator_batch.id)
+    session.refresh(mentor)
+
+    assert set(mentor_batch_ids(session, mentor)) == {assigned_batch.id}
+    assert set(departmental_coordinator_batch_ids(session, mentor)) == {coordinator_batch.id}
+    assert set(mentor_visible_batch_ids(session, mentor)) == {assigned_batch.id, coordinator_batch.id}
+    assert can_access_batch(session, mentor, coordinator_batch.id) is True
+    assert can_access_batch(session, mentor, other_batch.id) is False
+
+    visible_names = {batch["name"] for batch in list_batches(session, mentor)}
+    assert visible_names == {"Assigned Batch", "Coordinator Batch"}
+
+    departmental_coordinator_service.revoke(session, admin, mentor.id, coordinator_batch.id)
+    session.flush()
+
+    assert departmental_coordinator_batch_ids(session, mentor) == []
+    assert can_access_batch(session, mentor, coordinator_batch.id) is False
