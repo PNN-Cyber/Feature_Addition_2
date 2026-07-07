@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Degree,
     MentorBatch,
     MentorGroup,
     Team,
@@ -48,12 +49,23 @@ def user_to_dict(user: User) -> dict:
         "global_username": user.global_username or "",
         "global_email": user.global_email or "",
         "date_of_joining": user.date_of_joining or "",
+        "degree_id": user.degree_id,
+        "degree_name": user.degree.name if user.degree else "",
         "role": user.role,
         "team_id": user.team_id,
         "team_name": user.team.name if user.team else "",
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+    }
+
+
+def degree_to_dict(degree: Degree) -> dict:
+    return {
+        "id": degree.id,
+        "name": degree.name,
+        "level": degree.level or "",
+        "active": degree.active,
     }
 
 

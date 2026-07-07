@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, Degree, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
@@ -83,6 +83,11 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
         )
         if existing is not None:
             raise ConflictError("That GitLab username is already linked to another user.")
+    if payload.get("degree_id") is not None:
+        degree = session.get(Degree, payload["degree_id"])
+        if degree is None or not degree.active:
+            raise NotFoundError("Degree not found.")
+        actor.degree_id = degree.id
     session.flush()
     return user_to_dict(actor)
 
