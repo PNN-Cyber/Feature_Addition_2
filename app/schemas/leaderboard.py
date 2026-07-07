@@ -122,5 +122,13 @@ class LeaderboardAnalyzeResponse(BaseModel):
     teams: List[TeamResult]
 
 
+class InstitutionMemberLeaderboardResponse(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    institution_id: str = Field(..., example="INST001")
+    # pyrefly: ignore [no-matching-overload]
+    institution_name: Optional[str] = Field(default=None, example="ICFAI University")
+    members: List[MemberRow]
+
+
 class TeamsListResponse(BaseModel):
     teams: List[Dict[str, Any]]

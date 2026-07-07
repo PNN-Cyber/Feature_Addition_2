@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from sqlalchemy import select
+
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
+from internship_activity_tracker.infrastructure.models import User
 
 
 def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
@@ -79,6 +82,22 @@ def _aggregate_totals(member_rows: list[dict]) -> dict:
     return totals
 
 
+def _build_identity_overrides(session, usernames: list[str]) -> dict:
+    user_map = user_service.get_users_by_usernames(session, usernames)
+    overrides: dict = {}
+    for username in usernames:
+        user = user_map.get(username)
+        if user:
+            global_email = (user.get("global_email") or "").strip() or None
+            global_username = (user.get("global_username") or "").strip() or None
+            if global_email or global_username:
+                overrides[username] = {
+                    "override_email": global_email,
+                    "override_username": global_username,
+                }
+    return overrides
+
+
 def list_teams_for_leaderboard(session, actor) -> list[dict]:
     teams = team_service.list_teams(session, actor, active_only=False)
     result = []
@@ -95,6 +114,49 @@ def list_teams_for_leaderboard(session, actor) -> list[dict]:
             }
         )
     return result
+
+
+def analyze_institution_members(session, client, institution_id: str, *, since: str | None, until: str | None) -> dict:
+    institution_id = institution_id.strip()
+    rows = session.scalars(
+        select(User)
+        .where(
+            User.role == "intern",
+            User.institution_id == institution_id,
+            User.gitlab_username.is_not(None),
+        )
+        .order_by(User.name)
+    ).all()
+
+    usernames = [row.gitlab_username for row in rows if row.gitlab_username and row.gitlab_username.strip()]
+    institution_name = next((row.institution_name for row in rows if row.institution_name), None)
+
+    if not usernames:
+        return {
+            "institution_id": institution_id,
+            "institution_name": institution_name,
+            "members": [],
+        }
+
+    overrides = _build_identity_overrides(session, usernames)
+    try:
+        raw_results = batch_engine.process_batch_users(
+            client,
+            usernames,
+            since=since,
+            until=until,
+            overrides=overrides or None,
+        )
+    except Exception as exc:
+        raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+
+    member_rows = [_build_member_row(result) for result in raw_results if result]
+    member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+    return {
+        "institution_id": institution_id,
+        "institution_name": institution_name,
+        "members": member_rows,
+    }
 
 
 def analyze_teams(
@@ -119,18 +181,7 @@ def analyze_teams(
             )
             continue
 
-        user_map = user_service.get_users_by_usernames(session, usernames)
-        overrides: dict = {}
-        for username in usernames:
-            user = user_map.get(username)
-            if user:
-                global_email = (user.get("global_email") or "").strip() or None
-                global_username = (user.get("global_username") or "").strip() or None
-                if global_email or global_username:
-                    overrides[username] = {
-                        "override_email": global_email,
-                        "override_username": global_username,
-                    }
+        overrides = _build_identity_overrides(session, usernames)
 
         try:
             raw_results = batch_engine.process_batch_users(
