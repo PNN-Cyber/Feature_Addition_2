@@ -26,10 +26,15 @@ def create_corroboration_flag(
     """
     Create a corroboration flag with validation checks.
     """
-    if check_type != "standup_without_activity":
+    if check_type not in {"standup_without_activity", "activity_without_standup"}:
         raise AppError(f"Invalid check_type: {check_type}", status_code=400)
 
-    allowed_keys = {"is_punctual", "produces_high_quality_work", "uses_time_effectively"}
+    allowed_keys = {
+        "is_punctual",
+        "communicates_well",
+        "produces_high_quality_work",
+        "uses_time_effectively",
+    }
     if related_parameter_key not in allowed_keys:
         raise AppError(f"Invalid related_parameter_key: {related_parameter_key}", status_code=400)
 
@@ -105,6 +110,67 @@ def run_standup_activity_check(
             user_id=user.id,
             check_type="standup_without_activity",
             related_parameter_key="uses_time_effectively",
+            flagged_date=check_date,
+        )
+
+    return None
+
+
+def run_activity_without_standup_check(
+    session: Session,
+    gl_client,
+    corpus_token: str,
+    actor: User,
+    user: User,
+    check_date: date,
+) -> Optional[CorroborationFlag]:
+    """
+    Run corroboration check activity_without_standup for a given user and date.
+    Returns the created/updated CorroborationFlag if flagged, else None.
+    """
+    date_str = check_date.isoformat()
+
+    # 1. Check GitLab activity
+    activity = aggregate_intern_data(
+        gl_client=gl_client,
+        gitlab_username=user.gitlab_username or "",
+        corpus_uid=user.corpus_username,
+        intern_name=user.name,
+        start_date=check_date,
+        end_date=check_date,
+    )
+    daily = activity.daily_data.get(date_str)
+    has_activity = False
+    if daily:
+        gitlab_data = daily.get("gitlab", {})
+        commits = gitlab_data.get("commits", 0)
+        mrs = gitlab_data.get("mrs", 0)
+        issues = gitlab_data.get("issues", 0)
+        time_spent = gitlab_data.get("time_spent_seconds", 0)
+        if commits > 0 or mrs > 0 or issues > 0 or time_spent > 0:
+            has_activity = True
+
+    if not has_activity:
+        return None
+
+    # 2. Check standup submission
+    standup_res = verify_user_standup(
+        session=session,
+        actor=actor,
+        corpus_token=corpus_token,
+        corpus_username=user.corpus_username,
+        date_key=date_str,
+    )
+    standup_submitted = standup_res.get("status") == "COMPLETED" or standup_res.get("valid_count", 0) > 0
+
+    if has_activity and not standup_submitted:
+        # related_parameter_key is set to "is_punctual" because failing to report a daily standup
+        # while actively working is considered a breach of daily reporting punctuality/consistency.
+        return create_corroboration_flag(
+            session=session,
+            user_id=user.id,
+            check_type="activity_without_standup",
+            related_parameter_key="is_punctual",
             flagged_date=check_date,
         )
 

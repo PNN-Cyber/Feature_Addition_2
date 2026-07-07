@@ -28,6 +28,10 @@ class RunCheckRequest(BaseModel):
 
     user_id: int = Field(..., description="ID of the intern to check.")
     check_date: date = Field(..., description="Date to run the check for (YYYY-MM-DD).")
+    check_type: str = Field(
+        default="standup_without_activity",
+        description="The type of corroboration check to run.",
+    )
 
 
 # ── Responses ─────────────────────────────────────────────────────────────────

@@ -414,3 +414,140 @@ def test_create_flag_invalid_check_type_rejection(session) -> None:
         )
     assert exc_info.value.status_code == 400
     assert "Invalid related_parameter_key" in exc_info.value.message
+
+
+@patch("internship_activity_tracker.application.corroboration_service.verify_user_standup")
+@patch("internship_activity_tracker.application.corroboration_service.aggregate_intern_data")
+def test_activity_without_standup_scenarios(
+    mock_agg,
+    mock_verify,
+    client,
+    session,
+) -> None:
+    batch = _make_batch(session)
+    intern = _make_user(session, 1, "intern1", role="intern", batch_id=batch.id)
+    mentor = _make_user(session, 2, "mentor1", role="mentor")
+    _assign_mentor(session, mentor.id, batch.id)
+
+    app.dependency_overrides[get_current_user] = lambda: mentor
+    app.dependency_overrides[get_corpus_token] = lambda: "token"
+    app.dependency_overrides[get_gitlab_client] = lambda: MagicMock()
+
+    # Mock GitLab activity (commits > 0)
+    activity = WeeklyActivity(
+        intern_name=intern.name,
+        gitlab_username=intern.gitlab_username or "",
+        corpus_uid=intern.corpus_username,
+    )
+    activity.daily_data = {
+        "2026-10-29": {
+            "gitlab": {
+                "commits": 3,
+                "mrs": 0,
+                "issues": 0,
+                "time_spent_seconds": 0,
+                "mrs_open_time": 0,
+                "mrs_merged_time": 0,
+                "issues_open_time": 0,
+                "issues_closed_time": 0,
+                "active_hours": [],
+                "events_by_hour": {},
+            },
+            "corpus": {"audio_urls": []},
+        }
+    }
+    mock_agg.return_value = activity
+
+    # Case 1: GitLab activity + NO standup -> flag created
+    mock_verify.return_value = {
+        "status": "PENDING",
+        "valid_count": 0,
+    }
+
+    payload = {
+        "user_id": intern.id,
+        "check_date": "2026-10-29",
+        "check_type": "activity_without_standup",
+    }
+    response = client.post("/api/corroboration/check", json=payload)
+    assert response.status_code == 200
+    res_data = response.json()
+    assert res_data is not None
+    assert res_data["user_id"] == intern.id
+    assert res_data["check_type"] == "activity_without_standup"
+    assert res_data["related_parameter_key"] == "is_punctual"
+    assert res_data["resolved"] is False
+
+    # Case 4: Rerun check (Idempotency) -> returns existing flag, does not duplicate in DB
+    response_rerun = client.post("/api/corroboration/check", json=payload)
+    assert response_rerun.status_code == 200
+    assert response_rerun.json()["id"] == res_data["id"]
+
+    db_flags = session.query(CorroborationFlag).all()
+    assert len(db_flags) == 1
+
+    # Case 2: GitLab activity + standup at >= 1 slot -> NO flag created
+    # Remove existing flag from DB first to clean environment
+    session.delete(db_flags[0])
+    session.commit()
+
+    mock_verify.return_value = {
+        "status": "COMPLETED",
+        "valid_count": 1,
+    }
+    response_with_standup = client.post("/api/corroboration/check", json=payload)
+    assert response_with_standup.status_code == 200
+    assert response_with_standup.json() is None
+    assert session.query(CorroborationFlag).count() == 0
+
+    # Case 3: NO activity -> NO flag created (even if standup is missing)
+    activity_none = WeeklyActivity(
+        intern_name=intern.name,
+        gitlab_username=intern.gitlab_username or "",
+        corpus_uid=intern.corpus_username,
+    )
+    activity_none.daily_data = {
+        "2026-10-29": {
+            "gitlab": {
+                "commits": 0,
+                "mrs": 0,
+                "issues": 0,
+                "time_spent_seconds": 0,
+                "mrs_open_time": 0,
+                "mrs_merged_time": 0,
+                "issues_open_time": 0,
+                "issues_closed_time": 0,
+                "active_hours": [],
+                "events_by_hour": {},
+            },
+            "corpus": {"audio_urls": []},
+        }
+    }
+    mock_agg.return_value = activity_none
+    mock_verify.return_value = {
+        "status": "PENDING",
+        "valid_count": 0,
+    }
+    response_no_activity = client.post("/api/corroboration/check", json=payload)
+    assert response_no_activity.status_code == 200
+    assert response_no_activity.json() is None
+    assert session.query(CorroborationFlag).count() == 0
+
+    # Case 5: Dismiss endpoint accepts resolved + resolution_note for this check_type
+    # Manually insert a flag first
+    flag = CorroborationFlag(
+        user_id=intern.id,
+        check_type="activity_without_standup",
+        related_parameter_key="is_punctual",
+        flagged_date=date(2026, 10, 29),
+    )
+    session.add(flag)
+    session.commit()
+
+    resolve_payload = {"note": "Resolved because intern had permission to skip standup"}
+    response_resolve = client.post(f"/api/corroboration/flags/{flag.id}/resolve", json=resolve_payload)
+    assert response_resolve.status_code == 200
+    res_resolved = response_resolve.json()
+    assert res_resolved["resolved"] is True
+    assert res_resolved["resolution_note"] == "Resolved because intern had permission to skip standup"
+    assert res_resolved["resolved_by"] == mentor.id

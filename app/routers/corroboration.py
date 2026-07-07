@@ -113,15 +113,31 @@ def run_check(
                 detail="You do not have access to this intern's batch.",
             )
 
-    try:
-        flag = corroboration_service.run_standup_activity_check(
-            session=db,
-            gl_client=client,
-            corpus_token=corpus_token,
-            actor=current_user,
-            user=target_user,
-            check_date=payload.check_date,
+    if payload.check_type not in ("standup_without_activity", "activity_without_standup"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid check_type: {payload.check_type}",
         )
+
+    try:
+        if payload.check_type == "activity_without_standup":
+            flag = corroboration_service.run_activity_without_standup_check(
+                session=db,
+                gl_client=client,
+                corpus_token=corpus_token,
+                actor=current_user,
+                user=target_user,
+                check_date=payload.check_date,
+            )
+        else:
+            flag = corroboration_service.run_standup_activity_check(
+                session=db,
+                gl_client=client,
+                corpus_token=corpus_token,
+                actor=current_user,
+                user=target_user,
+                check_date=payload.check_date,
+            )
         if flag:
             return CorroborationFlagResponse(**corroboration_flag_to_dict(flag))
         return None
