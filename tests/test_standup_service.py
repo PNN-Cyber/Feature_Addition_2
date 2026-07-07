@@ -1,7 +1,7 @@
-from unittest.mock import MagicMock
-from sqlalchemy.orm import Session
-
 from typing import Any, cast
+from unittest.mock import MagicMock
+
+from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.standup_service import (
     _align_selected_date_analytics_total,
