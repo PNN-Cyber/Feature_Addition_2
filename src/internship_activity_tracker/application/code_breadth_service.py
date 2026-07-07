@@ -45,9 +45,12 @@ def compute_code_breadth(
     """
     primary_set = set(primary_project_ids or [])
 
-    name_to_id: dict[str, int] = {
-        p.get("name_with_namespace"): p.get("id") for p in (projects_list or []) if p.get("name_with_namespace")
-    }
+    name_to_id: dict[str, int] = {}
+    for p in projects_list or []:
+        pname = p.get("name_with_namespace")
+        pid = p.get("id")
+        if isinstance(pname, str) and isinstance(pid, int):
+            name_to_id[pname] = pid
 
     touched: set[int] = set()
 
