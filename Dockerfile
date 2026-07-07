@@ -7,6 +7,15 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 # Set work directory
 WORKDIR /app
 
+# Install system-level dependencies for WeasyPrint (Cairo/Pango/Glib/shared-mime-info)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpango-1.0-0 \
+    libpangoft2-1.0-0 \
+    libcairo2 \
+    libglib2.0-0 \
+    shared-mime-info \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy dependency files first (for layer caching) and install dependencies
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache

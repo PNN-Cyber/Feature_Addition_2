@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,33 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── GeneratedDocument ──────────────────────────────────────────────────────────
+
+
+class GeneratedDocument(Base):
+    """
+    A generated document stored in the database and referencing the Corpus file.
+    """
+
+    __tablename__ = "generated_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    batch_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    document_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    verification_code: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    source_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    corpus_file_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    generated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped[Optional["User"]] = relationship()
+    batch: Mapped[Optional["Batch"]] = relationship()
+
+    def __repr__(self) -> str:
+        return f"<GeneratedDocument(id={self.id}, type='{self.document_type}', code='{self.verification_code}')>"
