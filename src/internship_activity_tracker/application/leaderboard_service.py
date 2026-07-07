@@ -4,8 +4,20 @@ from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
 
 
-def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
-    return total_commits * 1 + merged_mrs * 5 + total_mrs * 2 + issues_closed * 3
+def _calculate_score(
+    total_commits: int,
+    merged_mrs: int,
+    total_mrs: int,
+    issues_closed: int,
+    reciprocity_ratio: float = 0.0,
+) -> float:
+    return (
+        total_commits * 1
+        + merged_mrs * 5
+        + total_mrs * 2
+        + issues_closed * 3
+        + reciprocity_ratio * 10  # Review reciprocity weighted factor
+    )
 
 
 def _build_member_row(result: dict) -> dict:
@@ -23,6 +35,8 @@ def _build_member_row(result: dict) -> dict:
     commit_stats = data.get("commit_stats", {})
     mr_stats = data.get("mr_stats", {})
     issue_stats = data.get("issue_stats", {})
+    review_stats = data.get("review_reciprocity_stats", {})
+    reciprocity_ratio = review_stats.get("reciprocity_ratio", 0.0)
 
     total_commits = commit_stats.get("total", 0)
     total_mrs = mr_stats.get("total", 0)
@@ -44,7 +58,14 @@ def _build_member_row(result: dict) -> dict:
         "issues_closed": issues_closed,
         "issues_assigned": issue_stats.get("assigned", 0),
         "groups": len(data.get("groups", [])),
-        "score": _calculate_score(total_commits, merged_mrs, total_mrs, issues_closed),
+        "reciprocity_ratio": reciprocity_ratio,
+        "score": _calculate_score(
+            total_commits,
+            merged_mrs,
+            total_mrs,
+            issues_closed,
+            reciprocity_ratio,
+        ),
     }
 
 
@@ -62,7 +83,9 @@ def _aggregate_totals(member_rows: list[dict]) -> dict:
         "issues_closed": 0,
         "issues_assigned": 0,
         "team_score": 0,
+        "reciprocity_ratio": 0.0,
     }
+
     for row in member_rows:
         totals["total_commits"] += row.get("total_commits", 0)
         totals["morning_commits"] += row.get("morning_commits", 0)
@@ -76,12 +99,19 @@ def _aggregate_totals(member_rows: list[dict]) -> dict:
         totals["issues_closed"] += row.get("issues_closed", 0)
         totals["issues_assigned"] += row.get("issues_assigned", 0)
         totals["team_score"] += row.get("score", 0)
+        totals["reciprocity_ratio"] += row.get("reciprocity_ratio", 0.0)
+
+    successful_members = [row for row in member_rows if row.get("status") == "Success"]
+    if successful_members:
+        totals["reciprocity_ratio"] = totals["reciprocity_ratio"] / len(successful_members)
+
     return totals
 
 
 def list_teams_for_leaderboard(session, actor) -> list[dict]:
     teams = team_service.list_teams(session, actor, active_only=False)
     result = []
+
     for team in teams:
         members = team_service.list_team_members(session, actor, team["id"])
         result.append(
@@ -89,16 +119,25 @@ def list_teams_for_leaderboard(session, actor) -> list[dict]:
                 "team_name": team["name"],
                 "project_name": "",
                 "members": [
-                    {"username": member["gitlab_username"]} for member in members if member.get("gitlab_username")
+                    {"username": member["gitlab_username"]}
+                    for member in members
+                    if member.get("gitlab_username")
                 ],
                 "scope": "all",
             }
         )
+
     return result
 
 
 def analyze_teams(
-    session, client, teams: list, *, since: str | None, until: str | None, allowed_usernames: list[str] | None
+    session,
+    client,
+    teams: list,
+    *,
+    since: str | None,
+    until: str | None,
+    allowed_usernames: list[str] | None,
 ) -> list[dict]:
     allowed = set(allowed_usernames) if allowed_usernames is not None else None
     team_results: list[dict] = []
@@ -121,6 +160,7 @@ def analyze_teams(
 
         user_map = user_service.get_users_by_usernames(session, usernames)
         overrides: dict = {}
+
         for username in usernames:
             user = user_map.get(username)
             if user:
@@ -141,10 +181,14 @@ def analyze_teams(
                 overrides=overrides or None,
             )
         except Exception as exc:
-            raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+            raw_results = [
+                {"username": username, "status": "Error", "error": str(exc)}
+                for username in usernames
+            ]
 
         member_rows = [_build_member_row(result) for result in raw_results if result]
         member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+
         team_results.append(
             {
                 "team_name": team.team_name,
