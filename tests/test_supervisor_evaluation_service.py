@@ -196,9 +196,7 @@ class TestSupervisorEvaluationShowsGoodJudgment:
 class TestSupervisorEvaluationDemonstratesCreativity:
     def test_parameter_metadata_exposes_demonstrates_creativity_label_scale_and_signals(self):
         parameters = parameter_metadata()
-        creativity = next(
-            item for item in parameters if item["parameter_key"] == PARAMETER_KEY_DEMONSTRATES_CREATIVITY
-        )
+        creativity = next(item for item in parameters if item["parameter_key"] == PARAMETER_KEY_DEMONSTRATES_CREATIVITY)
 
         assert creativity["label"] == "Demonstrates creativity/originality"
         assert creativity["description"] == "Brings novel approaches or ideas rather than only following instructions."

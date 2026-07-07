@@ -20,11 +20,7 @@ def upgrade() -> None:
         batch_op.drop_constraint("ck_supervisor_evaluation_rating_parameter_key", type_="check")
         batch_op.create_check_constraint(
             "ck_supervisor_evaluation_rating_parameter_key",
-            "parameter_key IN ("
-            "'gives_professional_appearance', "
-            "'shows_good_judgment', "
-            "'demonstrates_creativity'"
-            ")",
+            "parameter_key IN ('gives_professional_appearance', 'shows_good_judgment', 'demonstrates_creativity')",
         )
 
 

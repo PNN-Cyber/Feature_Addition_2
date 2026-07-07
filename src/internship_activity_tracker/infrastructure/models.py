@@ -364,11 +364,7 @@ class SupervisorEvaluationRating(Base):
     __table_args__ = (
         UniqueConstraint("evaluation_id", "parameter_key", name="uq_supervisor_evaluation_rating_parameter"),
         CheckConstraint(
-            "parameter_key IN ("
-            "'gives_professional_appearance', "
-            "'shows_good_judgment', "
-            "'demonstrates_creativity'"
-            ")",
+            "parameter_key IN ('gives_professional_appearance', 'shows_good_judgment', 'demonstrates_creativity')",
             name="ck_supervisor_evaluation_rating_parameter_key",
         ),
         CheckConstraint(
