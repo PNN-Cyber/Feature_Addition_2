@@ -11,7 +11,7 @@ PARAMETER_KEYS = (
     "accepts_responsibility",
     "accepts_criticism",
     "organizational_skills",
-    "technical_knowledge",
+    "uses_technical_knowledge",
     "good_judgment",
     "creativity",
     "problem_analysis",
