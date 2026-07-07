@@ -124,3 +124,7 @@ class LeaderboardAnalyzeResponse(BaseModel):
 
 class TeamsListResponse(BaseModel):
     teams: List[Dict[str, Any]]
+
+
+class InstitutionLeaderboardResponse(BaseModel):
+    members: List[MemberRow]

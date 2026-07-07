@@ -156,3 +156,55 @@ def analyze_teams(
 
     team_results.sort(key=lambda row: row["totals"]["team_score"], reverse=True)
     return team_results
+
+
+def analyze_institution_members(
+    session,
+    client,
+    institution_id: str,
+    *,
+    since: str | None,
+    until: str | None,
+) -> list[dict]:
+    from sqlalchemy import select
+
+    from internship_activity_tracker.infrastructure.models import User
+
+    users = session.scalars(
+        select(User).where(
+            User.institution_id == institution_id,
+            User.role == "intern",
+            User.gitlab_username.isnot(None),
+            User.gitlab_username != "",
+        )
+    ).all()
+
+    if not users:
+        return []
+
+    usernames = [user.gitlab_username for user in users]
+
+    overrides: dict = {}
+    for user in users:
+        global_email = (user.global_email or "").strip() or None
+        global_username = (user.global_username or "").strip() or None
+        if global_email or global_username:
+            overrides[user.gitlab_username] = {
+                "override_email": global_email,
+                "override_username": global_username,
+            }
+
+    try:
+        raw_results = batch_engine.process_batch_users(
+            client,
+            usernames,
+            since=since,
+            until=until,
+            overrides=overrides or None,
+        )
+    except Exception as exc:
+        raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+
+    member_rows = [_build_member_row(result) for result in raw_results if result]
+    member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+    return member_rows
