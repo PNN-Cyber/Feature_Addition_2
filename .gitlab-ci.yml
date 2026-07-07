@@ -12,12 +12,11 @@ before_script:
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
-  - rm -rf $HOME/.cache/uv
   - rm -rf $HOME/.cache/pip
-  - mkdir -p /tmp/uv-cache
-  - export UV_CACHE_DIR=/tmp/uv-cache
-  - export UV_TEMP_DIR=/tmp
-  - export PIP_CACHE_DIR=/tmp/pip-cache
+  - mkdir -p $CI_PROJECT_DIR/.uv-cache $CI_PROJECT_DIR/.uv-temp $CI_PROJECT_DIR/.pip-cache
+  - export UV_CACHE_DIR=$CI_PROJECT_DIR/.uv-cache
+  - export UV_TEMP_DIR=$CI_PROJECT_DIR/.uv-temp
+  - export PIP_CACHE_DIR=$CI_PROJECT_DIR/.pip-cache
   - uv sync --group dev --no-install-project
   - uv sync --group dev
 
