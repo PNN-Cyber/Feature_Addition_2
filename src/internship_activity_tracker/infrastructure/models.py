@@ -21,12 +21,25 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  program_health_snapshots — computed org/batch-level program-health metrics over time
+                       • metric_key identifies which indicator (e.g. "batch_growth")
+                       • scope_type/scope_id: "batch"+batch_id, or "org"+NULL
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric as sa_Numeric,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +318,30 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── ProgramHealthSnapshot ─────────────────────────────────────────────────────
+
+
+class ProgramHealthSnapshot(Base):
+    """One computed program-health metric value for a given scope and period."""
+
+    __tablename__ = "program_health_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "metric_key", "scope_type", "scope_id", "period_start", "period_end",
+            name="uq_program_health_snapshot_period",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    metric_key: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    scope_type: Mapped[str] = mapped_column(String(20), nullable=False)  # "batch" or "org"
+    scope_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # batch_id, or NULL for org-wide
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    value: Mapped[Optional[float]] = mapped_column(sa_Numeric(10, 2), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"<ProgramHealthSnapshot(metric_key='{self.metric_key}', scope={self.scope_type}:{self.scope_id})>"
