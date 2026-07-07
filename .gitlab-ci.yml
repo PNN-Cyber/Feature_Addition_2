@@ -3,17 +3,23 @@ image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 variables:
   UV_PROJECT_ENVIRONMENT: .venv
   RUFF_OUTPUT_FORMAT: gitlab
-  GIT_STRATEGY: clone
-  GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
+  UV_LINK_MODE: copy
+  GIT_STRATEGY: fetch
+  GIT_DEPTH: 10
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  key: "$CI_JOB_NAME-$CI_COMMIT_REF_SLUG"
+  paths:
+    - .venv/
+    - .cache/uv/
+  policy: pull-push
 
 before_script:
-  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
-  - command -v apk && apk add --no-cache git curl || true
-  - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
-  - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev --no-install-project
-  - uv sync --group dev
+  - command -v git || (command -v apt-get && apt-get update -qq && apt-get install -y -qq git) || true
+  - uv sync --group dev --no-cache 2>&1
+  - uv cache clean --quiet || true
 
 stages:
   - lint
@@ -24,19 +30,16 @@ ruff-lint:
   stage: lint
   script:
     - uv run ruff check --output-format gitlab
-  allow_failure: false
 
 ruff-format:
   stage: lint
   script:
     - uv run ruff format --check
-  allow_failure: false
 
 pyrefly:
   stage: typecheck
   script:
     - uv run pyrefly check
-  allow_failure: false
 
 pytest:
   stage: test
