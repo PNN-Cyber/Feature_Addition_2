@@ -366,7 +366,9 @@ def get_batch_weekly_activity(
                 if is_match:
                     from app.schemas.ehrs import CampParticipation, VolunteerBadge
 
-                    response.ehrs_badges = [VolunteerBadge(**b) for b in participation.get("badges", []) if isinstance(b, dict)]
+                    response.ehrs_badges = [
+                        VolunteerBadge(**b) for b in participation.get("badges", []) if isinstance(b, dict)
+                    ]
                     for camp in participation.get("camps", []):
                         camp_date = camp.get("camp_date")
                         if not camp_date:
