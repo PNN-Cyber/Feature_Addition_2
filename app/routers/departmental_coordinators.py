@@ -52,6 +52,4 @@ def revoke_departmental_coordinator(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return DepartmentalCoordinatorRecord(
-        **departmental_coordinator_service.revoke(db, current_user, user_id, batch_id)
-    )
+    return DepartmentalCoordinatorRecord(**departmental_coordinator_service.revoke(db, current_user, user_id, batch_id))
