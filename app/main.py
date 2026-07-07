@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    office_locations,
     selector,
     standup,
     teams,
@@ -65,6 +66,7 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {"name": "Office Locations", "description": "Manage reference table of office work locations."},
 ]
 
 
@@ -183,6 +185,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(office_locations.router, prefix="/api/office-locations")
 
 
 @app.get("/api/health")

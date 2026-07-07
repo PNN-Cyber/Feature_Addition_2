@@ -20,6 +20,7 @@ def _load_group(session: Session, group_id: int) -> MentorGroup:
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.batch),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.team),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.mentor_batches),
+            selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.work_location),
         )
         .where(MentorGroup.id == group_id)
     )
@@ -122,6 +123,7 @@ def list_groups(session: Session, actor: User, batch_id: int | None = None) -> l
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.batch),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.team),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.mentor_batches),
+            selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.work_location),
         )
         .where(MentorGroup.mentor_id == actor.id)
         .order_by(MentorGroup.batch_id, MentorGroup.name)
@@ -143,6 +145,7 @@ def admin_list_all_groups(session: Session, actor: User, batch_id: int | None = 
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.batch),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.team),
             selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.mentor_batches),
+            selectinload(MentorGroup.members).selectinload(MentorGroupMember.user).selectinload(User.work_location),
         )
         .order_by(MentorGroup.mentor_id, MentorGroup.batch_id, MentorGroup.name)
     )

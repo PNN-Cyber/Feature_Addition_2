@@ -94,6 +94,9 @@ class UserRecord(BaseModel):
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
+    work_location_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    work_location_name: str = Field(default="", json_schema_extra={"example": "Swecha HQ - Hyderabad"})
+    work_location_is_remote: bool = Field(default=False, json_schema_extra={"example": False})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
 
 
@@ -131,6 +134,9 @@ class UserCreatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    work_location_id: Optional[int] = Field(
+        default=None, description="Office work location ID.", json_schema_extra={"example": 1}
+    )
 
 
 class UserUpdatePayload(BaseModel):
@@ -146,6 +152,7 @@ class UserUpdatePayload(BaseModel):
     role: Optional[str] = Field(
         default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
     )
+    work_location_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
 
 
 class SelfProfileUpdatePayload(BaseModel):
@@ -163,6 +170,9 @@ class SelfProfileUpdatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    work_location_id: Optional[int] = Field(
+        default=None, description="Your office/work location ID.", json_schema_extra={"example": 1}
+    )
 
 
 class SetBatchPayload(BaseModel):
