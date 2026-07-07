@@ -29,7 +29,7 @@ Tables
 from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -391,4 +391,39 @@ class SupervisorEvaluationRating(Base):
             f"evaluation_id={self.evaluation_id}, "
             f"parameter_key='{self.parameter_key}', "
             f"rating='{self.rating}')>"
+        )
+
+
+# ── MetricTrend ───────────────────────────────────────────────────────────────
+
+
+class MetricTrend(Base):
+    """
+    Weekly aggregated trend metric for a user.
+
+    • unique(user_id, metric_key, week_start_date)
+    """
+
+    __tablename__ = "metric_trends"
+    __table_args__ = (
+        UniqueConstraint("user_id", "metric_key", "week_start_date", name="uq_user_metric_week"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    metric_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    week_start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    value: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return (
+            f"<MetricTrend(user_id={self.user_id}, "
+            f"metric_key='{self.metric_key}', "
+            f"week_start_date={self.week_start_date}, "
+            f"value={self.value})>"
         )

@@ -282,6 +282,28 @@ def get_supporting_signals(
     # Planned integration Issue #58 — not yet implemented.
     learning_signals: list[str] = []
 
+    # ── Trend Signals (Issue #95) ─────────────────────────────────────────────
+    from internship_activity_tracker.application.trend_service import get_metric_trend
+    from internship_activity_tracker.application.trend_constants import MetricKey, TrendDirection
+
+    trend_signals: list[str] = []
+    for metric_key in MetricKey:
+        trend = get_metric_trend(session, intern_id, metric_key.value)
+        direction = trend.get("direction")
+        if direction != TrendDirection.UNKNOWN:
+            delta = trend.get("delta")
+            symbol = "↑" if direction == TrendDirection.IMPROVING else ("↓" if direction == TrendDirection.DECLINING else "→")
+            trend_str = f"Trend ({metric_key.value.replace('_', ' ').title()}): {symbol} {direction.value.title()} ({delta:+.1f}%)"
+            trend_signals.append(trend_str)
+            
+            # Append trend to specific signals
+            if metric_key == MetricKey.STANDUP_COMPLETION_RATE:
+                corpus_signals.append(trend_str)
+            elif metric_key in (MetricKey.REVIEW_ITERATIONS_PER_MR, MetricKey.ACTIVITY_VOLUME):
+                gitlab_signals.append(trend_str)
+            elif metric_key == MetricKey.WORKLOG_SELF_APPROVAL_TIMELINESS:
+                learning_signals.append(trend_str)
+
     return {
         "intern_id": intern_id,
         "corpus": {
@@ -299,4 +321,8 @@ def get_supporting_signals(
             "description": "Completed optional modules, bonus modules, optional learning activities (Issue #58)",
             "signals": learning_signals or None,
         },
+        "trends": {
+            "description": "Trend-based (Week-over-Week) Data Signals for Supervisor Evaluation Rubric Parameters",
+            "signals": trend_signals or None,
+        }
     }

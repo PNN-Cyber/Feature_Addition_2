@@ -99,3 +99,5 @@ class SupportingSignalsResponse(BaseModel):
     corpus: SignalSource
     gitlab: SignalSource
     learning: SignalSource
+    trends: SignalSource
+
