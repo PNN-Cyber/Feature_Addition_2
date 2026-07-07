@@ -196,6 +196,8 @@ The container runs Alembic migrations automatically before starting the API — 
 
 The `PORT` environment variable controls the host port (default `8000`).
 
+> **Note:** Recent updates have resolved previous Docker configuration issues. The container now correctly binds its internal port to `8000`, runs securely as a non-root user (`app`), and ensures real-time log output by setting `PYTHONUNBUFFERED=1`.
+
 ---
 
 ## Development
