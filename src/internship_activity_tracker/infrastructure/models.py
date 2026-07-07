@@ -26,15 +26,9 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import (
-    Boolean,
-    Date,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-)
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
+
+# (Add UniqueConstraint to wherever your other sqlalchemy imports are)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -165,6 +159,7 @@ class User(Base):
         cascade="all, delete-orphan",
     )
     experiences = relationship("Experience", back_populates="user", cascade="all, delete-orphan")
+    skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -370,3 +365,16 @@ class Experience(Base):
 
     # Relationships
     user: Mapped["User"] = relationship(back_populates="experiences")
+
+
+class Skill(Base):
+    __tablename__ = "skills"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="skills")
+
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)

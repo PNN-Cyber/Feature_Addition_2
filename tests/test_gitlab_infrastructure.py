@@ -1356,7 +1356,7 @@ class TestGitLabOAuthFlow:
         request = Request({"type": "http", "headers": [], "query_string": b"", "path": "/api/gitlab/login"})
         response = Response()
 
-        redirect = auth.gitlab_login(request, response, current_user=object())
+        redirect = auth.gitlab_login(request, response, current_user=object())  # pyrefly: ignore
 
         assert redirect.headers["location"] == "https://code.swecha.org/oauth"
         set_cookie = redirect.headers.get("set-cookie", "")
@@ -1386,7 +1386,7 @@ class TestGitLabOAuthFlow:
             gitlab_user = {}
             gitlab_error = ""
 
-        _SESSIONS[sid] = DummySession()
+        _SESSIONS[sid] = DummySession()  # pyrefly: ignore
         validate_calls: list[dict[str, Any]] = []
         monkeypatch.setattr(auth, "exchange_gitlab_code", lambda code: {"access_token": "oauth-token"})
 
@@ -1408,8 +1408,8 @@ class TestGitLabOAuthFlow:
             "state-123",
             request,
             response,
-            db=object(),
-            current_user=object(),
+            db=object(),  # pyrefly: ignore
+            current_user=object(),  # pyrefly: ignore
         )
 
         assert redirect.status_code in (302, 307)
@@ -1441,8 +1441,8 @@ class TestGitLabOAuthFlow:
                 "state-123",
                 request,
                 Response(),
-                db=object(),
-                current_user=object(),
+                db=object(),  # pyrefly: ignore
+                current_user=object(),  # pyrefly: ignore
             )
         except HTTPException as exc:
             assert exc.status_code == 400
@@ -1472,7 +1472,7 @@ class TestGitLabOAuthFlow:
             gitlab_user = {}
             gitlab_error = ""
 
-        _SESSIONS[sid] = DummySession()
+        _SESSIONS[sid] = DummySession()  # pyrefly: ignore
         headers = [(b"cookie", f"{SESSION_COOKIE_NAME}={sid}".encode())]
         request = Request(
             {"type": "http", "headers": headers, "query_string": b"", "path": "/api/auth/gitlab/callback"}
@@ -1484,8 +1484,8 @@ class TestGitLabOAuthFlow:
                 "wrong-state",
                 request,
                 Response(),
-                db=object(),
-                current_user=object(),
+                db=object(),  # pyrefly: ignore
+                current_user=object(),  # pyrefly: ignore
             )
         except HTTPException as exc:
             assert exc.status_code == 400

@@ -24,6 +24,7 @@ from app.routers import (
     mentor_access,
     mentor_groups,
     selector,
+    skill,
     standup,
     teams,
     users,
@@ -185,6 +186,7 @@ app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(experience.router, prefix="/api/experiences")
+app.include_router(skill.router, prefix="/api")
 
 
 @app.get("/api/health")
