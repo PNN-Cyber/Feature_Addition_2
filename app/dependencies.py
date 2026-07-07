@@ -53,6 +53,7 @@ def _elevate_admin(user: User) -> User:
         user.role = "incharge"
     return user
 
+
 def resolve_user_from_request(
     request: Request,
     db: Session,
