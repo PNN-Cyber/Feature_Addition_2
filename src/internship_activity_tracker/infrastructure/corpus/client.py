@@ -517,6 +517,28 @@ class CorpusClient:
         logger.debug(f"[Corpus] /me response keys: {list(data.keys())}")
         return data
 
+    def get_institution(self, institution_id: str) -> dict[str, Any] | None:
+        """Fetch a single institution's details.
+
+        API Endpoint: GET /api/v1/institutions/{id}
+
+        Returns:
+            The raw institution dict, or None if Corpus has no such institution.
+        """
+        if not self.token:
+            raise Exception("Authentication required. Please login first.")
+
+        url = f"{self.base_url}/api/v1/institutions/{institution_id}"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        logger.debug(f"[Corpus] GET {url}")
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+
+        data = response.json()
+        return data if isinstance(data, dict) else None
+
     def fetch_record_url(self, record_id: str) -> str | None:
         """Resolve a playable URL for a Corpus record."""
         if not self.token:

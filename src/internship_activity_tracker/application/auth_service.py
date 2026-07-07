@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.exceptions import AppError, ConflictError, UnauthorizedError
+from internship_activity_tracker.application.institution_service import sync_institution
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.domain.auth import corpus_service
 from internship_activity_tracker.infrastructure.gitlab.network import get_user_from_token
@@ -32,7 +33,7 @@ def _corpus_is_admin(me: dict[str, Any]) -> bool:
     return False
 
 
-def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
+def sync_user_from_corpus(session: Session, me: dict[str, Any], *, corpus_token: str | None = None) -> User:
     username = str(me.get("username") or "").strip()
     if not username:
         raise UnauthorizedError("Corpus profile did not include a username.")
@@ -41,8 +42,16 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
     should_promote_admin = _corpus_is_admin(me)
     full_name = str(me.get("full_name") or me.get("name") or username).strip()
     email = str(me.get("email") or "").strip() or None
-    institution_id = str(me.get("institution_id") or "").strip() or None
     institution_name = str(me.get("institution_name") or "").strip() or None
+
+    # institution_id is a FK to institutions.id — it can only be set once that
+    # institution has been synced locally (cache hit or freshly fetched from
+    # Corpus). If neither happens, it must stay None rather than dangle.
+    raw_institution_id = str(me.get("institution_id") or "").strip() or None
+    institution_id = None
+    if raw_institution_id is not None:
+        institution = sync_institution(session, raw_institution_id, corpus_token=corpus_token)
+        institution_id = institution.id if institution is not None else None
 
     if user is None:
         user = User(
@@ -71,7 +80,7 @@ def authenticate_corpus(session: Session, phone: str, password: str) -> tuple[di
     payload = corpus_service.authenticate(phone, password)
     token = str(payload["access_token"])
     profile = corpus_service.fetch_profile(token)
-    user = sync_user_from_corpus(session, profile)
+    user = sync_user_from_corpus(session, profile, corpus_token=token)
     return payload, user
 
 
