@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +152,12 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    supervisor_evaluation: Mapped[Optional["SupervisorEvaluation"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="SupervisorEvaluation.user_id",
+        uselist=False,
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +311,45 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluation ──────────────────────────────────────────────────────
+
+
+class SupervisorEvaluation(Base):
+    """One supervisor evaluation per intern."""
+
+    __tablename__ = "supervisor_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    evaluated_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    overall_performance: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    additional_comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="supervisor_evaluation", foreign_keys=[user_id])
+    evaluator: Mapped["User"] = relationship("User", foreign_keys=[evaluated_by])
+    ratings: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+
+class SupervisorEvaluationRating(Base):
+    """A rating for one supervisor evaluation parameter."""
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (
+        UniqueConstraint("evaluation_id", "parameter_key", name="uq_supervisor_evaluation_rating_parameter"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("supervisor_evaluations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    evaluation: Mapped["SupervisorEvaluation"] = relationship(back_populates="ratings")
