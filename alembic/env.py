@@ -20,6 +20,8 @@ from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     PinnedProject,
     Project,
     Skill,
+    SupervisorEvaluation,
+    SupervisorEvaluationRating,
     Team,
     TeamMembership,
     User,
