@@ -2,18 +2,17 @@ image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 variables:
   UV_PROJECT_ENVIRONMENT: .venv
+  UV_CACHE_DIR: .uv-cache
+  UV_TOOL_DIR: .uv-tools
   RUFF_OUTPUT_FORMAT: gitlab
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
 
-before_script:
-  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
-  - command -v apk && apk add --no-cache git curl || true
-  - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
-  - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev --no-install-project
-  - uv sync --group dev
+.uv-sync:
+  before_script:
+    - uv sync --group dev --no-install-project
+    - uv sync --group dev
 
 stages:
   - lint
@@ -22,24 +21,28 @@ stages:
 
 ruff-lint:
   stage: lint
+  before_script: []
   script:
-    - uv run ruff check --output-format gitlab
+    - uvx ruff check --output-format gitlab
   allow_failure: false
 
 ruff-format:
   stage: lint
+  before_script: []
   script:
-    - uv run ruff format --check
+    - uvx ruff format --check
   allow_failure: false
 
 pyrefly:
   stage: typecheck
+  extends: .uv-sync
   script:
     - uv run pyrefly check
   allow_failure: false
 
 pytest:
   stage: test
+  extends: .uv-sync
   services:
     - name: postgres:17-alpine
       alias: postgres
