@@ -7,9 +7,16 @@ import dateutil.parser
 from fastapi import HTTPException, status
 
 # pyrefly: ignore [missing-import]
-from app.schemas.weekly_performance import CorpusDailyData, DailyData, GitLabDailyData, WeeklyActivityResponse
+from app.schemas.weekly_performance import (
+    CorpusDailyData,
+    DailyData,
+    EhrsDailyData,
+    GitLabDailyData,
+    WeeklyActivityResponse,
+)
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+from internship_activity_tracker.infrastructure.ehrs.client import EhrsClient
 from internship_activity_tracker.services.weekly_performance.aggregator import (
     aggregate_batch_interns,
     aggregate_intern_data,
@@ -51,6 +58,89 @@ def _apply_corpus_hour(day: DailyData, entry: dict) -> None:
             "timestamp": entry.get("created_at", ""),
         }
     )
+
+
+def _ehrs_ist_hour(entry: dict) -> int | None:
+    for key in ("login_time", "logout_time"):
+        hour = _corpus_ist_hour(entry.get(key, ""))
+        if hour is not None:
+            return hour
+    return None
+
+
+def _apply_ehrs_visit(day: DailyData, entry: dict) -> None:
+    hour = _ehrs_ist_hour(entry)
+    if hour is not None:
+        if hour not in day.gitlab.active_hours:
+            day.gitlab.active_hours.append(hour)
+            day.gitlab.active_hours.sort()
+        hour_key = str(hour)
+        ev_list = day.gitlab.events_by_hour.setdefault(hour_key, [])
+        location = entry.get("location") or "Medical camp"
+        ev_list.append(
+            {
+                "type": "ehrs_volunteer",
+                "title": f"[Volunteer] {location}",
+                "url": "",
+                "timestamp": entry.get("login_time") or entry.get("logout_time") or entry.get("camp_date"),
+                "signup": entry.get("signup", False),
+                "attendance": entry.get("attendance", False),
+                "camp_id": entry.get("camp_id"),
+            }
+        )
+
+
+def _identity_email(primary_email: str | None, global_email: str | None) -> str:
+    return (primary_email or "").strip() or (global_email or "").strip()
+
+
+def _fetch_ehrs_activity(email: str, start_iso: str, end_iso: str) -> dict:
+    try:
+        return EhrsClient().fetch_volunteer_activity(email, start_date=start_iso, end_date=end_iso)
+    except Exception:
+        return {"email": email, "user": None, "visits": [], "badges": [], "identity_warning": "ehrs_fetch_failed"}
+
+
+def _apply_ehrs_activity(response: WeeklyActivityResponse, activity: dict) -> None:
+    visits = activity.get("visits") if isinstance(activity, dict) else []
+    badges = activity.get("badges") if isinstance(activity, dict) else []
+    if not isinstance(visits, list):
+        visits = []
+    if not isinstance(badges, list):
+        badges = []
+
+    response.ehrs_identity_warning = activity.get("identity_warning") if isinstance(activity, dict) else None
+    response.ehrs_fetched = response.ehrs_identity_warning != "ehrs_fetch_failed"
+
+    for visit in visits:
+        if not isinstance(visit, dict):
+            continue
+        date_str = (visit.get("camp_date") or visit.get("login_time") or "")[:10]
+        if not date_str:
+            continue
+        if date_str not in response.daily_data:
+            response.daily_data[date_str] = DailyData(
+                gitlab=GitLabDailyData(),
+                corpus=CorpusDailyData(audio_urls=[]),
+                ehrs=EhrsDailyData(),
+            )
+        response.daily_data[date_str].ehrs.volunteer_sessions.append(visit)
+        if visit.get("attendance"):
+            _apply_ehrs_visit(response.daily_data[date_str], visit)
+
+    for badge in badges:
+        if not isinstance(badge, dict):
+            continue
+        date_str = (badge.get("earned_at") or "")[:10]
+        if not date_str:
+            continue
+        if date_str not in response.daily_data:
+            response.daily_data[date_str] = DailyData(
+                gitlab=GitLabDailyData(),
+                corpus=CorpusDailyData(audio_urls=[]),
+                ehrs=EhrsDailyData(),
+            )
+        response.daily_data[date_str].ehrs.badges.append(badge)
 
 
 def parse_date(date_str: str, field_name: str) -> date:
@@ -96,6 +186,12 @@ def activity_to_response(activity, *, include_commits: bool = False) -> WeeklyAc
             },
             "corpus": {
                 "audio_urls": corpus.get("audio_urls", []) if isinstance(corpus, dict) else corpus["audio_urls"],
+            },
+            "ehrs": {
+                "volunteer_sessions": (day.get("ehrs", {}) if isinstance(day, dict) else {}).get(
+                    "volunteer_sessions", []
+                ),
+                "badges": (day.get("ehrs", {}) if isinstance(day, dict) else {}).get("badges", []),
             },
         }
 
@@ -165,12 +261,20 @@ def get_single_weekly_activity(
                         response.daily_data[date_str] = DailyData(
                             gitlab=GitLabDailyData(),
                             corpus=CorpusDailyData(audio_urls=[]),
+                            ehrs=EhrsDailyData(),
                         )
                     response.daily_data[date_str].corpus.audio_urls.append(entry)
                     _apply_corpus_hour(response.daily_data[date_str], entry)
             response.audio_fetched = True
         except Exception:
             pass
+
+    ehrs_email = _identity_email(current_user.email, current_user.global_email)
+    if ehrs_email:
+        _apply_ehrs_activity(
+            response,
+            _fetch_ehrs_activity(ehrs_email, start.isoformat(), end.isoformat()),
+        )
 
     return response
 
@@ -184,6 +288,10 @@ def _fetch_corpus_media(corpus_uid: str, corpus_token: str, start_iso: str, end_
         return client.extract_all_media(records)
     except Exception:
         return {}
+
+
+def _fetch_ehrs_for_email(email: str, start_iso: str, end_iso: str) -> dict:
+    return _fetch_ehrs_activity(email, start_iso, end_iso) if email else {}
 
 
 def get_batch_weekly_activity(
@@ -213,15 +321,19 @@ def get_batch_weekly_activity(
         global_email = intern.global_email
         global_username = intern.global_username
         corpus_username = intern.corpus_username or ""
+        primary_email = getattr(intern, "email", None) or ""
+        db_user = None
         if not (global_email and global_username and corpus_username):
-            user = user_service.get_user_by_username(session, intern.gitlab_username)
-            if user:
+            db_user = user_service.get_user_by_username(session, intern.gitlab_username)
+            if db_user:
                 if not global_email:
-                    global_email = (user.get("global_email") or "").strip() or None
+                    global_email = (db_user.get("global_email") or "").strip() or None
                 if not global_username:
-                    global_username = (user.get("global_username") or "").strip() or None
+                    global_username = (db_user.get("global_username") or "").strip() or None
                 if not corpus_username:
-                    corpus_username = (user.get("corpus_username") or "").strip()
+                    corpus_username = (db_user.get("corpus_username") or "").strip()
+                if not primary_email:
+                    primary_email = (db_user.get("email") or "").strip()
         intern_rows.append(
             {
                 "gitlab_username": intern.gitlab_username,
@@ -229,6 +341,7 @@ def get_batch_weekly_activity(
                 "name": intern.name or intern.gitlab_username,
                 "global_username": global_username,
                 "global_email": global_email,
+                "email": primary_email,
             }
         )
 
@@ -267,10 +380,29 @@ def get_batch_weekly_activity(
                         response.daily_data[date_str] = DailyData(
                             gitlab=GitLabDailyData(),
                             corpus=CorpusDailyData(audio_urls=[]),
+                            ehrs=EhrsDailyData(),
                         )
                     response.daily_data[date_str].corpus.audio_urls.append(entry)
                     _apply_corpus_hour(response.daily_data[date_str], entry)
             if all_media:
                 response.audio_fetched = True
+
+    ehrs_email_map = {
+        str(row.get("gitlab_username") or ""): _identity_email(
+            str(row.get("email") or ""),
+            str(row.get("global_email") or ""),
+        )
+        for row in intern_rows
+    }
+    ehrs_emails = [ehrs_email_map.get(response.gitlab_username, "") for response in responses]
+    ehrs_workers = min(sum(1 for email in ehrs_emails if email), 8)
+    if ehrs_workers:
+        start_iso = start.isoformat()
+        end_iso = end.isoformat()
+        with ThreadPoolExecutor(max_workers=ehrs_workers) as pool:
+            ehrs_list = list(pool.map(lambda email: _fetch_ehrs_for_email(email, start_iso, end_iso), ehrs_emails))
+        for response, ehrs_activity in zip(responses, ehrs_list, strict=False):
+            if ehrs_activity:
+                _apply_ehrs_activity(response, ehrs_activity)
 
     return responses

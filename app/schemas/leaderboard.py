@@ -71,6 +71,12 @@ class MemberRow(BaseModel):
     issues_assigned: int = Field(default=0, example=2)
     # pyrefly: ignore [no-matching-overload]
     groups: int = Field(default=0, description="Number of GitLab groups the user belongs to.", example=2)
+    ehrs_volunteer_sessions: int = Field(default=0, description="Attended EHRS medical-camp volunteer sessions.")
+    ehrs_volunteer_badges: int = Field(default=0, description="Volunteer badges earned in EHRS.")
+    org_activity_sources: List[str] = Field(default=[], description="Org activity sources with evidence.")
+    org_activity_count: int = Field(default=0, description="Count of org activity sources with evidence.")
+    contribution_breadth: int = Field(default=0, description="Contribution-breadth org-activity indicator.")
+    ehrs_identity_warning: Optional[str] = Field(default=None)
     # pyrefly: ignore [no-matching-overload]
     score: int = Field(
         default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47
@@ -105,6 +111,9 @@ class TeamTotals(BaseModel):
     issues_closed: int = Field(default=0, example=10)
     # pyrefly: ignore [no-matching-overload]
     issues_assigned: int = Field(default=0, example=5)
+    ehrs_volunteer_sessions: int = Field(default=0, description="Team total attended EHRS volunteer sessions.")
+    ehrs_volunteer_badges: int = Field(default=0, description="Team total EHRS volunteer badges.")
+    org_activity_count: int = Field(default=0, description="Team total org activity source count.")
     # pyrefly: ignore [no-matching-overload]
     team_score: int = Field(default=0, description="Sum of all member scores.", example=152)
 
