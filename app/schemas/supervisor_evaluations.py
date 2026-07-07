@@ -12,6 +12,7 @@ PARAMETER_KEYS = (
     "accepts_criticism",
     "organizational_skills",
     "technical_knowledge",
+    "uses_technical_knowledge_and_expertise",
     "good_judgment",
     "creativity",
     "problem_analysis",
