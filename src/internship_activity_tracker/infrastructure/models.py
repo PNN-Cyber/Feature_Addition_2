@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +152,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    skill_assessments: Mapped[List["SkillAssessment"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +308,50 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SkillAssessment ──────────────────────────────────────────────────────────
+
+
+class SkillAssessment(Base):
+    """
+    A proficiency assessment for a single skill at a specific phase of an internship.
+
+    Phases
+    ──────
+    • "baseline" — submitted at the start of the internship.
+    • "final"    — submitted at or near the end of the internship.
+
+    Immutability
+    ────────────
+    Once a (user_id, skill_name, phase) triplet is inserted, it can never be
+    updated or re-inserted.  The service layer returns a 409 ConflictError when
+    a duplicate submission is attempted.
+
+    Proficiency scale
+    ─────────────────
+    1 = beginner
+    2 = intermediate
+    3 = advanced
+    4 = expert
+    """
+
+    __tablename__ = "skill_assessments"
+    __table_args__ = (UniqueConstraint("user_id", "skill_name", "phase", name="uq_skill_assessment_per_phase"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    skill_name: Mapped[str] = mapped_column(String, nullable=False)
+    phase: Mapped[str] = mapped_column(String, nullable=False)  # "baseline" | "final"
+    proficiency: Mapped[int] = mapped_column(Integer, nullable=False)  # 1-4
+    assessed_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="skill_assessments", foreign_keys=[user_id])
+    assessor: Mapped["User"] = relationship("User", foreign_keys=[assessed_by])
+
+    def __repr__(self) -> str:
+        return (
+            f"<SkillAssessment(user_id={self.user_id}, skill='{self.skill_name}', "
+            f"phase='{self.phase}', proficiency={self.proficiency})>"
+        )
