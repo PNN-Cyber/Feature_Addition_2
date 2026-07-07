@@ -99,6 +99,27 @@ class Team(Base):
         return f"{self.name} ({self.batch.name if self.batch else 'No Batch'})"
 
 
+# ── Institution ───────────────────────────────────────────────────────────────
+
+
+class Institution(Base):
+    """A Corpus institution cached locally."""
+
+    __tablename__ = "institutions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    university_name: Mapped[Optional[str]] = mapped_column(String)
+    college_name: Mapped[Optional[str]] = mapped_column(String)
+    academic_stream: Mapped[Optional[str]] = mapped_column(String)
+    district: Mapped[Optional[str]] = mapped_column(String)
+    address: Mapped[Optional[str]] = mapped_column(String)
+    code: Mapped[Optional[str]] = mapped_column(String)
+    college_type: Mapped[Optional[str]] = mapped_column(String)
+    management_type: Mapped[Optional[str]] = mapped_column(String)
+    medium: Mapped[Optional[str]] = mapped_column(String)
+    synced_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
@@ -129,7 +150,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     corpus_username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
-    institution_id: Mapped[Optional[str]] = mapped_column(String, index=True)
+    institution_id: Mapped[Optional[str]] = mapped_column(String, ForeignKey("institutions.id"), index=True)
     institution_name: Mapped[Optional[str]] = mapped_column(String)
 
     # ── User-provided ─────────────────────────────────────────────────────────
@@ -146,6 +167,7 @@ class User(Base):
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
+    institution: Mapped[Optional["Institution"]] = relationship("Institution")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],

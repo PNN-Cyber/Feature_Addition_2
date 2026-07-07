@@ -17,7 +17,7 @@ from internship_activity_tracker.application.team_service import (
 )
 from internship_activity_tracker.application.user_service import set_self_batch
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Institution, TeamMembership, User
 
 
 @pytest.fixture()
@@ -46,6 +46,53 @@ def test_corpus_sync_defaults_to_intern(session):
         },
     )
     assert user.role == "intern"
+
+
+def test_corpus_sync_caches_institution(session):
+    user = sync_user_from_corpus(
+        session,
+        {
+            "username": "alice",
+            "full_name": "Alice",
+            "institution_id": "inst-1",
+            "institution_name": "Swecha College",
+            "_institution": {
+                "id": "inst-1",
+                "university_name": "Swecha University",
+                "college_name": "Swecha College",
+                "academic_stream": "Engineering",
+                "district": "Hyderabad",
+                "address": "Road 1",
+                "code": "SC1",
+                "college_type": "Degree",
+                "management_type": "Private",
+                "medium": "English",
+            },
+        },
+    )
+
+    institution = session.get(Institution, "inst-1")
+    assert institution is not None
+    assert institution.college_name == "Swecha College"
+    assert institution.university_name == "Swecha University"
+    assert user.institution == institution
+
+
+def test_corpus_sync_uses_institution_placeholder_when_details_unavailable(session):
+    user = sync_user_from_corpus(
+        session,
+        {
+            "username": "alice",
+            "full_name": "Alice",
+            "institution_id": "inst-1",
+            "institution_name": "Swecha College",
+        },
+    )
+
+    institution = session.get(Institution, "inst-1")
+    assert institution is not None
+    assert institution.college_name == "Swecha College"
+    assert user.institution_id == "inst-1"
 
 
 def test_corpus_sync_promotes_admin(session):

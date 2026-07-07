@@ -517,6 +517,20 @@ class CorpusClient:
         logger.debug(f"[Corpus] /me response keys: {list(data.keys())}")
         return data
 
+    def fetch_institution(self, institution_id: str, token: str | None = None) -> dict[str, Any]:
+        """Fetch a Corpus institution by ID."""
+        institution_id = institution_id.strip()
+        if not institution_id:
+            return {}
+
+        url = f"{self.base_url}/api/v1/institutions/{institution_id}"
+        headers = self._headers(token)
+        logger.debug("[Corpus] GET %s", url)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
+        response.raise_for_status()
+        data = response.json()
+        return data if isinstance(data, dict) else {}
+
     def fetch_record_url(self, record_id: str) -> str | None:
         """Resolve a playable URL for a Corpus record."""
         if not self.token:
