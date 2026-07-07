@@ -24,9 +24,10 @@ Tables
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -164,6 +165,7 @@ class User(Base):
         back_populates="evaluator",
         foreign_keys="SupervisorEvaluation.evaluated_by",
     )
+    worklogs: Mapped[List["WorkLog"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -362,3 +364,29 @@ class SupervisorEvaluationRating(Base):
 
     def __repr__(self) -> str:
         return f"<SupervisorEvaluationRating(evaluation_id={self.evaluation_id}, parameter='{self.parameter_key}')>"
+
+
+# ── WorkLog ───────────────────────────────────────────────────────────────────
+
+
+class WorkLog(Base):
+    """
+    Daily work-log entries recorded by interns.
+    """
+
+    __tablename__ = "worklogs"
+    __table_args__ = (UniqueConstraint("user_id", "log_date", name="uq_worklog_user_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    log_date: Mapped[date] = mapped_column(Date, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    hours_spent: Mapped[Optional[Decimal]] = mapped_column(Numeric(4, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="worklogs")
+
+    def __repr__(self) -> str:
+        return f"<WorkLog(user_id={self.user_id}, date={self.log_date}, status='{self.status}')>"
