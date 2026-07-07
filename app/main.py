@@ -1,3 +1,4 @@
+# pyright: reportMissingImports=false, reportAttributeAccessIssue=false, reportUnnecessaryTypeIgnoreComment=false, reportUntypedFunctionDecorator=false, reportUnknownParameterType=false, reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false, reportMissingParameterType=false, reportCallInDefaultInitializer=false
 from __future__ import annotations
 
 import logging
@@ -18,7 +19,9 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    holidays,
     leaderboard,
+    leaves,
     me,
     mentor_access,
     mentor_groups,
@@ -183,6 +186,8 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(holidays.router, prefix="/api/holidays")
+app.include_router(leaves.router, prefix="/api/leaves")
 
 
 @app.get("/api/health")
