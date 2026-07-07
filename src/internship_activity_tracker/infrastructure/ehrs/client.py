@@ -138,7 +138,9 @@ class EhrsClient:
             url = f"{self.base_url}{path}"
             attempts.append((url, {"username": resolved_username, "password": resolved_password}, None))
             attempts.append((url, {"email": resolved_email, "password": resolved_password}, None))
-            attempts.append((url, None, {"username": resolved_username or resolved_email, "password": resolved_password}))
+            attempts.append(
+                (url, None, {"username": resolved_username or resolved_email, "password": resolved_password})
+            )
 
         last_error: Exception | None = None
         for url, json_payload, form_payload in attempts:
@@ -231,7 +233,9 @@ class EhrsClient:
                 if exc.response is not None and exc.response.status_code == 404:
                     continue
                 raise
-            camp = payload.get("data") if isinstance(payload, dict) and isinstance(payload.get("data"), dict) else payload
+            camp = (
+                payload.get("data") if isinstance(payload, dict) and isinstance(payload.get("data"), dict) else payload
+            )
             if isinstance(camp, dict):
                 safe = {
                     "id": _pick(camp, "id", "camp_id"),
