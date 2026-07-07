@@ -24,6 +24,7 @@ from app.routers import (
     mentor_groups,
     selector,
     standup,
+    student_coordinators,
     teams,
     users,
     weekly_performance,
@@ -59,6 +60,10 @@ _TAGS = [
     {
         "name": "Standup",
         "description": "Standup submission tracking and audio recordings pulled from the Corpus platform.",
+    },
+    {
+        "name": "Student Coordinators",
+        "description": "Batch-scoped intern coordinator designations and read-only aggregate coordinator views.",
     },
     {
         "name": "Weekly Performance",
@@ -178,6 +183,7 @@ app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
+app.include_router(student_coordinators.router, prefix="/api/student-coordinators")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")

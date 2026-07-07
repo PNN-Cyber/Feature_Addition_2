@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -49,6 +49,9 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    student_coordinators: Mapped[List["StudentCoordinator"]] = relationship(
+        back_populates="batch", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -152,6 +155,11 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    student_coordinator_designations: Mapped[List["StudentCoordinator"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="[StudentCoordinator.user_id]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -242,6 +250,36 @@ class MentorBatch(Base):
 
     def __repr__(self) -> str:
         return f"<MentorBatch(mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
+
+
+class StudentCoordinator(Base):
+    """
+    Batch-scoped Student Coordinator designation for an intern.
+
+    This does not change users.role. A Student Coordinator remains an intern
+    and only gains explicitly scoped, read-only coordinator capabilities.
+    Revocation sets revoked_at while keeping the row for history.
+    """
+
+    __tablename__ = "student_coordinators"
+    __table_args__ = (UniqueConstraint("user_id", "batch_id", name="uq_student_coordinator_user_batch"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+    user: Mapped["User"] = relationship(
+        back_populates="student_coordinator_designations", foreign_keys=[user_id]
+    )
+    batch: Mapped["Batch"] = relationship(back_populates="student_coordinators")
+    assigner: Mapped[Optional["User"]] = relationship("User", foreign_keys=[assigned_by])
+
+    def __repr__(self) -> str:
+        active = self.revoked_at is None
+        return f"<StudentCoordinator(user_id={self.user_id}, batch_id={self.batch_id}, active={active})>"
 
 
 # ── MentorGroup ───────────────────────────────────────────────────────────────

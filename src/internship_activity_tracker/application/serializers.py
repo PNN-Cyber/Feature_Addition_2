@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    StudentCoordinator,
     Team,
     TeamMembership,
     User,
@@ -93,4 +94,20 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def student_coordinator_to_dict(designation: StudentCoordinator) -> dict:
+    return {
+        "id": designation.id,
+        "user_id": designation.user_id,
+        "user_name": designation.user.name if designation.user else "",
+        "user_corpus_username": designation.user.corpus_username if designation.user else "",
+        "batch_id": designation.batch_id,
+        "batch_name": designation.batch.name if designation.batch else "",
+        "assigned_by": designation.assigned_by,
+        "assigned_by_name": designation.assigner.name if designation.assigner else "",
+        "assigned_at": designation.assigned_at.isoformat() if designation.assigned_at else "",
+        "revoked_at": designation.revoked_at.isoformat() if designation.revoked_at else "",
+        "is_active": designation.revoked_at is None,
     }
