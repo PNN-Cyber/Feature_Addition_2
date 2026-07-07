@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,54 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluation & SupervisorEvaluationRating ────────────────────────
+
+
+class SupervisorEvaluation(Base):
+    """
+    A supervisor evaluation for an intern cohort participant, submitted by a mentor/evaluator.
+    """
+
+    __tablename__ = "supervisor_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=False
+    )
+    evaluated_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    overall_performance: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    additional_comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    evaluator: Mapped["User"] = relationship("User", foreign_keys=[evaluated_by])
+    ratings: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluation(id={self.id}, user_id={self.user_id}, overall='{self.overall_performance}')>"
+
+
+class SupervisorEvaluationRating(Base):
+    """
+    Individual parameter rating for a supervisor evaluation.
+    """
+
+    __tablename__ = "supervisor_evaluation_ratings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("supervisor_evaluations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    evaluation: Mapped["SupervisorEvaluation"] = relationship(back_populates="ratings")
+
+    __table_args__ = (UniqueConstraint("evaluation_id", "parameter_key", name="uq_evaluation_parameter"),)
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluationRating(evaluation_id={self.id}, parameter='{self.parameter_key}', rating='{self.rating}')>"
