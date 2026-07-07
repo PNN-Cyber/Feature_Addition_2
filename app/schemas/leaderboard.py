@@ -82,6 +82,15 @@ class MemberRow(BaseModel):
         extra = "allow"
 
 
+class TeamMemberLeaderboardRow(MemberRow):
+    # pyrefly: ignore [no-matching-overload]
+    rank: int = Field(..., example=1)
+    # pyrefly: ignore [no-matching-overload]
+    member_id: str = Field(..., description="Tracker user ID for the team member.", example="42")
+    # pyrefly: ignore [no-matching-overload]
+    name: str = Field(..., description="Display name of the team member.", example="Alice")
+
+
 class TeamTotals(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     total_commits: int = Field(default=0, example=42)
