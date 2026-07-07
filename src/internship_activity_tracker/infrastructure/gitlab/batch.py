@@ -481,6 +481,17 @@ async def process_single_user_async(
             }
         )
 
+        # Code breadth (#106): distinct projects contributed to, beyond the team's primary project(s)
+        from internship_activity_tracker.application.code_breadth_service import compute_code_breadth
+
+        result["data"]["code_breadth"] = compute_code_breadth(
+            commits=all_commits,
+            mrs=user_mrs,
+            issues=user_issues,
+            projects_list=all_projs_list,
+            primary_project_ids=project_ids,
+        )
+
         # Store phase-2 inputs so fetch_commits_for_result() can run without re-fetching
         if skip_commits:
             result["data"]["_projs_for_commits"] = all_projs_list
