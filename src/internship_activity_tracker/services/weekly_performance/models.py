@@ -27,9 +27,14 @@ class CorpusDailyData(TypedDict):
     audio_urls: list[dict[str, Any]]
 
 
+class EHRSDailyData(TypedDict):
+    camps: list[dict[str, Any]]
+
+
 class DailyData(TypedDict):
     gitlab: GitLabDailyData
     corpus: CorpusDailyData
+    ehrs: EHRSDailyData
 
 
 @dataclass
@@ -40,6 +45,8 @@ class WeeklyActivity:
     daily_data: dict[str, DailyData] = field(default_factory=dict)
     total_weekly_time: int = 0
     audio_fetched: bool = False
+    ehrs_fetched: bool = False
+    ehrs_badges: list = field(default_factory=list)
     raw_commits: list = field(default_factory=list)
 
 

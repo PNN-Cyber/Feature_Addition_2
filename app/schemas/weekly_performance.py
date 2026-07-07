@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.ehrs import CampParticipation, VolunteerBadge
+
 
 class EventDetail(BaseModel):
     # pyrefly: ignore [no-matching-overload]
@@ -50,9 +52,14 @@ class CorpusDailyData(BaseModel):
     audio_urls: List[Dict[str, Any]] = Field(default=[], description="Standup audio recordings submitted on this day.")
 
 
+class EHRSDailyData(BaseModel):
+    camps: List[CampParticipation] = Field(default=[], description="EHRS medical camps on this day.")
+
+
 class DailyData(BaseModel):
     gitlab: GitLabDailyData
     corpus: CorpusDailyData
+    ehrs: EHRSDailyData
 
 
 class WeeklyActivityResponse(BaseModel):
@@ -66,6 +73,8 @@ class WeeklyActivityResponse(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     total_weekly_time: int = Field(default=0, description="Total time logged across the week (seconds).", example=36000)
     audio_fetched: bool = Field(default=False, description="True if standup audio data was fetched from Corpus.")
+    ehrs_fetched: bool = Field(default=False, description="True if EHRS volunteer data was fetched.")
+    ehrs_badges: List[VolunteerBadge] = Field(default=[], description="EHRS volunteer badges.")
     commits: List[Dict[str, Any]] = Field(
         default=[], description="Full commit list for the week (only when include_commits=true)."
     )
