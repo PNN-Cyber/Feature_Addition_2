@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+# pyrefly: ignore [missing-import]
 from app.schemas.weekly_performance import WeeklyActivityResponse
 from internship_activity_tracker.application import weekly_performance_service
 from internship_activity_tracker.services.weekly_performance.models import WeeklyActivity

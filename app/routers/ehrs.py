@@ -5,8 +5,11 @@ import os
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_ehrs_token
+# pyrefly: ignore [missing-import]
 from app.schemas.ehrs import EHRSLoginPayload, EHRSLoginResponse, VolunteerParticipationResponse
+# pyrefly: ignore [missing-import]
 from app.session_store import ensure_session
 from internship_activity_tracker.application import ehrs_service
 from internship_activity_tracker.infrastructure.ehrs.client import EHRSClient

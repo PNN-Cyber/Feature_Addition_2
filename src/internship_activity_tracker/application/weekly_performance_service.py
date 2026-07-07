@@ -221,6 +221,7 @@ def get_single_weekly_activity(
             ehrs_client.token = ehrs_token
             participation = get_volunteer_participation(ehrs_client)
 
+            # pyrefly: ignore [missing-import]
             from app.schemas.ehrs import CampParticipation, VolunteerBadge
 
             response.ehrs_badges = [VolunteerBadge(**b) for b in participation.get("badges", []) if isinstance(b, dict)]
@@ -364,6 +365,7 @@ def get_batch_weekly_activity(
                         is_match = True
 
                 if is_match:
+                    # pyrefly: ignore [missing-import]
                     from app.schemas.ehrs import CampParticipation, VolunteerBadge
 
                     response.ehrs_badges = [

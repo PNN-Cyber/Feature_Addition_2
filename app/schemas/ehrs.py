@@ -16,9 +16,9 @@ class EHRSLoginResponse(BaseModel):
 
 
 class VolunteerBadge(BaseModel):
-    name: str = Field(..., example="Camp Leader")
-    description: str = Field(default="", example="Helped lead a medical camp.")
-    issued_at: str = Field(default="", example="2026-06-15")
+    name: str = Field(..., json_schema_extra={"example": "Camp Leader"})
+    description: str = Field(default="", json_schema_extra={"example": "Helped lead a medical camp."})
+    issued_at: str = Field(default="", json_schema_extra={"example": "2026-06-15"})
 
 
 class CampParticipation(BaseModel):
