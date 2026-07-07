@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,29 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── ProgramHealthSnapshot ─────────────────────────────────────────────────────
+
+
+class ProgramHealthSnapshot(Base):
+    """
+    A snapshot of program-level health metrics (e.g. sustained engagement rate).
+    """
+
+    __tablename__ = "program_health_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    scope_type: Mapped[str] = mapped_column(String, nullable=False)  # 'batch' or 'org'
+    scope_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    metric_key: Mapped[str] = mapped_column(String, nullable=False)  # e.g., 'sustained_engagement_rate'
+    metric_value: Mapped[float] = mapped_column(Float, nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    period_start: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    period_end: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+
+    def __repr__(self) -> str:
+        return (
+            f"<ProgramHealthSnapshot(scope_type='{self.scope_type}', "
+            f"scope_id={self.scope_id}, key='{self.metric_key}', value={self.metric_value})>"
+        )
