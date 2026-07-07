@@ -76,7 +76,7 @@ def test_mentor_creates_supervisor_evaluation(session):
 
     assert result["user_id"] == intern.id
     assert result["evaluated_by"] == mentor.id
-    assert len(result["ratings"]) == 21
+    assert len(result["ratings"]) == 22
     assert result["score"] == 100.0
 
 
