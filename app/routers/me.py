@@ -14,6 +14,7 @@ from app.schemas.roster import (
     UserRecord,
 )
 from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application.faculty_certificate_service import list_faculty_certificates
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
@@ -71,6 +72,17 @@ def set_my_batch(
 ):
     result = user_service.set_self_batch(db, current_user, payload.batch_id)
     return UserRecord(**result)
+
+
+@router.get(
+    "/faculty-certificates",
+    summary="Get My Faculty Certificates",
+    description="Returns every faculty certificate issued to the current user.",
+    response_description="List of faculty certificates.",
+    responses=_401,
+)
+def get_my_faculty_certificates(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return {"certificates": list_faculty_certificates(db, current_user)}
 
 
 @router.get(

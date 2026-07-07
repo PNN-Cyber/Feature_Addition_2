@@ -1,12 +1,26 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTMLResponse, Query, UploadFile
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+from app.schemas.roster import (
+    FacultyCertificateIssuePayload,
+    FacultyCertificateListResponse,
+    MembershipRecord,
+    UserCreatePayload,
+    UserListResponse,
+    UserRecord,
+    UserUpdatePayload,
+)
 from internship_activity_tracker.application import user_service
+from internship_activity_tracker.application.faculty_certificate_service import (
+    get_faculty_certificate,
+    issue_faculty_certificate,
+    list_faculty_certificates,
+    render_faculty_certificate_document,
+)
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
 
@@ -120,6 +134,80 @@ async def import_users(
         except Exception as exc:
             errors.append(f"Row {index}: {exc}")
     return {"imported": imported, "errors": errors}
+
+
+@router.post(
+    "/{user_id}/faculty-certificates",
+    summary="Issue Faculty Certificate",
+    description="Admin-only issuance of a faculty participation certificate for a specific user and batch.",
+    response_description="Issued certificate metadata.",
+    responses={**_401, **_404, 403: {"description": "Only admins can issue faculty certificates."}},
+)
+def issue_faculty_certificate_endpoint(
+    user_id: int,
+    payload: FacultyCertificateIssuePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return issue_faculty_certificate(
+        db,
+        current_user,
+        faculty_user_id=user_id,
+        batch_id=payload.batch_id,
+        assigned_intern_count=payload.assigned_intern_count,
+        weekly_approval_count=payload.weekly_approval_count,
+        site_visit_count=payload.site_visit_count,
+        seminar_committee_count=payload.seminar_committee_count,
+    )
+
+
+@router.get(
+    "/{user_id}/faculty-certificates",
+    response_model=FacultyCertificateListResponse,
+    summary="List Faculty Certificates",
+    description="Admins can view any faculty certificate; faculty can view their own.",
+    response_description="List of faculty certificates.",
+    responses={**_401, **_404},
+)
+def list_faculty_certificates_endpoint(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return FacultyCertificateListResponse(certificates=list_faculty_certificates(db, current_user, faculty_user_id=user_id))
+
+
+@router.get(
+    "/{user_id}/faculty-certificates/{document_id}",
+    summary="Get Faculty Certificate",
+    description="Fetch the metadata for a faculty certificate.",
+    response_description="Certificate metadata.",
+    responses={**_401, **_404},
+)
+def get_faculty_certificate_endpoint(
+    user_id: int,
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return get_faculty_certificate(db, current_user, document_id, faculty_user_id=user_id)
+
+
+@router.get(
+    "/{user_id}/faculty-certificates/{document_id}/download",
+    summary="Download Faculty Certificate",
+    description="Download the faculty certificate HTML document.",
+    response_description="HTML certificate content.",
+    responses={**_401, **_404},
+)
+def download_faculty_certificate_endpoint(
+    user_id: int,
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    html = render_faculty_certificate_document(db, current_user, document_id, faculty_user_id=user_id)
+    return HTMLResponse(content=html, media_type="text/html")
 
 
 @router.get(

@@ -31,6 +31,32 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
 
+
+class GeneratedDocument(Base):
+    """Storage for generated documents linked to a user and optional batch."""
+
+    __tablename__ = "generated_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    document_type: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    verification_code: Mapped[str | None] = mapped_column(String, nullable=True)
+    payload_json: Mapped[str | None] = mapped_column(String, nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(String, nullable=True)
+    storage_url: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    batch: Mapped["Batch"] = relationship("Batch")
+    created_by: Mapped["User"] = relationship("User", foreign_keys=[created_by_id])
+
+    def __repr__(self) -> str:
+        return f"<GeneratedDocument(type={self.document_type!r}, user_id={self.user_id}, batch_id={self.batch_id})>"
+
+from .database import Base
+
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
 
