@@ -1,6 +1,6 @@
 from typing import Any, Dict
 
-from app.schemas.supervisor_evaluation import SupervisorEvaluationResponse
+from internship_activity_tracker.application.schemas import SupervisorEvaluationResponse
 
 
 def calculate_composite_grade(

@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends
-from internship_activity_tracker.application.database import get_db
 from sqlalchemy.orm import Session
 
-from app.schemas.supervisor_evaluation import EvaluationSignal, SupervisorEvaluationResponse, TrendSignal
+from app.dependencies import get_db  # pyrefly: ignore [missing-import]
+from internship_activity_tracker.application.schemas import EvaluationSignal, SupervisorEvaluationResponse, TrendSignal
 from internship_activity_tracker.application.trend_service import get_metric_trend
 
 router = APIRouter(prefix="/api/v1/supervisor", tags=["Supervisor Evaluation"])
