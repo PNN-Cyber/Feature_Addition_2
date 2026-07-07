@@ -31,6 +31,29 @@ class BatchListResponse(BaseModel):
     batches: list[BatchRecord]
 
 
+class DegreePayload(BaseModel):
+    name: str = Field(..., max_length=50, description="Degree display name.", json_schema_extra={"example": "B.Tech"})
+    level: Optional[str] = Field(default=None, max_length=20, json_schema_extra={"example": "UG"})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class DegreeUpdatePayload(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "B.Tech"})
+    level: Optional[str] = Field(default=None, max_length=20, json_schema_extra={"example": "UG"})
+    active: Optional[bool] = Field(default=None, json_schema_extra={"example": True})
+
+
+class DegreeRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    name: str = Field(..., json_schema_extra={"example": "B.Tech"})
+    level: str = Field(default="", json_schema_extra={"example": "UG"})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class DegreeListResponse(BaseModel):
+    degrees: list[DegreeRecord]
+
+
 class BatchToggleTeamChangePayload(BaseModel):
     enabled: bool = Field(
         ...,
@@ -89,6 +112,8 @@ class UserRecord(BaseModel):
     global_username: str = Field(default="", json_schema_extra={"example": "alice_gh"})
     global_email: str = Field(default="", json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    degree_name: str = Field(default="", json_schema_extra={"example": "B.Tech"})
     role: str = Field(..., json_schema_extra={"example": "intern"})
     team_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
@@ -131,6 +156,7 @@ class UserCreatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
 
 
 class UserUpdatePayload(BaseModel):
@@ -143,6 +169,7 @@ class UserUpdatePayload(BaseModel):
     global_email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     role: Optional[str] = Field(
         default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
     )
@@ -163,6 +190,7 @@ class SelfProfileUpdatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
 
 
 class SetBatchPayload(BaseModel):

@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    degrees,
     leaderboard,
     me,
     mentor_access,
@@ -51,6 +52,7 @@ _TAGS = [
         "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data.",
     },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
+    {"name": "Degrees", "description": "Degree reference values used by profile completion."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
     {
         "name": "Compliance",
@@ -175,6 +177,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
+app.include_router(degrees.router, prefix="/api/degrees")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")

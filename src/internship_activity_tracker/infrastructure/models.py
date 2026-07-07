@@ -120,6 +120,20 @@ class Institution(Base):
     synced_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+# ── Degree ────────────────────────────────────────────────────────────────────
+
+
+class Degree(Base):
+    """A degree reference value (e.g. B.Tech, B.Sc, BBA)."""
+
+    __tablename__ = "degrees"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    level: Mapped[Optional[str]] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
@@ -165,9 +179,11 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    degree_id: Mapped[Optional[int]] = mapped_column(ForeignKey("degrees.id"))
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     institution: Mapped[Optional["Institution"]] = relationship("Institution")
+    degree: Mapped[Optional["Degree"]] = relationship("Degree")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
