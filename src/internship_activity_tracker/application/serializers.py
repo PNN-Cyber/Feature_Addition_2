@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    SkillAssessment,
     Team,
     TeamMembership,
     User,
@@ -93,4 +94,15 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def skill_assessment_to_dict(assessment: SkillAssessment) -> dict:
+    return {
+        "id": assessment.id,
+        "user_id": assessment.user_id,
+        "skill_name": assessment.skill_name,
+        "proficiency": assessment.proficiency,
+        "phase": assessment.phase,
+        "assessed_at": assessment.assessed_at.isoformat() if assessment.assessed_at else "",
     }
