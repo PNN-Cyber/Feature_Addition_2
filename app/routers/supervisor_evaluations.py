@@ -25,7 +25,7 @@ _404 = {404: {"description": "Evaluation or intern not found."}}
     response_model=SupervisorEvaluationRecord,
     status_code=status.HTTP_200_OK,
     summary="Create Or Update Supervisor Evaluation",
-    description="Mentor/admin endpoint for the once-per-intern 20-parameter supervisor evaluation rubric.",
+    description="Mentor/admin endpoint for the once-per-intern 21-parameter supervisor evaluation rubric.",
     responses={**_401, **_403, **_404, 409: {"description": "Invalid intern or rating payload."}},
 )
 def upsert_evaluation(

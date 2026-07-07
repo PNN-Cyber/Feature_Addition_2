@@ -17,6 +17,7 @@ PARAMETER_KEYS = (
     "problem_analysis",
     "self_reliance",
     "oral_communication",
+    "is_punctual",
     "written_communication",
     "professional_attitude",
     "professional_appearance",
@@ -35,7 +36,7 @@ class SupervisorEvaluationPayload(BaseModel):
     additional_comments: str | None = Field(default=None, description="Optional evaluator comments.")
     ratings: dict[str, str] = Field(
         ...,
-        description="All 20 behavioral parameter ratings.",
+        description="All 21 behavioral parameter ratings.",
         examples=[dict.fromkeys(PARAMETER_KEYS, "good")],
     )
 
