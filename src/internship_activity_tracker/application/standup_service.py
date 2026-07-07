@@ -714,6 +714,8 @@ def _is_transient_corpus_error(exc: Exception) -> bool:
 def _fetch_normalized_user_audios(
     corpus_token: str,
     corpus_username: str,
+    *,
+    bypass_cache: bool = False,
 ) -> list[dict[str, Any]]:
     client = _build_corpus_client(corpus_token)
     last_exc: Exception | None = None
@@ -721,7 +723,11 @@ def _fetch_normalized_user_audios(
 
     for attempt in range(CORPUS_FETCH_MAX_RETRIES + 1):
         try:
-            contributions = client.fetch_user_contributions(corpus_username, media_type="audio")
+            contributions = client.fetch_user_contributions(
+                corpus_username,
+                media_type="audio",
+                bypass_cache=bypass_cache,
+            )
             break
         except Exception as exc:
             last_exc = exc
@@ -752,10 +758,10 @@ def _fetch_normalized_user_audios(
 
 
 def _fetch_normalized_user_audios_result(
-    corpus_token: str, corpus_username: str
+    corpus_token: str, corpus_username: str, *, bypass_cache: bool = False
 ) -> tuple[list[dict[str, Any]], str | None]:
     try:
-        return _fetch_normalized_user_audios(corpus_token, corpus_username), None
+        return _fetch_normalized_user_audios(corpus_token, corpus_username, bypass_cache=bypass_cache), None
     except AppError as exc:
         return [], exc.message
 
@@ -787,6 +793,10 @@ def _criteria_signature(standup_aliases: list[str], internship_aliases: list[str
 def _submission_snapshot_cache_key(date_keys: list[str], criteria_signature: str) -> str:
     ordered_date_keys = sorted(dict.fromkeys(date_keys))
     return f"{criteria_signature}::{'|'.join(ordered_date_keys)}"
+
+
+def _date_keys_include_today(date_keys: set[str]) -> bool:
+    return _today_key() in date_keys
 
 
 def _slice_date_index(
@@ -874,6 +884,7 @@ def _load_cached_user_audios(
     scope_users: list[User] | None = None,
     snapshot: dict[str, Any] | None = None,
     snapshot_lock: Any | None = None,
+    force_refresh: bool = False,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]], dict[str, int]]:
     scope_users = scope_users or _accessible_users(session, actor, interns_only=True)
     scope_signature = _standup_scope_signature(actor, scope_users)
@@ -890,7 +901,9 @@ def _load_cached_user_audios(
         cached_audios = cache.setdefault("audios_by_user", {})
         cached_audio_meta = cache.setdefault("audio_fetch_meta_by_user", {})
         usernames = [user.corpus_username for user in users if user.corpus_username]
-        missing_usernames = [username for username in usernames if username not in cached_audios]
+        missing_usernames = (
+            list(usernames) if force_refresh else [username for username in usernames if username not in cached_audios]
+        )
         fetch_errors: dict[str, str] = {}
         reused_count = len(usernames) - len(missing_usernames)
         fetched_count = 0
@@ -900,14 +913,17 @@ def _load_cached_user_audios(
         if missing_usernames:
             worker_count = min(CORPUS_FETCH_WORKERS, len(missing_usernames))
             with ThreadPoolExecutor(max_workers=worker_count) as executor:
-                futures = {
-                    executor.submit(
-                        _fetch_normalized_user_audios_result,
-                        corpus_token,
-                        username,
-                    ): username
-                    for username in missing_usernames
-                }
+
+                def _fetch_audio(username: str) -> tuple[list[dict[str, Any]], str | None]:
+                    if force_refresh:
+                        return _fetch_normalized_user_audios_result(
+                            corpus_token,
+                            username,
+                            bypass_cache=True,
+                        )
+                    return _fetch_normalized_user_audios_result(corpus_token, username)
+
+                futures = {executor.submit(_fetch_audio, username): username for username in missing_usernames}
                 for future in as_completed(futures):
                     username = futures[future]
                     audios, fetch_error = future.result()
@@ -1066,6 +1082,7 @@ def _build_submission_snapshot(
     accessible_users = _accessible_users(session, actor, interns_only=True)
     cache = snapshot if snapshot is not None else {}
     lock = snapshot_lock if snapshot_lock is not None else Lock()
+    force_refresh = _date_keys_include_today(target_date_keys)
 
     cached_audios_by_user, fetch_meta_by_intern, audio_cache_stats = _load_cached_user_audios(
         session,
@@ -1075,13 +1092,14 @@ def _build_submission_snapshot(
         scope_users=accessible_users,
         snapshot=cache,
         snapshot_lock=lock,
+        force_refresh=force_refresh,
     )
 
     scope_signature = cache.get("scope_signature") or _standup_scope_signature(actor, accessible_users)
     snapshot_key = _submission_snapshot_cache_key(list(target_date_keys), criteria_signature)
 
     with lock:
-        submission_index = cache.get("submission_index")
+        submission_index = None if force_refresh else cache.get("submission_index")
         if (
             isinstance(submission_index, dict)
             and submission_index.get("scope_signature") == scope_signature
@@ -1114,7 +1132,7 @@ def _build_submission_snapshot(
                 )
 
         submission_snapshots = cache.setdefault("submission_snapshots", {})
-        cached_snapshot = submission_snapshots.get(snapshot_key)
+        cached_snapshot = None if force_refresh else submission_snapshots.get(snapshot_key)
         if (
             isinstance(cached_snapshot, dict)
             and cached_snapshot.get("scope_signature") == scope_signature

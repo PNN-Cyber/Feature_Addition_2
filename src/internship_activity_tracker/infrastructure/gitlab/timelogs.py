@@ -14,12 +14,15 @@ because ``code.swecha.org`` does not expose that field.  See
 import asyncio
 import logging
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta, timezone
 from typing import Any
+
+import dateutil.parser
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
 logger = logging.getLogger(__name__)
+IST = timezone(timedelta(hours=5, minutes=30))
 
 # Circuit-breaker: set to False on first schema error so subsequent calls skip
 # the GQL attempt immediately instead of paying a full round-trip per request.
@@ -310,6 +313,21 @@ def format_time_spent(seconds: int) -> str:
     return f"{minutes} min"
 
 
+def _parse_ist_timestamp(timestamp: Any) -> tuple[str, str] | None:
+    if not timestamp:
+        return None
+    raw = str(timestamp)
+    try:
+        parsed = dateutil.parser.isoparse(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        ist_dt = parsed.astimezone(IST)
+        return ist_dt.strftime("%Y-%m-%d"), ist_dt.isoformat()
+    except Exception:
+        date_str = raw[:10]
+        return (date_str, raw) if date_str else None
+
+
 def build_daily_time_from_time_stats(
     issues: list[dict[str, Any]],
     mrs: list[dict[str, Any]],
@@ -432,12 +450,12 @@ def aggregate_daily_time_categorized(
 
     for log in timelogs:
         spent_at = log.get("spent_at") or log.get("date", "")
-        if not spent_at:
+        parsed_spent_at = _parse_ist_timestamp(spent_at)
+        if parsed_spent_at is None:
             continue
 
-        activity_timestamps.append(str(spent_at))
-
-        log_date = str(spent_at)[:10]
+        log_date, activity_timestamp = parsed_spent_at
+        activity_timestamps.append(activity_timestamp)
 
         time_spent = log.get("time_spent", 0)
         if not isinstance(time_spent, (int, float)):

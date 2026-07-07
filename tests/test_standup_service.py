@@ -5,6 +5,7 @@ from internship_activity_tracker.application.standup_service import (
     _build_full_submission_index,
     _build_slot_results,
     _count_completed_slots,
+    _load_cached_user_audios,
     _serialize_intern_analytics_row,
 )
 from internship_activity_tracker.infrastructure.models import User
@@ -214,3 +215,40 @@ def test_build_full_submission_index_multiple_distinct_records() -> None:
 
     assert counts["alice"]["2026-06-26"] == 2
     assert counts["bob"]["2026-06-26"] == 2
+
+
+def test_load_cached_user_audios_force_refresh_replaces_stale_cache(monkeypatch) -> None:
+    actor = User(id=1, name="Alice", corpus_username="alice", role="intern")
+    stale = _audio("old", "2026-06-26T08:10:00+05:30")
+    fresh = _audio("new", "2026-06-26T12:10:00+05:30")
+    snapshot = {
+        "scope_signature": "1|intern|||alice",
+        "audios_by_user": {"alice": [stale]},
+        "audio_fetch_meta_by_user": {},
+    }
+
+    def fake_fetch(corpus_token: str, corpus_username: str, *, bypass_cache: bool = False):
+        assert corpus_token == "token"
+        assert corpus_username == "alice"
+        assert bypass_cache is True
+        return [fresh], None
+
+    monkeypatch.setattr(
+        "internship_activity_tracker.application.standup_service._fetch_normalized_user_audios_result",
+        fake_fetch,
+    )
+
+    audios_by_user, _, stats = _load_cached_user_audios(
+        None,
+        actor,
+        "token",
+        [actor],
+        scope_users=[actor],
+        snapshot=snapshot,
+        force_refresh=True,
+    )
+
+    assert audios_by_user["alice"] == [fresh]
+    assert snapshot["audios_by_user"]["alice"] == [fresh]
+    assert stats["fetched_count"] == 1
+    assert stats["reused_count"] == 0
