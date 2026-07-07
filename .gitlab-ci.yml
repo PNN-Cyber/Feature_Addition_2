@@ -12,6 +12,8 @@ before_script:
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
+  - rm -rf $HOME/.cache/uv
+  - export UV_CACHE_DIR=/tmp/uv-cache
   - uv sync --group dev --no-install-project
   - uv sync --group dev
 
@@ -49,6 +51,8 @@ pytest:
     POSTGRES_PASSWORD: postgres
     DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/test_intern_tracker
   script:
+    - export PYTHONPATH=$(pwd)/src
+    - uv run alembic upgrade head
     - uv run pytest
   coverage: /(?i)total.*? (100(?:\.0+)?%)?>/
   artifacts:
