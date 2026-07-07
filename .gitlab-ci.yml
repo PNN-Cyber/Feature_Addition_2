@@ -13,7 +13,9 @@ before_script:
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
   - rm -rf $HOME/.cache/uv
+  - mkdir -p /tmp/uv-cache
   - export UV_CACHE_DIR=/tmp/uv-cache
+  - export UV_TEMP_DIR=/tmp
   - uv sync --group dev --no-install-project
   - uv sync --group dev
 
