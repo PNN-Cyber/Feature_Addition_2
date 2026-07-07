@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    SkillAssessment,
     Team,
     TeamMembership,
     User,
@@ -82,6 +83,22 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
         "interns": [user_to_dict(m.user) for m in group.members if m.user],
+    }
+
+
+def skill_assessment_to_dict(assessment: SkillAssessment) -> dict:
+    from app.schemas.skills import PROFICIENCY_LABELS
+
+    return {
+        "id": assessment.id,
+        "user_id": assessment.user_id,
+        "skill_name": assessment.skill_name,
+        "phase": assessment.phase,
+        "proficiency": assessment.proficiency,
+        "proficiency_label": PROFICIENCY_LABELS.get(assessment.proficiency, ""),
+        "assessed_by": assessment.assessed_by,
+        "assessed_by_name": assessment.assessor.name if assessment.assessor else "",
+        "created_at": assessment.created_at.isoformat() if assessment.created_at else "",
     }
 
 
