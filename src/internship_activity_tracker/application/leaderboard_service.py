@@ -158,17 +158,13 @@ def analyze_teams(
     return team_results
 
 
-def analyze_batch_members(
-    session, client, batch_id: int, *, since: str | None, until: str | None
-) -> list[dict]:
+def analyze_batch_members(session, client, batch_id: int, *, since: str | None, until: str | None) -> list[dict]:
     """Rank all interns in a batch against each other, regardless of team."""
     from sqlalchemy import select
 
     from internship_activity_tracker.infrastructure.models import User
 
-    rows = session.scalars(
-        select(User).where(User.batch_id == batch_id, User.gitlab_username.isnot(None))
-    ).all()
+    rows = session.scalars(select(User).where(User.batch_id == batch_id, User.gitlab_username.isnot(None))).all()
     usernames = [row.gitlab_username for row in rows if row.gitlab_username]
 
     if not usernames:
