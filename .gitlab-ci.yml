@@ -1,4 +1,4 @@
-image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+image: python:3.13-alpine
 
 variables:
   UV_PROJECT_ENVIRONMENT: .venv
