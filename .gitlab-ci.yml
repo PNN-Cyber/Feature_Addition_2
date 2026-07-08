@@ -6,6 +6,16 @@ variables:
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
+  UV_CACHE_DIR: .cache/uv
+
+cache:
+  key:
+    files:
+      - uv.lock
+      - pyproject.toml
+  paths:
+    - .cache/uv
+    - .venv
 
 before_script:
   - python scripts/ci_setup.py
