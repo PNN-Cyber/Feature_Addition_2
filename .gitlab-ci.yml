@@ -1,7 +1,8 @@
 image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 variables:
-  UV_PROJECT_ENVIRONMENT: .venv
+  UV_PROJECT_ENVIRONMENT: /root/.venv
+  UV_LINK_MODE: copy
   RUFF_OUTPUT_FORMAT: gitlab
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
@@ -12,8 +13,7 @@ before_script:
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev --no-install-project
-  - uv sync --group dev
+  - uv sync --frozen --group dev --no-cache
 
 stages:
   - lint
