@@ -2,10 +2,22 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_allowed_gitlab_usernames, get_db, get_gitlab_client, require_mentor_or_admin
+from app.dependencies import (
+    get_allowed_gitlab_usernames,
+    get_db,
+    get_gitlab_client,
+    require_admin,
+    require_mentor_or_admin,
+)
 
 # pyrefly: ignore [missing-import]
-from app.schemas.leaderboard import LeaderboardAnalyzeRequest, LeaderboardAnalyzeResponse, TeamResult, TeamsListResponse
+from app.schemas.leaderboard import (
+    InstitutionMemberLeaderboardResponse,
+    LeaderboardAnalyzeRequest,
+    LeaderboardAnalyzeResponse,
+    TeamResult,
+    TeamsListResponse,
+)
 from internship_activity_tracker.application import leaderboard_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -61,3 +73,28 @@ def analyze_teams(
         db, client, body.teams, since=body.since, until=body.until, allowed_usernames=allowed_usernames
     )
     return LeaderboardAnalyzeResponse(teams=[TeamResult(**result) for result in results])
+
+
+@router.get(
+    "/institutions/{institution_id}/members",
+    response_model=InstitutionMemberLeaderboardResponse,
+    summary="Institution Member Leaderboard",
+    description="Ranks interns from the same institution by individual GitLab activity score. Admin only.",
+    responses={**_401, 403: {"description": "Admin access required."}},
+)
+def analyze_institution_members(
+    institution_id: str,
+    since: str | None = None,
+    until: str | None = None,
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(require_admin),
+) -> InstitutionMemberLeaderboardResponse:
+    result = leaderboard_service.analyze_institution_members(
+        db,
+        client,
+        institution_id,
+        since=since,
+        until=until,
+    )
+    return InstitutionMemberLeaderboardResponse(**result)

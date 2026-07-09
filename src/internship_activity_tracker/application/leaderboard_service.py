@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.application import team_service, user_service
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
+from internship_activity_tracker.infrastructure.models import User
 
 
 def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
@@ -156,3 +157,32 @@ def analyze_teams(
 
     team_results.sort(key=lambda row: row["totals"]["team_score"], reverse=True)
     return team_results
+
+
+def analyze_institution_members(session, client, institution_id: str, *, since: str | None, until: str | None) -> dict:
+    users = (
+        session.query(User).filter(User.institution_id == institution_id).filter(User.gitlab_username.isnot(None)).all()
+    )
+
+    usernames = [user.gitlab_username for user in users if user.gitlab_username]
+
+    if not usernames:
+        return {
+            "institution_id": institution_id,
+            "members": [],
+        }
+
+    raw_results = batch_engine.process_batch_users(
+        client,
+        usernames,
+        since=since,
+        until=until,
+    )
+
+    member_rows = [_build_member_row(result) for result in raw_results if result]
+    member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+
+    return {
+        "institution_id": institution_id,
+        "members": member_rows,
+    }
