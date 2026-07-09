@@ -33,9 +33,7 @@ def list_user_education(session: Session, actor: User, user_id: int) -> list[dic
         raise ForbiddenError("Interns can only view their own education entries.")
 
     rows = session.scalars(
-        select(Education)
-        .where(Education.user_id == user_id)
-        .order_by(Education.start_date.desc(), Education.id.desc())
+        select(Education).where(Education.user_id == user_id).order_by(Education.start_date.desc(), Education.id.desc())
     ).all()
     return [_education_to_dict(row) for row in rows]
 

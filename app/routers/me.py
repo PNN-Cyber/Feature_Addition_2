@@ -20,7 +20,6 @@ from app.schemas.roster import (
     TeamRecord,
     UserRecord,
 )
-
 from internship_activity_tracker.application import education_service, team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
@@ -142,6 +141,8 @@ def delete_my_education(
 ):
     education_service.delete_my_education(db, current_user, education_id)
     return {"status": "ok"}
+
+
 def set_my_batch(
     payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):

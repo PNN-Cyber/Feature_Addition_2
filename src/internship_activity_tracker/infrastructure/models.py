@@ -23,11 +23,12 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date, datetime
+from datetime import date
 from typing import List, Optional
 
 from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .database import Base
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
@@ -154,7 +155,8 @@ class User(Base):
     education_entries: Mapped[List["Education"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
-)
+    )
+
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
@@ -245,6 +247,7 @@ class MentorBatch(Base):
     def __repr__(self) -> str:
         return f"<MentorBatch(mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
 
+
 # ── Education ────────────────────────────────────────────────────────────────
 
 
@@ -271,6 +274,8 @@ class Education(Base):
 
     def __repr__(self) -> str:
         return f"<Education(user_id={self.user_id}, institution='{self.institution_name}')>"
+
+
 # ── MentorGroup ───────────────────────────────────────────────────────────────
 
 
