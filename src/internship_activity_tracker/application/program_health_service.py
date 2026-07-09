@@ -114,7 +114,9 @@ def calculate_sustained_engagement_rate(
                 "details": {
                     "gitlab_persistence": _signal(1.0, "no_interns"),
                     "standup_persistence": _signal(1.0, "no_interns"),
-                    "course_persistence": _signal(None, "unavailable", reason="learning integration #58 is not available"),
+                    "course_persistence": _signal(
+                        None, "unavailable", reason="learning integration #58 is not available"
+                    ),
                     "approval_rate": _signal(1.0, "no_interns"),
                     "attrition_adjustment": _signal(1.0, "no_interns"),
                 },
