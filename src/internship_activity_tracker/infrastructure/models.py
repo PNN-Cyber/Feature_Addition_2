@@ -23,12 +23,11 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-
 from .database import Base
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
@@ -152,7 +151,10 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
-
+    education_entries: Mapped[List["Education"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+)
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
@@ -243,7 +245,32 @@ class MentorBatch(Base):
     def __repr__(self) -> str:
         return f"<MentorBatch(mentor_id={self.mentor_id}, batch_id={self.batch_id})>"
 
+# ── Education ────────────────────────────────────────────────────────────────
 
+
+class Education(Base):
+    __tablename__ = "education"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+
+    institution_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    degree: Mapped[Optional[str]] = mapped_column(String(255))
+    field_of_study: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    grade: Mapped[Optional[str]] = mapped_column(String(50))
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="education_entries")
+
+    def __repr__(self) -> str:
+        return f"<Education(user_id={self.user_id}, institution='{self.institution_name}')>"
 # ── MentorGroup ───────────────────────────────────────────────────────────────
 
 

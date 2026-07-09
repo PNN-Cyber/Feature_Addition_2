@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
+from app.schemas.education import EducationRecord
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
-from internship_activity_tracker.application import user_service
+from internship_activity_tracker.application import user_service, education_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
 
@@ -132,7 +133,15 @@ async def import_users(
 )
 def get_user_memberships(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return [MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)]
-
+@router.get(
+    "/{user_id}/education",
+    response_model=list[EducationRecord],
+    summary="Get User Education",
+    description="Returns education entries for a user, newest first. Interns can only view their own entries.",
+    responses={**_401, **_404},
+)
+def get_user_education(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return [EducationRecord(**row) for row in education_service.list_user_education(db, current_user, user_id)]
 
 @router.get(
     "/{user_id}",

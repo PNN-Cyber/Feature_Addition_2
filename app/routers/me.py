@@ -5,6 +5,13 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
+from app.schemas.education import (
+    EducationCreatePayload,
+    EducationRecord,
+    EducationUpdatePayload,
+)
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import (
     CreateMyTeamPayload,
     MembershipRecord,
@@ -13,7 +20,8 @@ from app.schemas.roster import (
     TeamRecord,
     UserRecord,
 )
-from internship_activity_tracker.application import team_service, user_service
+
+from internship_activity_tracker.application import education_service, team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
@@ -66,6 +74,74 @@ def update_me(
         404: {"description": "Batch not found."},
     },
 )
+@router.get(
+    "/education",
+    response_model=list[EducationRecord],
+    summary="List My Education",
+    description="Returns education entries for the logged-in user, newest first.",
+    responses=_401,
+)
+def list_my_education(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return [EducationRecord(**row) for row in education_service.list_my_education(db, current_user)]
+
+
+@router.post(
+    "/education",
+    response_model=EducationRecord,
+    summary="Create My Education",
+    description="Add an education entry to the logged-in user's profile.",
+    responses=_401,
+)
+def create_my_education(
+    payload: EducationCreatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return EducationRecord(
+        **education_service.create_my_education(
+            db,
+            current_user,
+            payload.model_dump(exclude_unset=True),
+        )
+    )
+
+
+@router.patch(
+    "/education/{education_id}",
+    response_model=EducationRecord,
+    summary="Update My Education",
+    description="Update one of the logged-in user's education entries.",
+    responses={**_401, 404: {"description": "Education entry not found."}},
+)
+def update_my_education(
+    education_id: int,
+    payload: EducationUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return EducationRecord(
+        **education_service.update_my_education(
+            db,
+            current_user,
+            education_id,
+            payload.model_dump(exclude_unset=True),
+        )
+    )
+
+
+@router.delete(
+    "/education/{education_id}",
+    summary="Delete My Education",
+    description="Delete one of the logged-in user's education entries.",
+    responses={**_401, 404: {"description": "Education entry not found."}},
+)
+def delete_my_education(
+    education_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    education_service.delete_my_education(db, current_user, education_id)
+    return {"status": "ok"}
 def set_my_batch(
     payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
 ):
