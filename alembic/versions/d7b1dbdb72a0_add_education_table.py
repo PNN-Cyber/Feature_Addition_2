@@ -10,6 +10,7 @@ down_revision = "20261026_000001"
 branch_labels = None
 depends_on = None
 
+
 def upgrade() -> None:
     op.create_table(
         "education",
