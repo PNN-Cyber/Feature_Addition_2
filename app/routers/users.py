@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
+# pyrefly: ignore [missing-import]
 from app.schemas.education import EducationRecord
 
 # pyrefly: ignore [missing-import]

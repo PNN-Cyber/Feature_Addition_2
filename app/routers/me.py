@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -26,7 +30,9 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Me"])
 
-_401 = {401: {"description": "Corpus login required."}}
+_401: dict[int | str, dict[str, Any]] = {
+    401: {"description": "Corpus login required."},
+}
 
 
 @router.get(
@@ -73,6 +79,13 @@ def update_me(
         404: {"description": "Batch not found."},
     },
 )
+def set_my_batch(
+    payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    result = user_service.set_self_batch(db, current_user, payload.batch_id)
+    return UserRecord(**result)
+
+
 @router.get(
     "/education",
     response_model=list[EducationRecord],
@@ -141,13 +154,6 @@ def delete_my_education(
 ):
     education_service.delete_my_education(db, current_user, education_id)
     return {"status": "ok"}
-
-
-def set_my_batch(
-    payload: SetBatchPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-):
-    result = user_service.set_self_batch(db, current_user, payload.batch_id)
-    return UserRecord(**result)
 
 
 @router.get(
