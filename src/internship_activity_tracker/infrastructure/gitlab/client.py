@@ -49,7 +49,7 @@ _ZERO_ISSUE_ROW: dict[str, Any] = {
 _JSON_DECODER = msgspec.json.Decoder()
 
 
-class GitLabInstanceUnavailableException(RuntimeError):
+class GitLabInstanceUnavailableError(RuntimeError):
     """Raised when GitLab is temporarily unavailable or rate-limiting requests."""
 
     def __init__(self, message: str, *, endpoint: str | None = None, attempts: int = 0, cause: Exception | None = None):
@@ -57,7 +57,6 @@ class GitLabInstanceUnavailableException(RuntimeError):
         self.endpoint = endpoint
         self.attempts = attempts
         self.cause = cause
-
 
 def _decode_json(data) -> Any:
     """Decode JSON bytes or already-parsed data from glabflow."""
@@ -283,7 +282,7 @@ class GitLabClient:
 
     async def _execute_with_retry(self, request_fn, *, endpoint: str) -> Any:
         if self._circuit_breaker_open():
-            raise GitLabInstanceUnavailableException(
+            raise GitLabInstanceUnavailableError(
                 f"GitLab circuit is open for {endpoint}; backing off before retrying.",
                 endpoint=endpoint,
                 attempts=self._retry_max_attempts,
@@ -302,7 +301,7 @@ class GitLabClient:
                 last_exc = exc
                 self._record_failure()
                 if not self._should_retry(exc) or attempt >= self._retry_max_attempts:
-                    raise GitLabInstanceUnavailableException(
+                    raise GitLabInstanceUnavailableError(
                         f"GitLab request failed for {endpoint}: {exc}",
                         endpoint=endpoint,
                         attempts=attempt,
@@ -321,13 +320,13 @@ class GitLabClient:
                 await self._sleep(delay)
 
         if last_exc is not None:
-            raise GitLabInstanceUnavailableException(
+            raise GitLabInstanceUnavailableError(
                 f"GitLab request failed for {endpoint}: {last_exc}",
                 endpoint=endpoint,
                 attempts=self._retry_max_attempts,
                 cause=last_exc,
             ) from last_exc
-        raise GitLabInstanceUnavailableException(f"GitLab request failed for {endpoint}", endpoint=endpoint)
+        raise GitLabInstanceUnavailableError(f"GitLab request failed for {endpoint}", endpoint=endpoint)
 
     async def _async_get(self, endpoint: str, params: dict | None = None, request_timeout: float | None = None) -> Any:
         """Single GET request via glabflow. Returns decoded JSON."""
@@ -359,11 +358,11 @@ class GitLabClient:
             return _decode_json(await self._execute_with_retry(_call, endpoint=path))
         except glabflow.NotFoundError:
             return []
-        except GitLabInstanceUnavailableException:
+        except GitLabInstanceUnavailableError:
             raise
         except Exception as e:
             logger.error(f"GET {path} failed: {type(e).__name__} - {e}")
-            raise GitLabInstanceUnavailableException(
+            raise GitLabInstanceUnavailableError(
                 f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
             ) from e
 
@@ -398,11 +397,11 @@ class GitLabClient:
             return _decode_json(await self._execute_with_retry(_call, endpoint=path))
         except glabflow.NotFoundError:
             return []
-        except GitLabInstanceUnavailableException:
+        except GitLabInstanceUnavailableError:
             raise
         except Exception as e:
             logger.error(f"{method} {path} failed: {type(e).__name__} - {e}")
-            raise GitLabInstanceUnavailableException(
+            raise GitLabInstanceUnavailableError(
                 f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
             ) from e
 
@@ -434,11 +433,11 @@ class GitLabClient:
 
         try:
             return await self._execute_with_retry(_call_paginated, endpoint=path)
-        except GitLabInstanceUnavailableException:
+        except GitLabInstanceUnavailableError:
             raise
         except Exception as e:
             logger.error(f"Paginated GET {path} failed: {type(e).__name__} - {e}")
-            raise GitLabInstanceUnavailableException(
+            raise GitLabInstanceUnavailableError(
                 f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
             ) from e
 
