@@ -9,22 +9,31 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from functools import lru_cache
+from pathlib import Path
 from typing import Generator
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
+
 def resolve_database_url() -> str:
-    url = os.getenv("DATABASE_URL", "").strip()
-    if not url:
-        raise RuntimeError(
-            "DATABASE_URL is not set. "
-            "Set it to a PostgreSQL connection string, e.g. "
-            "postgresql+psycopg://postgres:password@localhost:5432/intern_tracker"
-        )
-    return url
+    # FORCE SQLITE FOR DEVELOPMENT - Remove this for production
+    default = "sqlite:///./intern_tracker.db"
+    print(f"🔧 Using database: {default}")
+    return default
+    
+    # Original code (commented out for now)
+    # url = os.getenv("DATABASE_URL", "").strip()
+    # if not url:
+    #     default = "postgresql+psycopg://postgres:postgres@localhost:5432/intern_tracker"
+    #     os.environ["DATABASE_URL"] = default
+    #     return default
+    # return url
 
 
 class Base(DeclarativeBase):
