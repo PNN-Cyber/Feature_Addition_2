@@ -16,6 +16,7 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 from app.routers import (
     auth,
     batches,
+    branches,
     compliance,
     corpus,
     degrees,
@@ -194,6 +195,7 @@ app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(degrees.router, prefix="/api/degrees")
+app.include_router(branches.router, prefix="/api/branches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")

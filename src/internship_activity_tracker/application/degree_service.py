@@ -69,3 +69,4 @@ def delete_degree(session: Session, actor: User, degree_id: int) -> None:
     if assigned_user is not None:
         raise ConflictError("Degree cannot be deleted while users are assigned to it.")
     session.delete(degree)
+    session.flush()

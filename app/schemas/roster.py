@@ -54,6 +54,29 @@ class DegreeListResponse(BaseModel):
     degrees: list[DegreeRecord]
 
 
+class BranchPayload(BaseModel):
+    name: str = Field(..., max_length=100, description="Branch display name.", json_schema_extra={"example": "Computer Science Engineering"})
+    degree_id: int = Field(..., description="ID of the associated degree.", json_schema_extra={"example": 1})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class BranchUpdatePayload(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=100, json_schema_extra={"example": "Computer Science Engineering"})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    active: Optional[bool] = Field(default=None, json_schema_extra={"example": True})
+
+
+class BranchRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    name: str = Field(..., json_schema_extra={"example": "Computer Science Engineering"})
+    degree_id: int = Field(..., json_schema_extra={"example": 1})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class BranchListResponse(BaseModel):
+    branches: list[BranchRecord]
+
+
 class BatchToggleTeamChangePayload(BaseModel):
     enabled: bool = Field(
         ...,
@@ -114,6 +137,8 @@ class UserRecord(BaseModel):
     date_of_joining: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
     degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     degree_name: str = Field(default="", json_schema_extra={"example": "B.Tech"})
+    branch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    branch_name: str = Field(default="", json_schema_extra={"example": "Computer Science Engineering"})
     role: str = Field(..., json_schema_extra={"example": "intern"})
     team_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
@@ -157,6 +182,7 @@ class UserCreatePayload(BaseModel):
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    branch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
 
 
 class UserUpdatePayload(BaseModel):
@@ -170,6 +196,7 @@ class UserUpdatePayload(BaseModel):
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    branch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     role: Optional[str] = Field(
         default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
     )
@@ -191,6 +218,7 @@ class SelfProfileUpdatePayload(BaseModel):
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    branch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
 
 
 class SetBatchPayload(BaseModel):

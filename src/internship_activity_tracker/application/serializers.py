@@ -14,6 +14,7 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
+    Branch,
     MentorBatch,
     MentorGroup,
     Project,
@@ -58,6 +59,16 @@ def team_to_dict(team: Team) -> dict:
     }
 
 
+def branch_to_dict(branch: Branch) -> dict:
+    return {
+        "id": branch.id,
+        "degree_id": branch.degree_id,
+        "name": branch.name,
+        "active": branch.active,
+    }
+
+# Existing user_to_dict now includes branch fields
+
 def user_to_dict(user: User) -> dict:
     return {
         "id": user.id,
@@ -72,6 +83,8 @@ def user_to_dict(user: User) -> dict:
         "date_of_joining": user.date_of_joining or "",
         "degree_id": user.degree_id,
         "degree_name": user.degree.name if user.degree else "",
+        "branch_id": user.branch_id,
+        "branch_name": user.branch.name if user.branch else "",
         "role": user.role,
         "team_id": user.team_id,
         "team_name": user.team.name if user.team else "",

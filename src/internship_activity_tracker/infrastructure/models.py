@@ -126,48 +126,42 @@ class Institution(Base):
 
 
 class Degree(Base):
-    """A degree reference value (e.g. B.Tech, B.Sc, BBA)."""
+    """Reference table for degree programs."""
 
     __tablename__ = "degrees"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-    level: Mapped[Optional[str]] = mapped_column(String(20))
+    level: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
 
-
-# ── User ──────────────────────────────────────────────────────────────────────
-
-
-class Degree(Base):
-    """Reference table for degree programs."""
-
-    __tablename__ = "degrees"
-
-    id: Mapped[int] = mapped_column(
-        primary_key=True,
-        index=True,
-    )
-
-    name: Mapped[str] = mapped_column(
-        String(50),
-        unique=True,
-        nullable=False,
-    )
-
-    level: Mapped[Optional[str]] = mapped_column(
-        String(20),
-        nullable=True,
-    )
-
-    active: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        default=True,
-    )
+    branches: Mapped[List["Branch"]] = relationship(back_populates="degree", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Degree(name='{self.name}', level='{self.level}')>"
+
+
+# ── Branch ────────────────────────────────────────────────────────────────────
+
+
+class Branch(Base):
+    """Reference table for branch/specialization under a degree."""
+
+    __tablename__ = "branches"
+    __table_args__ = (UniqueConstraint("degree_id", "name", name="uq_branches_degree_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    degree_id: Mapped[int] = mapped_column(ForeignKey("degrees.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    degree: Mapped["Degree"] = relationship(back_populates="branches")
+
+    def __repr__(self) -> str:
+        return f"<Branch(name='{self.name}', degree_id={self.degree_id})>"
+
+
+# ── User ──────────────────────────────────────────────────────────────────────
 
 
 class User(Base):
@@ -199,17 +193,14 @@ class User(Base):
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     institution_id: Mapped[Optional[str]] = mapped_column(String, ForeignKey("institutions.id"), index=True)
     institution_name: Mapped[Optional[str]] = mapped_column(String)
-    degree_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("degrees.id"),
-        nullable=True,
-    )
-    degree: Mapped[Optional["Degree"]] = relationship()
 
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     global_username: Mapped[Optional[str]] = mapped_column(String, index=True)
     global_email: Mapped[Optional[str]] = mapped_column(String, index=True)
     date_of_joining: Mapped[Optional[str]] = mapped_column(String)
+    degree_id: Mapped[Optional[int]] = mapped_column(ForeignKey("degrees.id"), nullable=True)
+    branch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("branches.id"), nullable=True)
 
     # ── Role ──────────────────────────────────────────────────────────────────
     role: Mapped[str] = mapped_column(String, nullable=False, default="intern")
@@ -217,11 +208,11 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
-    degree_id: Mapped[Optional[int]] = mapped_column(ForeignKey("degrees.id"))
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     institution: Mapped[Optional["Institution"]] = relationship("Institution")
     degree: Mapped[Optional["Degree"]] = relationship("Degree")
+    branch: Mapped[Optional["Branch"]] = relationship("Branch")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],

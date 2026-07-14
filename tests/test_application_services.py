@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
+from internship_activity_tracker.application.branch_service import create_branch, delete_branch, list_branches, update_branch
 from internship_activity_tracker.application.degree_service import create_degree, delete_degree, list_degrees, update_degree
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.team_service import (
@@ -18,7 +19,7 @@ from internship_activity_tracker.application.team_service import (
 )
 from internship_activity_tracker.application.user_service import set_self_batch, update_self_profile
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import Degree, Institution, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Branch, Degree, Institution, TeamMembership, User
 
 
 @pytest.fixture()
@@ -272,3 +273,70 @@ def test_cross_batch_join_respects_team_change_disabled(session):
 
     with pytest.raises(ForbiddenError, match="Team changes are currently disabled"):
         join_team(session, intern_b, team["id"])
+
+
+def test_admin_can_manage_branches(session):
+    admin = User(name="Admin", corpus_username="admin", role="admin")
+    session.add(admin)
+    session.flush()
+
+    degree = create_degree(session, admin, name="B.Tech", level="UG")
+    branch = create_branch(session, admin, degree_id=degree["id"], name="Computer Science Engineering")
+    assert branch["name"] == "Computer Science Engineering"
+    assert branch["degree_id"] == degree["id"]
+
+    # Test update
+    updated = update_branch(session, admin, branch["id"], name="CSE", active=False)
+    assert updated["name"] == "CSE"
+    assert updated["active"] is False
+
+    # Test list
+    branches = list_branches(session, degree_id=degree["id"])
+    assert len(branches) == 1
+    assert branches[0]["name"] == "CSE"
+
+    # Test delete
+    delete_branch(session, admin, branch["id"])
+    assert session.get(Branch, branch["id"]) is None
+
+
+def test_degree_delete_cascades_branches(session):
+    admin = User(name="Admin", corpus_username="admin", role="admin")
+    session.add(admin)
+    session.flush()
+
+    degree = create_degree(session, admin, name="B.Tech", level="UG")
+    branch = create_branch(session, admin, degree_id=degree["id"], name="CSE")
+    
+    # Delete the degree
+    delete_degree(session, admin, degree["id"])
+
+    # Branch should be deleted by cascade
+    assert session.get(Branch, branch["id"]) is None
+
+
+def test_profile_update_validates_branch_degree(session):
+    admin = User(name="Admin", corpus_username="admin", role="admin")
+    session.add(admin)
+    session.flush()
+
+    degree_a = create_degree(session, admin, name="B.Tech", level="UG")
+    degree_b = create_degree(session, admin, name="BBA", level="UG")
+
+    branch_a = create_branch(session, admin, degree_id=degree_a["id"], name="CSE")
+    branch_b = create_branch(session, admin, degree_id=degree_b["id"], name="Finance")
+
+    user = sync_user_from_corpus(session, {"username": "alice", "full_name": "Alice"})
+    
+    # Setting degree first
+    update_self_profile(session, user, {"degree_id": degree_a["id"]})
+
+    # Setting matching branch should work
+    res = update_self_profile(session, user, {"branch_id": branch_a["id"]})
+    assert res["branch_id"] == branch_a["id"]
+    assert res["branch_name"] == "CSE"
+
+    # Setting mismatched branch should raise ConflictError
+    with pytest.raises(ConflictError, match="Selected branch does not belong"):
+        update_self_profile(session, user, {"branch_id": branch_b["id"]})
+

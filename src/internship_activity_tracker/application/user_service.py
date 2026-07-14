@@ -6,13 +6,19 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, Degree, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, Branch, Degree, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.degree), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.degree),
+            selectinload(User.branch),
+            selectinload(User.memberships),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -23,7 +29,13 @@ def _get_user(session: Session, user_id: int) -> User:
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.degree), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.degree),
+            selectinload(User.branch),
+            selectinload(User.mentor_batches),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +48,16 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team), selectinload(User.degree)).order_by(User.name)
+    query = (
+        select(User)
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.degree),
+            selectinload(User.branch),
+        )
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -70,6 +91,15 @@ def _resolve_degree_id(session: Session, degree_id) -> int | None:
     return degree.id
 
 
+def _resolve_branch_id(session: Session, branch_id) -> int | None:
+    if branch_id is None:
+        return None
+    branch = session.get(Branch, branch_id)
+    if branch is None:
+        raise NotFoundError("Branch not found.")
+    return branch.id
+
+
 def get_user(session: Session, actor: User, user_id: int) -> dict:
     user = _get_user(session, user_id)
     if actor.role == "mentor":
@@ -88,6 +118,16 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
     actor.date_of_joining = (payload.get("date_of_joining") or actor.date_of_joining or "").strip() or None
     if "degree_id" in payload:
         actor.degree_id = _resolve_degree_id(session, payload.get("degree_id"))
+        actor.degree = session.get(Degree, actor.degree_id) if actor.degree_id is not None else None
+    if "branch_id" in payload:
+        actor.branch_id = _resolve_branch_id(session, payload.get("branch_id"))
+        actor.branch = session.get(Branch, actor.branch_id) if actor.branch_id is not None else None
+
+    if actor.branch_id is not None:
+        branch_obj = session.get(Branch, actor.branch_id)
+        if branch_obj is not None and branch_obj.degree_id != actor.degree_id:
+            raise ConflictError("Selected branch does not belong to the specified degree.")
+
     if actor.gitlab_username:
         existing = session.scalar(
             select(User).where(User.gitlab_username == actor.gitlab_username, User.id != actor.id)
@@ -128,6 +168,16 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
         user.batch_id = new_batch_id
     if "degree_id" in payload:
         user.degree_id = _resolve_degree_id(session, payload.get("degree_id"))
+        user.degree = session.get(Degree, user.degree_id) if user.degree_id is not None else None
+    if "branch_id" in payload:
+        user.branch_id = _resolve_branch_id(session, payload.get("branch_id"))
+        user.branch = session.get(Branch, user.branch_id) if user.branch_id is not None else None
+
+    if user.branch_id is not None:
+        branch_obj = session.get(Branch, user.branch_id)
+        if branch_obj is not None and branch_obj.degree_id != user.degree_id:
+            raise ConflictError("Selected branch does not belong to the specified degree.")
+
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
         if role not in {"intern", "mentor", "admin"}:
@@ -179,6 +229,15 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
     existing = get_user_by_corpus_username(session, username)
     if existing is not None:
         raise ConflictError("A user with that corpus username already exists.")
+    
+    degree_id = _resolve_degree_id(session, payload.get("degree_id")) if "degree_id" in payload else None
+    branch_id = _resolve_branch_id(session, payload.get("branch_id")) if "branch_id" in payload else None
+
+    if branch_id is not None:
+        branch_obj = session.get(Branch, branch_id)
+        if branch_obj is not None and branch_obj.degree_id != degree_id:
+            raise ConflictError("Selected branch does not belong to the specified degree.")
+
     user = User(
         name=str(payload["name"]).strip(),
         corpus_username=username,
@@ -191,7 +250,8 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
         date_of_joining=(str(payload.get("date_of_joining") or "").strip() or None),
         role=str(payload.get("role") or "intern").strip() or "intern",
         batch_id=payload.get("batch_id"),
-        degree_id=_resolve_degree_id(session, payload.get("degree_id")) if "degree_id" in payload else None,
+        degree_id=degree_id,
+        branch_id=branch_id,
     )
     session.add(user)
     session.flush()
@@ -201,7 +261,12 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
 def get_user_by_username(session: Session, username: str) -> dict | None:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.degree))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.degree),
+            selectinload(User.branch),
+        )
         .where(or_(User.gitlab_username == username, User.corpus_username == username))
     )
     return user_to_dict(user) if user else None
