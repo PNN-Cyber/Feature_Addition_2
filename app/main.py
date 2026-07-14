@@ -14,6 +14,7 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
+    attendance,
     auth,
     batches,
     compliance,
@@ -59,6 +60,10 @@ _TAGS = [
     {
         "name": "Standup",
         "description": "Standup submission tracking and audio recordings pulled from the Corpus platform.",
+    },
+    {
+        "name": "Attendance",
+        "description": "QR-based login/logout scanning for in-person attendance, performed by mentor/admin.",
     },
     {
         "name": "Weekly Performance",
@@ -180,6 +185,7 @@ app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
+app.include_router(attendance.router, prefix="/api/attendance")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")

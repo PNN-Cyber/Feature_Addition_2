@@ -305,3 +305,40 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+# ── Attendance ────────────────────────────────────────────────────────────────
+
+
+class Attendance(Base):
+    """
+    One row per user per day, tracking in-person login/logout via QR scan.
+
+    Design decisions
+    ────────────────
+    • One row per (user_id, date) — enforced by a unique constraint.
+    • Each event column is filled in as the corresponding scan happens;
+      NULL means that event hasn't been recorded yet today.
+    • recorded_by_login / recorded_by_logout store the mentor/admin who
+      performed the scan (witnessed attendance, not self-reported).
+    • lunch_start / lunch_end are included now so #126 doesn't require a
+      migration later; they stay NULL until that feature scans them.
+    """
+
+    __tablename__ = "attendance"
+    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_attendance_user_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    date: Mapped[str] = mapped_column(String, nullable=False, index=True)  # ISO date
+
+    login_time: Mapped[Optional[str]] = mapped_column(String)  # ISO datetime
+    logout_time: Mapped[Optional[str]] = mapped_column(String)
+    lunch_start: Mapped[Optional[str]] = mapped_column(String)
+    lunch_end: Mapped[Optional[str]] = mapped_column(String)
+
+    recorded_by_login: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
+    recorded_by_logout: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+    def __repr__(self) -> str:
+        return f"<Attendance(user_id={self.user_id}, date='{self.date}')>"
