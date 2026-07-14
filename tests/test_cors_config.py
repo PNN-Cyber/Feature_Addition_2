@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 from app.main import build_cors_origins
 
 

@@ -229,6 +229,7 @@ def test_list_incomplete_profiles_with_corpus_api(session, monkeypatch):
             if self.status_code >= 400:
                 import requests
 
+                # pyrefly: ignore [bad-argument-type]
                 raise requests.HTTPError(response=self)
             return None
 
@@ -298,6 +299,7 @@ def test_list_incomplete_profiles_with_corpus_api_incomplete(session, monkeypatc
             if self.status_code >= 400:
                 import requests
 
+                # pyrefly: ignore [bad-argument-type]
                 raise requests.HTTPError(response=self)
             return None
 
