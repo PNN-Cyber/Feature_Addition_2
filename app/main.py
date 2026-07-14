@@ -32,6 +32,7 @@ from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
 from internship_activity_tracker.infrastructure.db_bootstrap import initialize_runtime_database
 from app.routers import hackathons
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)
 
@@ -184,6 +185,7 @@ app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(hackathons.router)
+
 
 @app.get("/api/health")
 def health_check(

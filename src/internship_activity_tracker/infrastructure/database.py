@@ -26,7 +26,7 @@ def resolve_database_url() -> str:
     default = "sqlite:///./intern_tracker.db"
     print(f"🔧 Using database: {default}")
     return default
-    
+
     # Original code (commented out for now)
     # url = os.getenv("DATABASE_URL", "").strip()
     # if not url:
