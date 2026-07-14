@@ -6,6 +6,8 @@ QR code and record a login/logout event against that day's attendance
 record. Scanning is witnessed, not self-service by the intern.
 """
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -16,7 +18,7 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Attendance"])
 
-_401 = {401: {"description": "Unauthorized"}}
+_401: dict[int, dict[str, Any]] = {401: {"description": "Unauthorized"}}
 
 
 @router.post(

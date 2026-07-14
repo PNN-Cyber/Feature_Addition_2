@@ -96,6 +96,7 @@ dev = [
     "httpx>=0.28.0",
 ]
 
+
 [tool.vulture]
 exclude = ["*__init__.py", "tests/", "migrations/", "venv/", ".venv/"]
 min_confidence = 80
@@ -149,9 +150,9 @@ omit = [
 [tool.basedpyright]
 pythonVersion = "3.13"
 extraPaths = ["src"]
-
 [tool.pyrefly]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
+search-path = ["."]
