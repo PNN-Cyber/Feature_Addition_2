@@ -227,3 +227,29 @@ def get_qr_payload(
     current_user: User = Depends(get_current_user),
 ):
     return attendance_service.get_qr_payload(db, current_user, user_id)
+
+
+@router.post(
+    "/scan/{user_id}",
+    response_model=CheckInResponse | CheckOutResponse | LunchStartResponse | LunchEndResponse,
+    summary="Scan QR Code for Attendance Event",
+    description=(
+        "Record an attendance event (login, lunch_start, lunch_end, logout) for an intern. "
+        "The internship team scans the intern's QR code and calls this endpoint with the event type. "
+        "Only mentors and admins can perform this action. "
+        "Validates sequencing rules: lunch_start must fall after login and before logout; "
+        "lunch_end must fall after lunch_start and before logout."
+    ),
+    responses={
+        **_401,
+        403: {"description": "Not authorized."},
+        409: {"description": "Conflict or validation error (e.g. out-of-order timestamps)."},
+    },
+)
+def scan(
+    user_id: int,
+    event_type: str = Query(..., description="Event type: login, lunch_start, lunch_end, or logout"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return attendance_service.scan(db, current_user, user_id, event_type)

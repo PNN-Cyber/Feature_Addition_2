@@ -119,6 +119,11 @@ def check_out(session: Session, actor: User, target_user_id: int) -> dict:
         raise ConflictError(f"{target.name} already checked out today at {record.logout_time.strftime('%H:%M')}.")
 
     now = datetime.now()
+    if record.lunch_start_time is not None and now <= record.lunch_start_time:
+        raise ConflictError("Check-out must be after lunch start.")
+    if record.lunch_end_time is not None and now <= record.lunch_end_time:
+        raise ConflictError("Check-out must be after lunch end.")
+
     record.logout_time = now
 
     if record.lunch_start_time and record.lunch_end_time and record.lunch_end_time < record.lunch_start_time:
@@ -342,3 +347,18 @@ def get_qr_payload(session: Session, actor: User, target_user_id: int) -> dict:
             "corpus_username": target.corpus_username,
         }
     }
+
+
+def scan(session: Session, actor: User, target_user_id: int, event_type: str) -> dict:
+    if event_type == "login":
+        return check_in(session, actor, target_user_id)
+    elif event_type == "lunch_start":
+        return lunch_start(session, actor, target_user_id)
+    elif event_type == "lunch_end":
+        return lunch_end(session, actor, target_user_id)
+    elif event_type == "logout":
+        return check_out(session, actor, target_user_id)
+    else:
+        from internship_activity_tracker.application.exceptions import AppError
+
+        raise AppError(f"Invalid event type: {event_type}", status_code=400)
