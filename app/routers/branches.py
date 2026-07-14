@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db
+
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import BranchListResponse, BranchPayload, BranchRecord, BranchUpdatePayload
 from internship_activity_tracker.application import branch_service
@@ -31,10 +32,7 @@ def list_branches(
 ):
     _ = current_user
     return BranchListResponse(
-        branches=[
-            BranchRecord(**row)
-            for row in branch_service.list_branches(db, degree_id=degree_id, active=active)
-        ]
+        branches=[BranchRecord(**row) for row in branch_service.list_branches(db, degree_id=degree_id, active=active)]
     )
 
 

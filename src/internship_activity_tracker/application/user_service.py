@@ -229,7 +229,7 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
     existing = get_user_by_corpus_username(session, username)
     if existing is not None:
         raise ConflictError("A user with that corpus username already exists.")
-    
+
     degree_id = _resolve_degree_id(session, payload.get("degree_id")) if "degree_id" in payload else None
     branch_id = _resolve_branch_id(session, payload.get("branch_id")) if "branch_id" in payload else None
 

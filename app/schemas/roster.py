@@ -55,13 +55,20 @@ class DegreeListResponse(BaseModel):
 
 
 class BranchPayload(BaseModel):
-    name: str = Field(..., max_length=100, description="Branch display name.", json_schema_extra={"example": "Computer Science Engineering"})
+    name: str = Field(
+        ...,
+        max_length=100,
+        description="Branch display name.",
+        json_schema_extra={"example": "Computer Science Engineering"},
+    )
     degree_id: int = Field(..., description="ID of the associated degree.", json_schema_extra={"example": 1})
     active: bool = Field(default=True, json_schema_extra={"example": True})
 
 
 class BranchUpdatePayload(BaseModel):
-    name: Optional[str] = Field(default=None, max_length=100, json_schema_extra={"example": "Computer Science Engineering"})
+    name: Optional[str] = Field(
+        default=None, max_length=100, json_schema_extra={"example": "Computer Science Engineering"}
+    )
     degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     active: Optional[bool] = Field(default=None, json_schema_extra={"example": True})
 

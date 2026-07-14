@@ -32,6 +32,7 @@ def create_branch(session: Session, actor: User, *, degree_id: int, name: str, a
     require_admin(actor)
     # Validate degree exists
     from internship_activity_tracker.infrastructure.models import Degree
+
     degree_obj = session.get(Degree, degree_id)
     if degree_obj is None:
         raise NotFoundError("Degree not found.")
@@ -64,7 +65,9 @@ def update_branch(
         if not clean_name:
             raise ConflictError("Branch name cannot be empty.")
         existing = session.scalar(
-            select(Branch).where(Branch.name == clean_name, Branch.degree_id == branch.degree_id, Branch.id != branch.id)
+            select(Branch).where(
+                Branch.name == clean_name, Branch.degree_id == branch.degree_id, Branch.id != branch.id
+            )
         )
         if existing:
             raise ConflictError("A branch with that name already exists for this degree.")

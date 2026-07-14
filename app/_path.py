@@ -9,16 +9,18 @@ for _path in (_BACKEND_DIR, _SRC_DIR):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
-import socket
+import socket  # noqa: E402
 
 # Monkey-patch socket.getaddrinfo to force IPv4 and prevent IPv6 connection errors
 # on systems/networks where IPv6 routing to the internet is not configured.
 orig_getaddrinfo = socket.getaddrinfo
 
+
 def patched_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
     if family == 0 or family == socket.AF_UNSPEC:
         family = socket.AF_INET
     return orig_getaddrinfo(host, port, family, type, proto, flags)
+
 
 socket.getaddrinfo = patched_getaddrinfo
 
@@ -26,35 +28,37 @@ socket.getaddrinfo = patched_getaddrinfo
 # and force IPv4 (family=socket.AF_INET) to prevent connection errors.
 try:
     import aiohttp
+
     orig_connector_init = aiohttp.TCPConnector.__init__
 
     def patched_connector_init(self, *args, **kwargs):
-        kwargs['resolver'] = aiohttp.ThreadedResolver()
-        kwargs['family'] = socket.AF_INET
+        kwargs["resolver"] = aiohttp.ThreadedResolver()
+        kwargs["family"] = socket.AF_INET
         orig_connector_init(self, *args, **kwargs)
 
     aiohttp.TCPConnector.__init__ = patched_connector_init
 except ImportError:
     pass
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
+
 load_dotenv(os.path.join(_BACKEND_DIR, ".env"), override=True)
 
 
 # Monkey-patch glabflow's Client.paginate to handle GitLab issues order_by limitation and status 400
 try:
+    import asyncio
+    import time
+
+    import aiohttp
     import glabflow
     import stamina
-    import time
-    import asyncio
-    import aiohttp
-    import msgspec
-    from glabflow._errors import LabflowError, PaginationError, TransientError, ServerError
     from glabflow._client import (
+        _JSON_LIST_DECODER,
         _decompress_if_zstd,
         _parse_link_header,
-        _JSON_LIST_DECODER,
     )
+    from glabflow._errors import LabflowError, PaginationError, ServerError, TransientError
 
     async def patched_paginate(
         self,
@@ -88,9 +92,7 @@ try:
                 "sort": sort_val,
                 **{k: v for k, v in params.items() if k not in ("order_by", "sort")},
             }
-            async for data in self._paginate_parallel(
-                url, keyset_params, params, parallel_pages
-            ):
+            async for data in self._paginate_parallel(url, keyset_params, params, parallel_pages):
                 yield data
             return
 
@@ -110,27 +112,19 @@ try:
             wait_initial=0.5,
             wait_max=10.0,
         )
-        async def _fetch(
-            fetch_url: str, fetch_params: dict | None = None
-        ) -> tuple[bytes, str | None]:
+        async def _fetch(fetch_url: str, fetch_params: dict | None = None) -> tuple[bytes, str | None]:
             start = time.time()
             _exc = None
             _data = b""
             _next = None
             async with semaphore:
-                async with client.get(
-                    fetch_url, params=fetch_params, ssl=self._ssl
-                ) as resp:
+                async with client.get(fetch_url, params=fetch_params, ssl=self._ssl) as resp:
                     try:
                         await self._raise_for_status(resp)
                         _data = await resp.read()
                         if self._enable_compression:
-                            _data = _decompress_if_zstd(
-                                _data, resp.headers.get("Content-Encoding")
-                            )
-                        _next = _parse_link_header(resp.headers.get("Link", "")).get(
-                            "next"
-                        )
+                            _data = _decompress_if_zstd(_data, resp.headers.get("Content-Encoding"))
+                        _next = _parse_link_header(resp.headers.get("Link", "")).get("next")
                     except BaseException as exc:
                         _exc = exc
             if _exc is None and self._adaptive:
@@ -154,9 +148,7 @@ try:
             if exc.status_code not in (422, 400):
                 raise
             use_keyset = False
-            data, next_url = await _fetch(
-                url, dict(params, per_page=self._per_page, page=1)
-            )
+            data, next_url = await _fetch(url, dict(params, per_page=self._per_page, page=1))
 
         if not data or data in (b"[]", b"[ ]"):
             return
@@ -172,9 +164,7 @@ try:
         if use_keyset and next_url is not None:
             next_task = asyncio.create_task(_fetch(next_url))
         elif not use_keyset:
-            next_task = asyncio.create_task(
-                _fetch(url, dict(params, per_page=self._per_page, page=page))
-            )
+            next_task = asyncio.create_task(_fetch(url, dict(params, per_page=self._per_page, page=page)))
             page += 1
 
         try:
@@ -190,18 +180,12 @@ try:
                             break
                         data, next_url = await _fetch(next_url)
                     else:
-                        data, _ = await _fetch(
-                            url, {**params, "per_page": self._per_page, "page": page}
-                        )
+                        data, _ = await _fetch(url, {**params, "per_page": self._per_page, "page": page})
                         page += 1
                 except LabflowError as exc:
                     if exc.status_code == 422 and use_keyset:
                         use_keyset = False
-                        next_task = asyncio.create_task(
-                            _fetch(
-                                url, dict(params, per_page=self._per_page, page=page)
-                            )
-                        )
+                        next_task = asyncio.create_task(_fetch(url, dict(params, per_page=self._per_page, page=page)))
                         page += 1
                         continue
                     elif exc.status_code == 422:
@@ -214,9 +198,7 @@ try:
                 try:
                     items = _JSON_LIST_DECODER.decode(data)
                 except Exception:
-                    raise PaginationError(
-                        "Failed to decode pagination response", url=url
-                    )
+                    raise PaginationError("Failed to decode pagination response", url=url)
                 if not items:
                     break
 

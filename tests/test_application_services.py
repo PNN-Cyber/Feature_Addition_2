@@ -6,8 +6,18 @@ from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
-from internship_activity_tracker.application.branch_service import create_branch, delete_branch, list_branches, update_branch
-from internship_activity_tracker.application.degree_service import create_degree, delete_degree, list_degrees, update_degree
+from internship_activity_tracker.application.branch_service import (
+    create_branch,
+    delete_branch,
+    list_branches,
+    update_branch,
+)
+from internship_activity_tracker.application.degree_service import (
+    create_degree,
+    delete_degree,
+    list_degrees,
+    update_degree,
+)
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.team_service import (
     create_my_team,
@@ -307,7 +317,7 @@ def test_degree_delete_cascades_branches(session):
 
     degree = create_degree(session, admin, name="B.Tech", level="UG")
     branch = create_branch(session, admin, degree_id=degree["id"], name="CSE")
-    
+
     # Delete the degree
     delete_degree(session, admin, degree["id"])
 
@@ -327,7 +337,7 @@ def test_profile_update_validates_branch_degree(session):
     branch_b = create_branch(session, admin, degree_id=degree_b["id"], name="Finance")
 
     user = sync_user_from_corpus(session, {"username": "alice", "full_name": "Alice"})
-    
+
     # Setting degree first
     update_self_profile(session, user, {"degree_id": degree_a["id"]})
 
@@ -339,4 +349,3 @@ def test_profile_update_validates_branch_degree(session):
     # Setting mismatched branch should raise ConflictError
     with pytest.raises(ConflictError, match="Selected branch does not belong"):
         update_self_profile(session, user, {"branch_id": branch_b["id"]})
-

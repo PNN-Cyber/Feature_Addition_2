@@ -21,7 +21,6 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 
-
 def resolve_database_url() -> str:
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:

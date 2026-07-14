@@ -7,6 +7,7 @@ from shapely import wkb
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Branch,
     Degree,
     Hackathon,
     HackathonLocation,
@@ -14,7 +15,6 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
-    Branch,
     MentorBatch,
     MentorGroup,
     Project,
@@ -67,7 +67,9 @@ def branch_to_dict(branch: Branch) -> dict:
         "active": branch.active,
     }
 
+
 # Existing user_to_dict now includes branch fields
+
 
 def user_to_dict(user: User) -> dict:
     return {
