@@ -13,6 +13,7 @@ from app.dependencies import get_db, require_mentor_or_admin
 from app.schemas.attendance import AttendanceScanRequest, AttendanceScanResponse
 from internship_activity_tracker.application import attendance_service
 from internship_activity_tracker.infrastructure.models import User
+
 router = APIRouter(tags=["Attendance"])
 
 _401 = {401: {"description": "Unauthorized"}}

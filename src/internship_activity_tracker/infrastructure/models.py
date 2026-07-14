@@ -305,6 +305,8 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
 # ── Attendance ────────────────────────────────────────────────────────────────
 
 

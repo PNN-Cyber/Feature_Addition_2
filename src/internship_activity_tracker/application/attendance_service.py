@@ -61,9 +61,7 @@ def _resolve_user(session: Session, qr_payload: str) -> User:
 
 
 def _get_or_create_today_record(session: Session, user_id: int, date_key: str) -> Attendance:
-    record = session.scalar(
-        select(Attendance).where(Attendance.user_id == user_id, Attendance.date == date_key)
-    )
+    record = session.scalar(select(Attendance).where(Attendance.user_id == user_id, Attendance.date == date_key))
     if record is None:
         record = Attendance(user_id=user_id, date=date_key)
         session.add(record)
