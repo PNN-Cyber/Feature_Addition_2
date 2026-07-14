@@ -91,6 +91,45 @@ def fetch_profile(token: str) -> dict[str, Any]:
     return me
 
 
+def fetch_user_profile(token: str, user_identifier: str) -> dict[str, Any]:
+    """Fetch profile of a specific user and enrich institution name when possible."""
+    try:
+        response = requests.get(
+            f"{_corpus_base_url()}/api/v1/users/{user_identifier}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=15,
+        )
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else 502
+        raise HTTPException(
+            status_code=status_code,
+            detail=f"Could not fetch Corpus profile for '{user_identifier}'.",
+        ) from exc
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Could not reach Corpus API: {exc}",
+        ) from exc
+
+    user_data: dict[str, Any] = response.json()
+    institution_id = str(user_data.get("institution_id") or "")
+    if institution_id:
+        try:
+            inst_response = requests.get(
+                f"{_corpus_base_url()}/api/v1/institutions/{institution_id}",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=10,
+            )
+            inst_response.raise_for_status()
+            inst_data = inst_response.json()
+            user_data["institution_name"] = inst_data.get("college_name") or inst_data.get("university_name") or ""
+        except Exception:
+            pass
+
+    return user_data
+
+
 def sync_user(me: dict[str, Any]) -> dict[str, Any]:
     """Create or update the local user row from Corpus profile data."""
     from internship_activity_tracker.services.roster_service import (

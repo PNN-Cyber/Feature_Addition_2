@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_current_user, get_db
+from app.dependencies import get_current_user, get_db, get_optional_corpus_token
 
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import (
@@ -149,9 +149,12 @@ def list_incomplete_profiles(
     ),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    corpus_token: str | None = Depends(get_optional_corpus_token),
 ):
     parsed_batch_ids = [int(item) for item in batch_ids.split(",") if item.strip()] if batch_ids else None
-    results = user_service.list_incomplete_profiles(db, current_user, batch_ids=parsed_batch_ids)
+    results = user_service.list_incomplete_profiles(
+        db, current_user, batch_ids=parsed_batch_ids, corpus_token=corpus_token
+    )
     return IncompleteProfileListResponse(users=results, total=len(results))
 
 

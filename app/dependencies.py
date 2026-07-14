@@ -136,7 +136,10 @@ def get_gitlab_client(
     browser_session = get_session(request)
     client: GitLabClient | None = None
     if GitLabClient is None:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="GitLab client support is unavailable in this environment.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GitLab client support is unavailable in this environment.",
+        )
     try:
         if _IS_DEV and x_gitlab_token:
             client = GitLabClient(DEFAULT_GITLAB_URL, x_gitlab_token, is_oauth=False)

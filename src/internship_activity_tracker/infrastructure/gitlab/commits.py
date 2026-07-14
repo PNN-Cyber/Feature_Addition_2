@@ -26,10 +26,13 @@ else:
     _commit_retry = None
 
 if on_http_error is None:
+
     def on_http_error(*_args, **_kwargs):
         def decorator(func):
             return func
+
         return decorator
+
 
 # IST time-slot boundaries (module-level so they're not reconstructed per call).
 _MORN_START = datetime.strptime("09:00", "%H:%M").time()

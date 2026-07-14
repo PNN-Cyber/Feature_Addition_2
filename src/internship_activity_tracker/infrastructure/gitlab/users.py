@@ -7,7 +7,10 @@ try:
     from glabflow._retry import default_retry
     from glabflow.graphql.builder import query as build_query
 except Exception:  # pragma: no cover - optional dependency for local dev paths
-    default_retry = lambda func: func
+
+    def default_retry(func):
+        return func
+
     build_query = None
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid

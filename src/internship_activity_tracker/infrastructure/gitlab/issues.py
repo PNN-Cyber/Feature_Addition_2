@@ -8,7 +8,10 @@ try:
     from glabflow._retry import default_retry
     from glabflow.models.issues import Issue
 except Exception:  # pragma: no cover - optional dependency for local dev paths
-    default_retry = lambda func: func
+
+    def default_retry(func):
+        return func
+
     Issue = dict
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid

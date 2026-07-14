@@ -50,7 +50,9 @@ def _exc_detail(exc: Exception) -> str:
 def _build_dev_gitlab_user(current_user: User | None) -> dict[str, Any]:
     username = ""
     if current_user is not None:
-        username = str(getattr(current_user, "corpus_username", "") or getattr(current_user, "gitlab_username", "") or "").strip()
+        username = str(
+            getattr(current_user, "corpus_username", "") or getattr(current_user, "gitlab_username", "") or ""
+        ).strip()
     if not username:
         username = "dev-user"
     name = ""
@@ -214,7 +216,6 @@ def gitlab_login(request: Request, response: Response, current_user: User = Depe
     browser_session.gitlab_oauth_state = state
     browser_session.gitlab_error = ""
     return redirect
-
 
 
 @router.get(
