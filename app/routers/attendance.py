@@ -18,7 +18,7 @@ from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Attendance"])
 
-_401: dict[int, dict[str, Any]] = {401: {"description": "Unauthorized"}}
+_401: dict[int | str, dict[str, Any]] = {401: {"description": "Unauthorized"}}
 
 
 @router.post(
