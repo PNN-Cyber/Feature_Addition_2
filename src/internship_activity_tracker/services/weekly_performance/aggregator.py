@@ -19,7 +19,11 @@ from collections import defaultdict
 from datetime import date, timedelta, timezone
 
 import dateutil.parser
-import glabflow
+
+try:
+    import glabflow
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
 
 from internship_activity_tracker.infrastructure.gitlab import (
     commits,

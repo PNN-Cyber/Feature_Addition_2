@@ -2,7 +2,10 @@ import asyncio
 import atexit
 import concurrent.futures
 
-import glabflow
+try:
+    import glabflow
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
 
 from internship_activity_tracker.infrastructure.gitlab import commits, issues, merge_requests, projects, users
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop

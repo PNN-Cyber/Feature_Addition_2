@@ -6,11 +6,18 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-import glabflow
 import msgspec
-from glabflow._retry import default_retry
-from glabflow.graphql import GraphQLClient as GlabflowGraphQLClient
-from glabflow.graphql.rest_cache import RestCache
+
+try:
+    import glabflow
+    from glabflow._retry import default_retry
+    from glabflow.graphql import GraphQLClient as GlabflowGraphQLClient
+    from glabflow.graphql.rest_cache import RestCache
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
+    default_retry = None
+    GlabflowGraphQLClient = None
+    RestCache = None
 
 from . import commits
 from .bridge import get_global_loop, run_on_loop
@@ -63,6 +70,8 @@ def _decode_json(data) -> Any:
 
 class GitLabClient:
     def __init__(self, base_url: str, token: str, is_oauth: bool = False):
+        if glabflow is None or default_retry is None or GlabflowGraphQLClient is None or RestCache is None:
+            raise RuntimeError("glabflow is not available; GitLab client operations are disabled in this environment.")
         self.base_url = base_url.rstrip("/")
         self.api_base = f"{self.base_url}/api/v4"
         self.token = token
@@ -78,8 +87,8 @@ class GitLabClient:
         self._graphql_init_error: str | None = None
         self._last_rest_init_total_seconds = 0.0
         self._last_graphql_init_total_seconds = 0.0
-        self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
-        self._gql_rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
+        self._rest_cache = RestCache(max_size=500, default_ttl=1800)
+        self._gql_rest_cache = RestCache(max_size=500, default_ttl=1800)
         commits.register_rest_cache(self._rest_cache)
 
         # All operations are now bridged to a single, persistent global loop.

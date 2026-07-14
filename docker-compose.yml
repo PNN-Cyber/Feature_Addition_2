@@ -7,6 +7,8 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/intern_tracker
+    extra_hosts:
+      - "api.corpus.swecha.org:157.180.79.24"
     depends_on:
       postgres:
         condition: service_healthy

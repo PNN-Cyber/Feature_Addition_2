@@ -101,6 +101,25 @@ class UserListResponse(BaseModel):
     users: list[UserRecord]
 
 
+class IncompleteProfileRecord(BaseModel):
+    user: UserRecord = Field(..., description="The user profile data.")
+    missing_fields: list[str] = Field(
+        default_factory=list,
+        description="List of missing mandatory profile field names.",
+        json_schema_extra={"example": ["email", "gitlab_username", "date_of_joining"]},
+    )
+    completion_pct: int = Field(
+        ...,
+        description="Profile completion percentage (0-100).",
+        json_schema_extra={"example": 60},
+    )
+
+
+class IncompleteProfileListResponse(BaseModel):
+    users: list[IncompleteProfileRecord]
+    total: int = Field(..., json_schema_extra={"example": 5})
+
+
 class UserCreatePayload(BaseModel):
     name: str = Field(..., description="Full name of the user.", json_schema_extra={"example": "Alice"})
     corpus_username: str = Field(

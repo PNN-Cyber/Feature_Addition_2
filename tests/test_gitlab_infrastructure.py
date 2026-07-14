@@ -1365,6 +1365,39 @@ class TestGitLabOAuthFlow:
         session = next(iter(_SESSIONS.values()))
         assert session.gitlab_oauth_state == "state-123"
 
+    def test_login_redirects_to_frontend_when_oauth_is_unconfigured_in_debug(self, monkeypatch) -> None:
+        from starlette.requests import Request
+        from starlette.responses import Response
+
+        # pyrefly: ignore [missing-import]
+        from app.routers import auth
+
+        # pyrefly: ignore [missing-import]
+        from app.session_store import _SESSIONS
+
+        _SESSIONS.clear()
+        monkeypatch.setenv("DEBUG", "true")
+        monkeypatch.delenv("GITLAB_CLIENT_ID", raising=False)
+        monkeypatch.delenv("GITLAB_CLIENT_SECRET", raising=False)
+        monkeypatch.delenv("GITLAB_REDIRECT_URI", raising=False)
+        monkeypatch.setenv("FRONTEND_URL", "http://localhost:5173")
+
+        class DummyUser:
+            gitlab_username = None
+            corpus_username = "sai"
+
+        request = Request({"type": "http", "headers": [], "query_string": b"", "path": "/api/gitlab/login"})
+        response = Response()
+
+        redirect = auth.gitlab_login(request, response, current_user=DummyUser())
+
+        assert redirect.status_code in (302, 307)
+        assert redirect.headers["location"].endswith("/compliance/profile")
+        assert len(_SESSIONS) == 1
+        session = next(iter(_SESSIONS.values()))
+        assert session.gitlab_token == "dev-gitlab-token"
+        assert session.gitlab_user["username"] == "sai"
+
     def test_callback_succeeds_with_matching_state(self, monkeypatch) -> None:
         from starlette.requests import Request
         from starlette.responses import Response

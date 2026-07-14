@@ -3,8 +3,13 @@ import logging
 import os
 
 import msgspec
-from glabflow._retry import default_retry
-from glabflow.models.issues import Issue
+
+try:
+    from glabflow._retry import default_retry
+    from glabflow.models.issues import Issue
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    default_retry = lambda func: func
+    Issue = dict
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (

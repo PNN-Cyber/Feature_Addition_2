@@ -207,3 +207,70 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
 
 def get_member_by_username(session: Session, username: str) -> dict | None:
     return get_user_by_username(session, username)
+
+
+_PROFILE_FIELDS = [
+    ("email", "Email"),
+    ("institution_id", "Institution ID"),
+    ("institution_name", "Institution Name"),
+    ("gitlab_username", "GitLab Username"),
+    ("global_username", "Global Username"),
+    ("global_email", "Global Email"),
+    ("date_of_joining", "Date of Joining"),
+]
+
+
+def _profile_completion(user: User) -> tuple[list[str], int]:
+    """Return (missing_field_names, completion_percentage) for a user."""
+    missing = []
+    for field, label in _PROFILE_FIELDS:
+        value = getattr(user, field, None)
+        if not value or (isinstance(value, str) and not value.strip()):
+            missing.append(label)
+    total = len(_PROFILE_FIELDS)
+    filled = total - len(missing)
+    pct = round((filled / total) * 100) if total > 0 else 0
+    return missing, pct
+
+
+def list_incomplete_profiles(
+    session: Session,
+    actor: User,
+    *,
+    batch_ids: list[int] | None = None,
+) -> list[dict]:
+    """Return users with incomplete profiles (missing mandatory fields).
+
+    Only admins and mentors can access this. Interns are excluded.
+    """
+    if actor.role not in ("admin", "mentor"):
+        raise ForbiddenError("Only admins and mentors can view incomplete profiles.")
+
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team))
+        .where(User.role == "intern")
+        .order_by(User.name)
+    )
+    if batch_ids:
+        query = query.where(User.batch_id.in_(batch_ids))
+    users = session.scalars(query).all()
+
+    if actor.role == "mentor":
+        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
+        users = [user for user in users if user.batch_id in allowed]
+
+    results = []
+    for user in users:
+        missing, pct = _profile_completion(user)
+        if missing:
+            results.append(
+                {
+                    "user": user_to_dict(user),
+                    "missing_fields": missing,
+                    "completion_pct": pct,
+                }
+            )
+
+    results.sort(key=lambda r: r["completion_pct"])
+    return results

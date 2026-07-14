@@ -7,13 +7,29 @@ import weakref
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
-from glabflow import fanout, on_http_error
-from glabflow._errors import ForbiddenError
-from glabflow._retry import make_retry
+
+try:
+    from glabflow import fanout, on_http_error
+    from glabflow._errors import ForbiddenError
+    from glabflow._retry import make_retry
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    fanout = None
+    on_http_error = None
+    ForbiddenError = Exception
+    make_retry = None
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_MR_COMMITS
 
-_commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
+if make_retry is not None:
+    _commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
+else:
+    _commit_retry = None
+
+if on_http_error is None:
+    def on_http_error(*_args, **_kwargs):
+        def decorator(func):
+            return func
+        return decorator
 
 # IST time-slot boundaries (module-level so they're not reconstructed per call).
 _MORN_START = datetime.strptime("09:00", "%H:%M").time()

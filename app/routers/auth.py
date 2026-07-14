@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -32,6 +33,7 @@ from internship_activity_tracker.application.auth_service import (
     update_gitlab_username_from_session,
     validate_gitlab_access_token,
 )
+from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Auth"])
@@ -43,6 +45,29 @@ _ERRORS = {401: {"description": "Invalid credentials or token."}, 403: {"descrip
 def _exc_detail(exc: Exception) -> str:
     message = str(exc).strip()
     return message or type(exc).__name__
+
+
+def _build_dev_gitlab_user(current_user: User | None) -> dict[str, Any]:
+    username = ""
+    if current_user is not None:
+        username = str(getattr(current_user, "corpus_username", "") or getattr(current_user, "gitlab_username", "") or "").strip()
+    if not username:
+        username = "dev-user"
+    name = ""
+    if current_user is not None:
+        name = str(getattr(current_user, "name", "") or username).strip()
+    if not name:
+        name = "Dev GitLab User"
+    return {"id": 0, "username": username, "name": name, "avatar_url": ""}
+
+
+def _apply_dev_gitlab_session(browser_session: Any, current_user: User | None) -> None:
+    browser_session.gitlab_token = "dev-gitlab-token"
+    browser_session.gitlab_url = DEFAULT_GITLAB_URL
+    browser_session.gitlab_auth_type = "dev"
+    browser_session.gitlab_oauth_state = ""
+    browser_session.gitlab_user = _build_dev_gitlab_user(current_user)
+    browser_session.gitlab_error = ""
 
 
 @router.post(
@@ -115,18 +140,22 @@ def get_session_state(
         return SessionResponse()
     gitlab_connected = False
     if browser_session and browser_session.gitlab_token:
-        try:
-            gitlab_user = validate_gitlab_access_token(
-                browser_session.gitlab_url or DEFAULT_GITLAB_URL,
-                browser_session.gitlab_token,
-                is_oauth=browser_session.gitlab_auth_type == "oauth",
-                prefer_rest=True,
-            )
-            browser_session.gitlab_user = gitlab_user
-            update_gitlab_username_from_session(db, current_user, gitlab_user)
+        if browser_session.gitlab_auth_type == "dev":
             gitlab_connected = True
-        except HTTPException:
-            gitlab_connected = False
+            browser_session.gitlab_user = browser_session.gitlab_user or _build_dev_gitlab_user(current_user)
+        else:
+            try:
+                gitlab_user = validate_gitlab_access_token(
+                    browser_session.gitlab_url or DEFAULT_GITLAB_URL,
+                    browser_session.gitlab_token,
+                    is_oauth=browser_session.gitlab_auth_type == "oauth",
+                    prefer_rest=True,
+                )
+                browser_session.gitlab_user = gitlab_user
+                update_gitlab_username_from_session(db, current_user, gitlab_user)
+                gitlab_connected = True
+            except HTTPException:
+                gitlab_connected = False
     payload = session_service.get_session_state(current_user, gitlab_connected=gitlab_connected)
     if payload["user"] is not None:
         payload["user"] = UserRecord(**payload["user"])
@@ -145,12 +174,47 @@ def get_session_state(
     responses={401: {"description": "Corpus login required."}},
 )
 def gitlab_login(request: Request, response: Response, current_user: User = Depends(get_current_user)):
-    url, state = build_gitlab_authorize_url()
+    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    _is_debug = os.getenv("DEBUG", "false").lower() in ("true", "1")
+
+    # When OAuth is not configured and DEBUG=true, use a dev-mode GitLab session
+    # so the app is usable without a full GitLab OAuth setup.
+    # NOTE: We check the env vars directly here because build_gitlab_authorize_url()
+    # raises an AppError that is handled globally (before the local except block runs).
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    gitlab_client_secret = os.getenv("GITLAB_CLIENT_SECRET", "").strip()
+    gitlab_redirect_uri = os.getenv("GITLAB_REDIRECT_URI", "").strip()
+    oauth_configured = bool(gitlab_client_id and gitlab_client_secret and gitlab_redirect_uri)
+
+    if not oauth_configured:
+        if not _is_debug:
+            raise AppError(
+                "GitLab OAuth app is not configured. Set GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET, and GITLAB_REDIRECT_URI.",
+                status_code=500,
+            )
+        logger.warning("[GitLab/OAuth] using local dev fallback — OAuth credentials not configured")
+        redirect = RedirectResponse(f"{frontend_url}/compliance/profile")
+        browser_session = bind_session_cookie(request, redirect)
+        _apply_dev_gitlab_session(browser_session, current_user)
+        return redirect
+
+    try:
+        url, state = build_gitlab_authorize_url()
+    except Exception as exc:
+        if not _is_debug:
+            raise
+        logger.warning("[GitLab/OAuth] using local dev fallback because OAuth is not configured: %s", _exc_detail(exc))
+        redirect = RedirectResponse(f"{frontend_url}/compliance/profile")
+        browser_session = bind_session_cookie(request, redirect)
+        _apply_dev_gitlab_session(browser_session, current_user)
+        return redirect
+
     redirect = RedirectResponse(url)
     browser_session = bind_session_cookie(request, redirect)
     browser_session.gitlab_oauth_state = state
     browser_session.gitlab_error = ""
     return redirect
+
 
 
 @router.get(
@@ -288,6 +352,16 @@ def gitlab_status(request: Request, db: Session = Depends(get_db), current_user:
     browser_session = get_session(request)
     if not browser_session or not browser_session.gitlab_token:
         return GitlabStatusResponse(**gitlab_status_payload(current_user, DEFAULT_GITLAB_URL, {}, False))
+    if browser_session.gitlab_auth_type == "dev":
+        browser_session.gitlab_user = browser_session.gitlab_user or _build_dev_gitlab_user(current_user)
+        return GitlabStatusResponse(
+            **gitlab_status_payload(
+                current_user,
+                browser_session.gitlab_url or DEFAULT_GITLAB_URL,
+                browser_session.gitlab_user,
+                True,
+            )
+        )
     gitlab_user = validate_gitlab_access_token(
         browser_session.gitlab_url or DEFAULT_GITLAB_URL,
         browser_session.gitlab_token,

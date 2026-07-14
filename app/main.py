@@ -36,7 +36,24 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger(__name__)
 
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
-origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if item.strip()]
+
+
+def build_cors_origins(raw_origins: str | None = None) -> list[str]:
+    configured = [item.strip() for item in (raw_origins or os.getenv("CORS_ORIGINS", "")).split(",") if item.strip()]
+    defaults = [
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+    ]
+    origins = configured or defaults
+    for origin in defaults:
+        if origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+origins = build_cors_origins()
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [
@@ -210,4 +227,12 @@ def root():
         "message": "Internship Activity Tracker API is running.",
         "docs": "/docs",
         "health": "/api/health",
+    }
+
+
+@app.get("/api/config", include_in_schema=False)
+def app_config():
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    return {
+        "gitlab_oauth_configured": bool(gitlab_client_id),
     }

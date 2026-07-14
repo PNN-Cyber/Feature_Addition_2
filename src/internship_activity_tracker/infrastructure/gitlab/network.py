@@ -2,9 +2,14 @@ import logging
 import os
 from typing import Any, Dict, List, Union
 
-import glabflow
 import msgspec
-from glabflow.graphql.builder import query as build_query
+
+try:
+    import glabflow
+    from glabflow.graphql.builder import query as build_query
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
+    build_query = None
 
 from .bridge import run_on_loop as _run_sync
 
@@ -51,6 +56,8 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False, pr
     """
     Fetch authenticated user using glabflow-native GraphQL query, then fallback to REST.
     """
+    if glabflow is None or build_query is None:
+        raise RuntimeError("glabflow is not available; GitLab OAuth validation is disabled in this environment.")
 
     async def _fetch_graphql():
         async with glabflow.Client(
