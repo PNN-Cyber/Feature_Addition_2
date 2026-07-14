@@ -176,3 +176,93 @@ def test_cross_batch_join_respects_team_change_disabled(session):
 
     with pytest.raises(ForbiddenError, match="Team changes are currently disabled"):
         join_team(session, intern_b, team["id"])
+
+
+def test_faculty_role_and_assignment_logic(session):
+    from internship_activity_tracker.application.batch_service import list_batches
+    from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError
+    from internship_activity_tracker.application.team_service import list_teams
+    from internship_activity_tracker.application.user_service import (
+        create_user,
+        get_user,
+        list_users,
+        update_user_profile,
+    )
+    from internship_activity_tracker.infrastructure.models import User
+
+    admin = User(name="Admin", corpus_username="admin", role="admin")
+    session.add(admin)
+    session.flush()
+
+    # 1. Create a faculty user
+    faculty1 = create_user(session, admin, {"name": "Dr. Smith", "corpus_username": "smith", "role": "faculty"})
+    assert faculty1["role"] == "faculty"
+
+    # 2. Create another non-faculty user
+    mentor1 = create_user(session, admin, {"name": "Mentor Mark", "corpus_username": "mark", "role": "mentor"})
+
+    # 3. Create an intern and try to assign mentor1 as faculty (should fail)
+    with pytest.raises(
+        ConflictError, match="Referenced faculty user does not exist or does not have the 'faculty' role."
+    ):
+        create_user(
+            session,
+            admin,
+            {"name": "Intern One", "corpus_username": "intern1", "role": "intern", "faculty_id": mentor1["id"]},
+        )
+
+    # 4. Create an intern and assign faculty1
+    intern1 = create_user(
+        session,
+        admin,
+        {"name": "Intern One", "corpus_username": "intern1", "role": "intern", "faculty_id": faculty1["id"]},
+    )
+    assert intern1["faculty_id"] == faculty1["id"]
+    assert intern1["faculty_name"] == "Dr. Smith"
+
+    # 5. Create another intern without assigned faculty
+    intern2 = create_user(session, admin, {"name": "Intern Two", "corpus_username": "intern2", "role": "intern"})
+
+    # 6. Test list_users for faculty1
+    faculty_user_obj = session.get(User, faculty1["id"])
+    users_seen_by_faculty = list_users(session, faculty_user_obj)
+    assert len(users_seen_by_faculty) == 1
+    assert users_seen_by_faculty[0]["id"] == intern1["id"]
+
+    # 7. Test get_user access controls for faculty1
+    # Should be allowed to see intern1
+    assert get_user(session, faculty_user_obj, intern1["id"])["id"] == intern1["id"]
+    # Should be allowed to see self
+    assert get_user(session, faculty_user_obj, faculty1["id"])["id"] == faculty1["id"]
+    # Should NOT be allowed to see intern2
+    with pytest.raises(ForbiddenError, match="You do not have access to this user."):
+        get_user(session, faculty_user_obj, intern2["id"])
+
+    # 8. Reassign faculty using update_user_profile
+    faculty2 = create_user(session, admin, {"name": "Prof. Jones", "corpus_username": "jones", "role": "faculty"})
+    updated_intern1 = update_user_profile(session, admin, intern1["id"], {"faculty_id": faculty2["id"]})
+    assert updated_intern1["faculty_id"] == faculty2["id"]
+    assert updated_intern1["faculty_name"] == "Prof. Jones"
+
+    # 9. Test list_batches and list_teams filtering for faculty
+    batch1 = create_batch(session, admin, name="Batch 1", start_date="2026-01-01", end_date="2026-12-31")
+    batch2 = create_batch(session, admin, name="Batch 2", start_date="2026-01-01", end_date="2026-12-31")
+
+    # Assign intern1 to batch1
+    update_user_profile(session, admin, intern1["id"], {"batch_id": batch1["id"]})
+
+    # Create teams
+    team1 = create_team(session, admin, name="Team 1", batch_id=batch1["id"])
+    _ = create_team(session, admin, name="Team 2", batch_id=batch2["id"])
+
+    faculty2_obj = session.get(User, faculty2["id"])
+
+    # faculty2 has intern1 in batch1. Should see only batch1 in list_batches.
+    batches = list_batches(session, faculty2_obj)
+    assert len(batches) == 1
+    assert batches[0]["id"] == batch1["id"]
+
+    # faculty2 should see only team1 in list_teams.
+    teams = list_teams(session, faculty2_obj)
+    assert len(teams) == 1
+    assert teams[0]["id"] == team1["id"]
