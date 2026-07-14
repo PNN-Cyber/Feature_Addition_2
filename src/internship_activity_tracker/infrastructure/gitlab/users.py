@@ -50,16 +50,38 @@ def _gql_user_to_dict(node: dict) -> dict:
     }
 
 
+class UserDict(dict):
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
+
+
 @default_retry
 async def _gl_list_users(gl, **params):
     """Typed users.list_page with glabflow retry."""
-    return await gl.users.list_page(**params)
+    try:
+        res = await gl.get("/users", **params)
+        data = msgspec.json.decode(res)
+        if isinstance(data, list):
+            return [UserDict(item) for item in data]
+    except Exception as e:
+        logger.error(f"Failed to list users: {e}")
+    return []
 
 
 @default_retry
 async def _gl_get_user(gl, user_id: int):
     """Typed users.get with glabflow retry."""
-    return await gl.users.get(user_id)
+    try:
+        res = await gl.get(f"/users/{user_id}")
+        data = msgspec.json.decode(res)
+        if isinstance(data, dict):
+            return UserDict(data)
+    except Exception as e:
+        logger.error(f"Failed to get user {user_id}: {e}")
+    return UserDict()
 
 
 async def resolve_users_bulk_async(client, usernames: list[str]) -> dict[str, dict]:
