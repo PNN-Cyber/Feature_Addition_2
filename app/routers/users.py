@@ -139,12 +139,14 @@ async def import_users(
         "Each result includes the user profile, list of missing fields, and a completion percentage."
     ),
     response_description="List of users with incomplete profiles, sorted by completion percentage (lowest first).",
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def list_incomplete_profiles(
     batch_ids: str | None = Query(
         default=None,
         description="Comma-separated batch IDs to filter by.",
+        # pyrefly: ignore [bad-argument-type]
         examples={"default": {"summary": "Example", "value": "1,2"}},
     ),
     db: Session = Depends(get_db),
