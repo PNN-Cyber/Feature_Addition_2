@@ -15,6 +15,7 @@ from app.schemas.hackathon import (
     HackathonPhaseRecord,
     HackathonPhaseUpdatePayload,
     HackathonRecord,
+    HackathonRegistrationPayload,
     HackathonRegistrationRecord,
     HackathonScorePayload,
     HackathonSubmissionPayload,
@@ -236,15 +237,25 @@ def delete_phase(
     response_model=HackathonRegistrationRecord,
     status_code=201,
     summary="Register for Hackathon",
-    description="Intern-only. Register the current user for a hackathon. The hackathon must be in draft or active status.",
+    description=(
+        "Intern-only. Register the current user for a hackathon. "
+        "The hackathon must be in draft status and not yet started. "
+        "Optionally join with a team."
+    ),
     responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409},
 )
 def register_for_hackathon(
     hackathon_id: int,
+    payload: HackathonRegistrationPayload = HackathonRegistrationPayload(),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    result = hackathon_service.register_for_hackathon(db, current_user, hackathon_id)
+    result = hackathon_service.register_for_hackathon(
+        db,
+        current_user,
+        hackathon_id,
+        team_id=payload.team_id,
+    )
     return HackathonRegistrationRecord(**result)
 
 
@@ -266,6 +277,9 @@ def unregister_from_hackathon(
 # ── submissions ──
 
 
+_400 = {400: {"description": "Bad request — e.g. deadline passed."}}
+
+
 @router.post(
     "/{hackathon_id}/phases/{phase_id}/submissions",
     response_model=HackathonSubmissionRecord,
@@ -275,7 +289,7 @@ def unregister_from_hackathon(
         "Intern-only. Submit work for a phase. You must be registered for the hackathon, "
         "the hackathon must be active, and the phase deadline must not have passed."
     ),
-    responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409},
+    responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409, **_400},
 )
 def submit_work(
     hackathon_id: int,
@@ -309,6 +323,22 @@ def list_submissions(
     current_user: User = Depends(get_current_user),
 ):
     result = hackathon_service.list_submissions(db, current_user, hackathon_id, phase_id)
+    return [HackathonSubmissionRecord(**s) for s in result]
+
+
+@router.get(
+    "/{hackathon_id}/my-submissions",
+    response_model=list[HackathonSubmissionRecord],
+    summary="My Submissions",
+    description="Intern-only. List the current user's own submissions across all phases of a hackathon.",
+    responses={**_401, 403: {"description": "Intern access required."}, **_404},
+)
+def list_my_submissions(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_service.list_my_submissions(db, current_user, hackathon_id)
     return [HackathonSubmissionRecord(**s) for s in result]
 
 

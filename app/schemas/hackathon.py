@@ -114,6 +114,10 @@ class HackathonRegistrationRecord(BaseModel):
     registered_at: datetime
 
 
+class HackathonRegistrationPayload(BaseModel):
+    team_id: Optional[int] = Field(default=None, description="Optional team to join with.")
+
+
 class HackathonSubmissionRecord(BaseModel):
     id: int
     hackathon_id: int

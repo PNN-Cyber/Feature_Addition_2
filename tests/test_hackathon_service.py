@@ -13,7 +13,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+)
 from internship_activity_tracker.application.hackathon_service import (
     add_phase,
     cancel_hackathon,
@@ -22,6 +27,7 @@ from internship_activity_tracker.application.hackathon_service import (
     get_hackathon,
     get_leaderboard,
     list_hackathons,
+    list_my_submissions,
     list_submissions,
     register_for_hackathon,
     score_submission,
@@ -1059,3 +1065,109 @@ def test_delete_location(session, admin):
 
     with pytest.raises(NotFoundError):
         get_location(session, admin, created["id"])
+
+
+# ── #140: registration/submission refinements ──
+
+
+def test_register_after_start_date_is_blocked(session, admin, intern):
+    past_start = datetime(2020, 1, 1, 9, 0)
+    created = _create(session, admin, start_date=past_start, end_date=datetime(2020, 6, 1, 18, 0))
+
+    with pytest.raises(ConflictError, match="already started"):
+        register_for_hackathon(session, intern, created["id"])
+
+
+def test_register_with_team_id(session, admin, intern):
+    from internship_activity_tracker.application.team_service import create_team
+    from internship_activity_tracker.infrastructure.models import Batch as BatchModel
+
+    batch = BatchModel(name="Hack Batch")
+    session.add(batch)
+    session.flush()
+    team = create_team(session, admin, name="Hack Team", batch_id=batch.id)
+    future_start = datetime(2099, 8, 1, 9, 0)
+    created = _create(session, admin, start_date=future_start, end_date=datetime(2099, 8, 10, 18, 0))
+
+    reg = register_for_hackathon(session, intern, created["id"], team_id=team["id"])
+
+    assert reg["team_id"] == team["id"]
+
+
+def test_register_with_nonexistent_team(session, admin, intern):
+    future_start = datetime(2099, 8, 1, 9, 0)
+    created = _create(session, admin, start_date=future_start, end_date=datetime(2099, 8, 10, 18, 0))
+
+    with pytest.raises(NotFoundError):
+        register_for_hackathon(session, intern, created["id"], team_id=9999)
+
+
+def test_submit_work_after_deadline_returns_400(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=START - timedelta(days=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+
+    with pytest.raises(BadRequestError, match="deadline"):
+        submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+
+def test_list_my_submissions(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    p1 = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    p2 = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Build",
+        description=None,
+        order=1,
+        submission_deadline=END + timedelta(hours=2),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=p1["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=p2["id"])
+
+    subs = list_my_submissions(session, intern, created["id"])
+
+    assert len(subs) == 2
+    assert {s["phase_id"] for s in subs} == {p1["id"], p2["id"]}
+
+
+def test_list_my_submissions_excludes_others(session, admin, intern):
+    other = _make_user(session, "Other", "intern")
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    p1 = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    register_for_hackathon(session, other, created["id"])
+    submit_work(session, other, hackathon_id=created["id"], phase_id=p1["id"])
+
+    subs = list_my_submissions(session, intern, created["id"])
+
+    assert subs == []
