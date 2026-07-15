@@ -52,5 +52,12 @@ def _verify_schema() -> None:
 
 def initialize_runtime_database() -> None:
     """Run Alembic migrations and verify the schema is complete."""
+    if resolve_database_url().startswith("sqlite"):
+        from .database import get_engine
+        from .models import Base
+
+        Base.metadata.create_all(bind=get_engine())
+        logger.info("SQLite database initialized using create_all.")
+        return
     run_schema_migrations()
     _verify_schema()
