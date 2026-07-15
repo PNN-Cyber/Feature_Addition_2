@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    SupervisorEvaluationRating,
     Team,
     TeamMembership,
     User,
@@ -93,4 +94,22 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def supervisor_evaluation_rating_to_dict(rating: SupervisorEvaluationRating) -> dict:
+    return {
+        "id": rating.id,
+        "intern_id": rating.intern_id,
+        "intern_name": rating.intern.name if rating.intern else "",
+        "intern_username": rating.intern.corpus_username if rating.intern else "",
+        "mentor_id": rating.mentor_id,
+        "mentor_name": rating.mentor.name if rating.mentor else "",
+        "mentor_username": rating.mentor.corpus_username if rating.mentor else "",
+        "batch_id": rating.batch_id,
+        "batch_name": rating.batch.name if rating.batch else "",
+        "parameter_key": rating.parameter_key,
+        "rating": rating.rating,
+        "created_at": rating.created_at.isoformat(),
+        "updated_at": rating.updated_at.isoformat(),
     }
