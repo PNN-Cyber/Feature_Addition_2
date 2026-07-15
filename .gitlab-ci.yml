@@ -6,6 +6,7 @@ variables:
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
+  ANDROID_RELEASE_TASK: assembleRelease
 
 before_script:
   - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
@@ -16,9 +17,22 @@ before_script:
   - uv sync --group dev
 
 stages:
+  - build
   - lint
   - typecheck
   - test
+  - release
+  - deploy
+
+python-build:
+  stage: build
+  script:
+    - uv build
+  artifacts:
+    when: always
+    paths:
+      - dist/
+    expire_in: 1 week
 
 ruff-lint:
   stage: lint
@@ -55,3 +69,69 @@ pytest:
     when: always
     reports:
       junit: junit.xml
+
+android-release:
+  image: eclipse-temurin:17-jdk
+  stage: release
+  before_script: []
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RELEASE_ANDROID == "true"'
+  script:
+    - apt-get update -qq && apt-get install -y -qq git unzip
+    - |
+      test -n "$KEYSTORE_BASE64" || { echo "KEYSTORE_BASE64 is required for signed Android releases."; exit 1; }
+      test -n "$KEYSTORE_PASSWORD" || { echo "KEYSTORE_PASSWORD is required for signed Android releases."; exit 1; }
+      test -n "$KEY_ALIAS" || { echo "KEY_ALIAS is required for signed Android releases."; exit 1; }
+      test -n "$KEY_PASSWORD" || { echo "KEY_PASSWORD is required for signed Android releases."; exit 1; }
+      test -x ./gradlew || { echo "No Gradle wrapper found. TODO: run this release job from the Android project checkout."; exit 1; }
+      test -f build.gradle -o -f build.gradle.kts -o -f settings.gradle -o -f settings.gradle.kts || { echo "No Gradle Android project files found. TODO: add the Android project before enabling releases."; exit 1; }
+    - printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$CI_PROJECT_DIR/release.keystore"
+    - export RELEASE_STORE_FILE="$CI_PROJECT_DIR/release.keystore"
+    - export RELEASE_STORE_PASSWORD="$KEYSTORE_PASSWORD"
+    - export RELEASE_KEY_ALIAS="$KEY_ALIAS"
+    - export RELEASE_KEY_PASSWORD="$KEY_PASSWORD"
+    - export ORG_GRADLE_PROJECT_RELEASE_STORE_FILE="$RELEASE_STORE_FILE"
+    - export ORG_GRADLE_PROJECT_RELEASE_STORE_PASSWORD="$RELEASE_STORE_PASSWORD"
+    - export ORG_GRADLE_PROJECT_RELEASE_KEY_ALIAS="$RELEASE_KEY_ALIAS"
+    - export ORG_GRADLE_PROJECT_RELEASE_KEY_PASSWORD="$RELEASE_KEY_PASSWORD"
+    - ./gradlew --no-daemon clean "$ANDROID_RELEASE_TASK"
+    - mkdir -p release-output
+    - find . -path '*/build/outputs/apk/release/*.apk' -o -path '*/build/outputs/bundle/release/*.aab' | xargs -r -I {} cp {} release-output/
+    - |
+      test "$(find release-output -type f \( -name '*.apk' -o -name '*.aab' \) | wc -l)" -gt 0 || { echo "Release task completed but no APK/AAB was produced."; exit 1; }
+  artifacts:
+    paths:
+      - release-output/
+    expire_in: 1 week
+
+fdroid-deploy:
+  image: debian:bookworm-slim
+  stage: deploy
+  before_script: []
+  needs:
+    - job: android-release
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RELEASE_ANDROID == "true"'
+  script:
+    - apt-get update -qq && apt-get install -y -qq fdroidserver git rsync openssh-client ca-certificates
+    - |
+      test -n "$FDROID_REPO_URL" || { echo "FDROID_REPO_URL is required to publish to the FSM-I F-Droid repository."; exit 1; }
+      test -d release-output || { echo "Missing signed release artifact."; exit 1; }
+    - git clone "$FDROID_REPO_URL" fdroid-repo
+    - mkdir -p fdroid-repo/repo fdroid-repo/metadata fdroid-repo/screenshots fdroid-repo/icons
+    - rsync -a fdroid/ fdroid-repo/
+    - find release-output -type f -name '*.apk' -exec cp {} fdroid-repo/repo/ \;
+    - |
+      test "$(find fdroid-repo/repo -maxdepth 1 -type f -name '*.apk' | wc -l)" -gt 0 || { echo "F-Droid repositories require APK files; no APK found to deploy."; exit 1; }
+    - cd fdroid-repo
+    - fdroid update
+    - git config user.name "${GITLAB_USER_NAME:-GitLab CI}"
+    - git config user.email "${GITLAB_USER_EMAIL:-ci@$CI_SERVER_HOST}"
+    - git add -A .
+    - |
+      git diff --cached --quiet && { echo "No F-Droid repository changes to commit."; exit 0; }
+    - git commit -m "Update F-Droid release for ${CI_COMMIT_TAG:-$CI_COMMIT_SHORT_SHA}"
+    - git push origin HEAD
