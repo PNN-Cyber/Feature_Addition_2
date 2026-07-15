@@ -19,6 +19,7 @@ from app.routers import (
     compliance,
     corpus,
     leaderboard,
+    leave,
     me,
     mentor_access,
     mentor_groups,
@@ -65,6 +66,10 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Leave",
+        "description": "Leave balance tracking, leave applications/approvals, and the public holiday calendar.",
+    },
 ]
 
 
@@ -183,6 +188,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(leave.router, prefix="/api/leave")
 
 
 @app.get("/api/health")
