@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin, require_role
-from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
+from internship_activity_tracker.application.exceptions import BadRequestError, ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import (
     hackathon_detail_to_dict,
     hackathon_list_to_dict,
@@ -22,6 +22,7 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonRegistration,
     HackathonSubmission,
     HackathonSubmissionFile,
+    Team,
     User,
 )
 
@@ -343,11 +344,20 @@ def delete_phase(session: Session, actor: User, hackathon_id: int, phase_id: int
 # ── registrations ──
 
 
-def register_for_hackathon(session: Session, actor: User, hackathon_id: int) -> dict:
+def register_for_hackathon(
+    session: Session,
+    actor: User,
+    hackathon_id: int,
+    team_id: int | None = None,
+) -> dict:
     require_role(actor, "intern")
     hackathon = _load_hackathon(session, hackathon_id)
     if hackathon.status not in ("draft", "active"):
         raise ConflictError("Cannot register for a hackathon that is not draft or active.")
+
+    now = datetime.now(timezone.utc)
+    if hackathon.start_date <= now:
+        raise ConflictError("Cannot register for a hackathon that has already started.")
 
     existing = session.scalar(
         select(HackathonRegistration).where(
@@ -358,9 +368,15 @@ def register_for_hackathon(session: Session, actor: User, hackathon_id: int) -> 
     if existing:
         raise ConflictError("You are already registered for this hackathon.")
 
+    if team_id is not None:
+        team = session.get(Team, team_id)
+        if team is None:
+            raise NotFoundError("Team not found.")
+
     reg = HackathonRegistration(
         hackathon_id=hackathon_id,
         user_id=actor.id,
+        team_id=team_id,
     )
     session.add(reg)
     session.flush()
@@ -394,7 +410,7 @@ def submit_work(
     if hackathon.status != "active":
         raise ConflictError("Can only submit to an active hackathon.")
     if datetime.now(phase.submission_deadline.tzinfo) > phase.submission_deadline:
-        raise ConflictError("The submission deadline for this phase has passed.")
+        raise BadRequestError("The submission deadline for this phase has passed.")
 
     _ensure_registered(session, hackathon_id, actor.id)
 
@@ -486,6 +502,30 @@ def score_submission(
     session.flush()
     session.refresh(sub, attribute_names=["files"])
     return submission_to_dict(sub)
+
+
+# ── my-submissions ──
+
+
+def list_my_submissions(
+    session: Session,
+    actor: User,
+    hackathon_id: int,
+) -> list[dict]:
+    require_role(actor, "intern")
+    _load_hackathon(session, hackathon_id)
+
+    subs = session.scalars(
+        select(HackathonSubmission)
+        .options(selectinload(HackathonSubmission.files))
+        .where(
+            HackathonSubmission.hackathon_id == hackathon_id,
+            HackathonSubmission.user_id == actor.id,
+        )
+        .order_by(HackathonSubmission.submitted_at.desc())
+    ).all()
+
+    return [submission_to_dict(s) for s in subs]
 
 
 # ── leaderboard ──
