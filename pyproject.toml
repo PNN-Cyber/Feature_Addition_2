@@ -100,7 +100,7 @@ dev = [
 
 [tool.vulture]
 exclude = ["*__init__.py", "tests/", "migrations/", "venv/", ".venv/"]
-min_confidence = 80
+min_confidence = 90
 paths = ["."]
 
 [tool.interrogate]

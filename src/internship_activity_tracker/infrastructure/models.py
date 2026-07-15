@@ -526,3 +526,26 @@ class HackathonProject(Base):
 
     def __repr__(self) -> str:
         return f"<HackathonProject(hackathon_id={self.hackathon_id}, project='{self.project_path}')>"
+
+
+class Project(Base):
+    """
+    A GitLab project reference linked to a batch.
+    """
+
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("batch_id", "gitlab_project_id", name="uq_batch_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    deployment_url: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    batch: Mapped["Batch"] = relationship(back_populates="projects")
+
+    def __repr__(self) -> str:
+        return f"<Project(id={self.gitlab_project_id}, path='{self.path}', batch_id={self.batch_id})>"
