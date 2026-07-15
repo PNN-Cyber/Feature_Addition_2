@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +152,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    skill_assessments: Mapped[List["SkillAssessment"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +308,42 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SkillAssessment ────────────────────────────────────────────────────────────
+
+
+class SkillAssessment(Base):
+    """
+    A timestamped, phase-bound skill self-assessment by an intern.
+
+    Two phases exist per intern: *baseline* (near kickoff) and *final* (near
+    completion).  Each skill may be rated at most once per phase.  Once written,
+    a phase's assessment is immutable — there is no correction mechanism.
+
+    Proficiency scale (shared with #50)::
+
+        beginner → intermediate → advanced → expert
+
+    The ``skill_name`` should match the vocabulary used in the (future) skills
+    table (#50) where practical, but this table is standalone — it does not FK
+    to a skills dictionary so it remains usable even before #50 is implemented.
+    """
+
+    __tablename__ = "skill_assessments"
+    __table_args__ = (UniqueConstraint("user_id", "skill_name", "phase", name="uq_skill_assessment"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    skill_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[str] = mapped_column(String(20), nullable=False)
+    phase: Mapped[str] = mapped_column(String(10), nullable=False)  # baseline / final
+    assessed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="skill_assessments")
+
+    def __repr__(self) -> str:
+        return (
+            f"<SkillAssessment(user_id={self.user_id}, skill='{self.skill_name}', "
+            f"phase='{self.phase}', proficiency='{self.proficiency}')>"
+        )
