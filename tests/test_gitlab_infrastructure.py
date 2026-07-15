@@ -1413,7 +1413,7 @@ class TestGitLabOAuthFlow:
         )
 
         assert redirect.status_code in (302, 307)
-        assert redirect.headers["location"].endswith("/compliance/profile")
+        assert redirect.headers["location"].endswith("/compliance/weekly")
         assert _SESSIONS[sid].gitlab_token == "oauth-token"
         assert _SESSIONS[sid].gitlab_oauth_state == ""
         assert validate_calls == [{"is_oauth": True, "prefer_rest": True}]
