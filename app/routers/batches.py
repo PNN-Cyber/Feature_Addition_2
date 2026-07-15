@@ -28,6 +28,7 @@ from app.schemas.roster import (
 )
 from internship_activity_tracker.application import batch_analytics_service, batch_service
 from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.services.batch.export_service import build_batch_performance_export
 
 router = APIRouter(tags=["Batches"])
 
@@ -113,6 +114,39 @@ def toggle_team_change(
 def delete_batch(batch_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     batch_service.delete_batch(db, current_user, batch_id)
     return {"status": "ok"}
+
+
+@router.get(
+    "/{batch_id}/performance/export.csv",
+    response_class=StreamingResponse,
+    summary="Export Batch Performance CSV",
+    description=(
+        "Download one CSV row per intern in the batch with stored performance metrics. "
+        "Inactive interns are included with zero values. "
+        "Optional `start_date` and `end_date` filters apply to activity metrics only. Mentor/admin only."
+    ),
+    response_description="UTF-8 CSV file containing batch performance rows.",
+    responses={**_401, **_403, **_404, 422: {"description": "Invalid date range."}},
+)
+def export_batch_performance_csv(
+    batch_id: int,
+    start_date: str | None = Query(default=None, description="Optional start date filter (YYYY-MM-DD)."),
+    end_date: str | None = Query(default=None, description="Optional end date filter (YYYY-MM-DD)."),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_mentor_or_admin),
+):
+    export = build_batch_performance_export(
+        db,
+        current_user,
+        batch_id,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    return StreamingResponse(
+        iter([export.csv_content.encode("utf-8")]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{export.filename}"'},
+    )
 
 
 @router.post(
