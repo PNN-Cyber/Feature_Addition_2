@@ -26,6 +26,7 @@ from app.routers import (
     standup,
     teams,
     users,
+    volunteering,
     weekly_performance,
 )
 from internship_activity_tracker.application.exceptions import AppError
@@ -65,6 +66,7 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {"name": "Volunteering", "description": "Intern profile volunteering entries and read-only profile views."},
 ]
 
 
@@ -176,6 +178,7 @@ app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
+app.include_router(volunteering.router, prefix="/api/volunteering")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")

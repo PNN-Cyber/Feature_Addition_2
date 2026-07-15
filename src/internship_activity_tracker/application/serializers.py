@@ -7,6 +7,7 @@ from internship_activity_tracker.infrastructure.models import (
     Team,
     TeamMembership,
     User,
+    Volunteering,
 )
 
 
@@ -93,4 +94,19 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def volunteering_to_dict(entry: Volunteering) -> dict:
+    return {
+        "id": entry.id,
+        "user_id": entry.user_id,
+        "organization": entry.organization,
+        "role": entry.role or "",
+        "cause": entry.cause or "",
+        "start_date": entry.start_date.isoformat() if entry.start_date else "",
+        "end_date": entry.end_date.isoformat() if entry.end_date else "",
+        "description": entry.description or "",
+        "is_current": entry.end_date is None,
+        "status": "Currently volunteering" if entry.end_date is None else "",
     }
