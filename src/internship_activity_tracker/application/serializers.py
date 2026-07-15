@@ -10,6 +10,7 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonSubmission,
     MentorBatch,
     MentorGroup,
+    Project,
     Team,
     TeamMembership,
     User,
@@ -88,6 +89,17 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
         "interns": [user_to_dict(m.user) for m in group.members if m.user],
+    }
+
+
+def project_to_dict(project: Project) -> dict:
+    return {
+        "id": project.id,
+        "batch_id": project.batch_id,
+        "gitlab_project_id": project.gitlab_project_id,
+        "path": project.path,
+        "deployment_url": project.deployment_url,
+        "created_at": project.created_at,
     }
 
 
