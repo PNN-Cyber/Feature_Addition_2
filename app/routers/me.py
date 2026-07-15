@@ -5,6 +5,14 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
+from app.schemas.certification import (
+    CertificationListResponse,
+    CertificationPayload,
+    CertificationRecord,
+    CertificationUpdatePayload,
+)
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import (
     CreateMyTeamPayload,
     MembershipRecord,
@@ -13,7 +21,7 @@ from app.schemas.roster import (
     TeamRecord,
     UserRecord,
 )
-from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application import certification_service, team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
@@ -163,3 +171,69 @@ def leave_my_team(db: Session = Depends(get_db), current_user: User = Depends(ge
         raise HTTPException(status_code=409, detail="You are not in a team.")
     result = team_service.leave_team(db, current_user, current_user.team_id)
     return UserRecord(**result)
+
+
+@router.get(
+    "/certifications",
+    response_model=CertificationListResponse,
+    summary="My Certifications",
+    description="Returns all certifications for the currently logged-in user, ordered by issue date descending.",
+    response_description="List of certifications.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def get_my_certifications(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    certs = certification_service.list_certifications(db, current_user, current_user.id)
+    return CertificationListResponse(certifications=[CertificationRecord(**c) for c in certs])
+
+
+@router.post(
+    "/certifications",
+    response_model=CertificationRecord,
+    status_code=201,
+    summary="Create My Certification",
+    description="Add a new certification to your own profile.",
+    response_description="The newly created certification.",
+    responses={**_401, 409: {"description": "Validation error (e.g. invalid credential_url)."}},
+)
+def create_my_certification(
+    payload: CertificationPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    result = certification_service.create_certification(db, current_user, current_user.id, payload.model_dump())
+    return CertificationRecord(**result)
+
+
+@router.patch(
+    "/certifications/{cert_id}",
+    response_model=CertificationRecord,
+    summary="Update My Certification",
+    description="Update one or more fields of one of your own certifications.",
+    response_description="The updated certification.",
+    responses={**_401, 404: {"description": "Certification not found."}},
+)
+def update_my_certification(
+    cert_id: int,
+    payload: CertificationUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = certification_service.update_certification(
+        db, current_user, cert_id, payload.model_dump(exclude_unset=True)
+    )
+    return CertificationRecord(**result)
+
+
+@router.delete(
+    "/certifications/{cert_id}",
+    summary="Delete My Certification",
+    description="Permanently delete one of your own certifications.",
+    response_description="Status ok.",
+    responses={**_401, 404: {"description": "Certification not found."}},
+)
+def delete_my_certification(
+    cert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    certification_service.delete_certification(db, current_user, cert_id)
+    return {"status": "ok"}

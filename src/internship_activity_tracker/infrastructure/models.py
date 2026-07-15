@@ -3,24 +3,27 @@ ORM models for the Internship Activity Tracker.
 
 Tables
 ──────
-  batches          — internship cohorts  (e.g. "Summer 2025")
-  teams            — teams within a batch  (globally unique names)
-                       • start_date / end_date track team lifetime
-                       • end_date auto-set when the last member leaves
-  users            — intern / mentor / admin accounts
-  team_memberships — full history: which user was in which team and when
-                       • joined_at / left_at track exact membership duration
-                       • left_at = NULL  →  currently active in this team
-                       • rows are NEVER deleted — history is permanent
-  mentor_batches   — many-to-many: which batches a mentor can access
-                       • rows are KEPT even if user role changes back to intern
-  mentor_groups    — named intern collections created by mentors
-                       • one group belongs to exactly one batch
-                       • at least 1 member required; auto-deleted when last member leaves
-                       • names are unique per (mentor, batch) pair
-  mentor_group_members — many-to-many: which interns are in a mentor group
-                       • unique (group_id, user_id)
-                       • cascade-deleted when the group or user is deleted
+  batches                — internship cohorts  (e.g. "Summer 2025")
+  teams                  — teams within a batch  (globally unique names)
+                           • start_date / end_date track team lifetime
+                           • end_date auto-set when the last member leaves
+  users                  — intern / mentor / admin accounts
+  team_memberships       — full history: which user was in which team and when
+                           • joined_at / left_at track exact membership duration
+                           • left_at = NULL  →  currently active in this team
+                           • rows are NEVER deleted — history is permanent
+  mentor_batches         — many-to-many: which batches a mentor can access
+                           • rows are KEPT even if user role changes back to intern
+  mentor_groups          — named intern collections created by mentors
+                           • one group belongs to exactly one batch
+                           • at least 1 member required; auto-deleted when last member leaves
+                           • names are unique per (mentor, batch) pair
+  mentor_group_members   — many-to-many: which interns are in a mentor group
+                           • unique (group_id, user_id)
+                           • cascade-deleted when the group or user is deleted
+  certifications         — certifications earned by users
+                           • FK to users.id with CASCADE delete
+                           • ordered by issue_date descending
 """
 
 from datetime import date
@@ -152,6 +155,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    certifications: Mapped[List["Certification"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", order_by="Certification.issue_date.desc()"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +311,37 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Certification ─────────────────────────────────────────────────────────────
+
+
+class Certification(Base):
+    """
+    A certification earned by a user.
+
+    Fields
+    ──────
+    name                — Certification title (required)
+    issuing_organization — The organization that issued it (required)
+    issue_date          — When the certification was issued
+    expiration_date     — When it expires (nullable)
+    credential_id       — External credential identifier
+    credential_url      — URL to verify the credential (nullable, validated elsewhere)
+    """
+
+    __tablename__ = "certifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    issuing_organization: Mapped[str] = mapped_column(String, nullable=False)
+    issue_date: Mapped[Optional[str]] = mapped_column(String)
+    expiration_date: Mapped[Optional[str]] = mapped_column(String)
+    credential_id: Mapped[Optional[str]] = mapped_column(String)
+    credential_url: Mapped[Optional[str]] = mapped_column(String)
+
+    user: Mapped["User"] = relationship(back_populates="certifications")
+
+    def __repr__(self) -> str:
+        return f"<Certification(id={self.id}, name='{self.name}', user_id={self.user_id})>"

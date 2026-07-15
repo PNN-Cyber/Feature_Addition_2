@@ -5,8 +5,11 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
+from app.schemas.certification import CertificationListResponse, CertificationRecord
+
+# pyrefly: ignore [missing-import]
 from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
-from internship_activity_tracker.application import user_service
+from internship_activity_tracker.application import certification_service, user_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
 
@@ -132,6 +135,21 @@ async def import_users(
 )
 def get_user_memberships(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return [MembershipRecord(**m) for m in user_service.get_user_membership_history(db, current_user, user_id)]
+
+
+@router.get(
+    "/{user_id}/certifications",
+    response_model=CertificationListResponse,
+    summary="Get User Certifications",
+    description="Returns all certifications for a user, ordered by issue date descending. Admin and mentor access only.",
+    response_description="List of certifications.",
+    responses={**_401, **_404},
+)
+def get_user_certifications(
+    user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    certs = certification_service.list_certifications(db, current_user, user_id)
+    return CertificationListResponse(certifications=[CertificationRecord(**c) for c in certs])
 
 
 @router.get(
