@@ -192,7 +192,9 @@ def analyze_team_members(
         raise ForbiddenError("You do not have permission to access this resource.")
 
     allowed = set(allowed_usernames) if allowed_usernames is not None else None
-    usernames = [member.gitlab_username for member in team.members if member.gitlab_username and member.gitlab_username.strip()]
+    usernames = [
+        member.gitlab_username for member in team.members if member.gitlab_username and member.gitlab_username.strip()
+    ]
     if allowed is not None:
         usernames = [username for username in usernames if username in allowed]
 
