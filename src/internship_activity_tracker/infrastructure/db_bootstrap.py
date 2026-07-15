@@ -12,7 +12,7 @@ from .database import get_engine, resolve_database_url
 
 logger = logging.getLogger(__name__)
 
-_REQUIRED_TABLES = {"batches", "users", "teams", "team_memberships", "mentor_batches"}
+_REQUIRED_TABLES = {"batches", "users", "teams", "team_memberships", "mentor_batches", "generated_documents"}
 
 
 def _alembic_config() -> Config:
