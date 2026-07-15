@@ -346,6 +346,9 @@ class Hackathon(Base):
         back_populates="hackathon", cascade="all, delete-orphan", uselist=False
     )
     series: Mapped[Optional["HackathonSeries"]] = relationship(back_populates="hackathons")
+    project_links: Mapped[List["HackathonProject"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Hackathon(name='{self.name}', status='{self.status}')>"
@@ -496,3 +499,30 @@ class HackathonSeries(Base):
 
     def __repr__(self) -> str:
         return f"<HackathonSeries(name='{self.name}', frequency='{self.frequency}')>"
+
+
+class HackathonProject(Base):
+    """A GitLab project linked to a hackathon submission, with validated team members."""
+
+    __tablename__ = "hackathon_projects"
+    __table_args__ = (UniqueConstraint("submission_id", "gitlab_project_id", name="uq_hackathon_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    submission_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("hackathon_submissions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    project_path: Mapped[str] = mapped_column(String, nullable=False)
+    team_members: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, comment="JSON array of GitLab usernames validated as project members."
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    hackathon: Mapped["Hackathon"] = relationship("Hackathon")
+    submission: Mapped[Optional["HackathonSubmission"]] = relationship("HackathonSubmission")
+
+    def __repr__(self) -> str:
+        return f"<HackathonProject(hackathon_id={self.hackathon_id}, project='{self.project_path}')>"
