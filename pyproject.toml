@@ -13,7 +13,6 @@ dependencies = [
   "xlsxwriter",
   "glabflow==0.1.0a8",
   "python-dotenv",
-  "plotly",
   "pyyaml>=6.0.3",
   "sqlalchemy>=2.0.0",
   "gitpython>=3.1.47",
@@ -24,7 +23,6 @@ dependencies = [
   "requests>=2.32.0",
   "python-multipart>=0.0.9",
   "python-dateutil>=2.9.0",
-  "pandas>=2.3.0",
   "psycopg[binary]>=3.2.10",
 ]
 
