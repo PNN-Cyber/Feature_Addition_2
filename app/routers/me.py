@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -18,6 +18,30 @@ from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Me"])
+
+
+@router.get(
+    "/qr-code",
+    summary="Get My QR Code",
+    description="Returns the currently logged-in intern's own QR code as an SVG image.",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/svg+xml": {}},
+            "description": "SVG image representation of the QR code.",
+        },
+        401: {"description": "Corpus login required."},
+    },
+)
+def get_my_qr_code(current_user: User = Depends(get_current_user)):
+    from internship_activity_tracker.application import qr_service
+
+    try:
+        qr_bytes = qr_service.generate_intern_qr_code(current_user)
+        return Response(content=qr_bytes, media_type="image/svg+xml")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
 
 _401 = {401: {"description": "Corpus login required."}}
 

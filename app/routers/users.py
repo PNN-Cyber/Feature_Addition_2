@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -179,3 +179,29 @@ def update_user(
 def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     user_service.delete_user(db, current_user, user_id)
     return {"status": "ok"}
+
+
+@router.get(
+    "/{user_id}/qr-code",
+    summary="Get User QR Code",
+    description="Returns the requested intern's deterministic QR code as an SVG image. Scoped for admins, mentors, and self.",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/svg+xml": {}},
+            "description": "SVG image representation of the QR code.",
+        },
+        401: {"description": "Corpus login required."},
+        403: {"description": "You do not have access to this user's QR code."},
+        404: {"description": "User not found."},
+    },
+)
+def get_user_qr_code(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from internship_activity_tracker.application import qr_service
+
+    qr_bytes = qr_service.get_user_qr_code(db, current_user, user_id)
+    return Response(content=qr_bytes, media_type="image/svg+xml")
