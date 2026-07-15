@@ -14,10 +14,12 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
+    activity_summary,
     auth,
     batches,
     compliance,
     corpus,
+    departmental_coordinators,
     leaderboard,
     me,
     mentor_access,
@@ -178,11 +180,13 @@ app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
+app.include_router(departmental_coordinators.router, prefix="/api")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(activity_summary.router, prefix="/api/users")
 
 
 @app.get("/api/health")

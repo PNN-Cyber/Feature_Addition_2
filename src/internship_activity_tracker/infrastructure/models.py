@@ -21,12 +21,15 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  departmental_coordinators — batch-scoped faculty designation (#122)
+                       • unique (user_id, batch_id) — one designation per batch
+                       • revoked_at = NULL → active; set to revoke (history preserved)
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +155,11 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    departmental_coordinators: Mapped[List["DepartmentalCoordinator"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="[DepartmentalCoordinator.user_id]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +313,45 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Departmental Coordinator Designation (#122) ───────────────────────────────
+
+
+class DepartmentalCoordinator(Base):
+    """Batch-scoped departmental coordinator designation (faculty-only, assigned by Incharge/admin).
+
+    Design decisions
+    ─────────────────
+    • Only existing faculty (role == "mentor") users may be designated.
+    • Scoped to a single batch — one designation record per (user, batch) pair.
+    • Revocation preserves history: set revoked_at instead of deleting the row.
+    • Assigned exclusively by Incharge (admin role) — mirrors StudentCoordinator pattern.
+    • Reactivation of a previously revoked designation is allowed (revoked_at → None).
+    """
+
+    __tablename__ = "departmental_coordinators"
+    __table_args__ = (UniqueConstraint("user_id", "batch_id", name="uq_departmental_coordinator_user_batch"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    assigned_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="departmental_coordinators", foreign_keys=[user_id])
+    batch: Mapped["Batch"] = relationship()
+    assigner: Mapped[Optional["User"]] = relationship(foreign_keys=[assigned_by])
+
+    def __repr__(self) -> str:
+        status = "active" if self.revoked_at is None else f"revoked {self.revoked_at}"
+        return f"<DepartmentalCoordinator(user_id={self.user_id}, batch_id={self.batch_id}, {status})>"
