@@ -8,6 +8,8 @@ from typing import Any
 import requests
 from fastapi import HTTPException, status
 
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
+
 
 def _corpus_base_url() -> str:
     return os.getenv("CORPUS_BASE_URL", "https://api.corpus.swecha.org").rstrip("/")
@@ -71,13 +73,9 @@ def fetch_profile(token: str) -> dict[str, Any]:
     institution_id = str(me.get("institution_id") or "")
     if institution_id:
         try:
-            inst_response = requests.get(
-                f"{_corpus_base_url()}/api/v1/institutions/{institution_id}",
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=10,
-            )
-            inst_response.raise_for_status()
-            inst_data = inst_response.json()
+            client = CorpusClient(_corpus_base_url())
+            inst_data = client.fetch_institution(institution_id, token=token)
+            me["_institution"] = inst_data
             me["institution_name"] = inst_data.get("college_name") or inst_data.get("university_name") or ""
         except Exception:
             pass
