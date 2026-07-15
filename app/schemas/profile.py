@@ -13,7 +13,9 @@ class EducationPayload(BaseModel):
         ..., max_length=255, description="Name of the institution.", json_schema_extra={"example": "ICFAI University"}
     )
     degree: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "B.Tech"})
-    field_of_study: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Computer Science"})
+    field_of_study: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "Computer Science"}
+    )
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2021-06-01"})
     end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-05-30"})
     grade: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "8.5 CGPA"})
@@ -29,9 +31,13 @@ class EducationPayload(BaseModel):
 
 
 class EducationUpdatePayload(BaseModel):
-    institution_name: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "ICFAI University"})
+    institution_name: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "ICFAI University"}
+    )
     degree: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "B.Tech"})
-    field_of_study: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Computer Science"})
+    field_of_study: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "Computer Science"}
+    )
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2021-06-01"})
     end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-05-30"})
     grade: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "8.5 CGPA"})
@@ -62,8 +68,12 @@ class EducationRecord(BaseModel):
 
 
 class ExperiencePayload(BaseModel):
-    title: str = Field(..., max_length=255, description="Job title.", json_schema_extra={"example": "Software Engineer Intern"})
-    organization: str = Field(..., max_length=255, description="Employer name.", json_schema_extra={"example": "Tech Corp"})
+    title: str = Field(
+        ..., max_length=255, description="Job title.", json_schema_extra={"example": "Software Engineer Intern"}
+    )
+    organization: str = Field(
+        ..., max_length=255, description="Employer name.", json_schema_extra={"example": "Tech Corp"}
+    )
     employment_type: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "internship"})
     location: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Hyderabad"})
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-01-15"})
@@ -78,7 +88,9 @@ class ExperiencePayload(BaseModel):
 
 
 class ExperienceUpdatePayload(BaseModel):
-    title: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Software Engineer Intern"})
+    title: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "Software Engineer Intern"}
+    )
     organization: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Tech Corp"})
     employment_type: Optional[str] = Field(default=None, max_length=50, json_schema_extra={"example": "internship"})
     location: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Hyderabad"})
@@ -109,7 +121,9 @@ class ExperienceRecord(BaseModel):
 
 
 class CertificationPayload(BaseModel):
-    name: str = Field(..., max_length=255, description="Certification name.", json_schema_extra={"example": "AWS Solutions Architect"})
+    name: str = Field(
+        ..., max_length=255, description="Certification name.", json_schema_extra={"example": "AWS Solutions Architect"}
+    )
     issuing_organization: str = Field(
         ..., max_length=255, description="Issuing body.", json_schema_extra={"example": "Amazon Web Services"}
     )
@@ -129,7 +143,9 @@ class CertificationPayload(BaseModel):
 
 class CertificationUpdatePayload(BaseModel):
     name: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "AWS Solutions Architect"})
-    issuing_organization: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Amazon Web Services"})
+    issuing_organization: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "Amazon Web Services"}
+    )
     issue_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2024-03-01"})
     expiration_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2027-03-01"})
     credential_id: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "AWS-12345"})
@@ -159,16 +175,22 @@ class CertificationRecord(BaseModel):
 
 
 class ProfileProjectPayload(BaseModel):
-    title: str = Field(..., max_length=255, description="Project title.", json_schema_extra={"example": "Internship Tracker"})
+    title: str = Field(
+        ..., max_length=255, description="Project title.", json_schema_extra={"example": "Internship Tracker"}
+    )
     description: Optional[str] = Field(
         default=None, json_schema_extra={"example": "A full-stack internship tracking app."}
     )
     tech_stack: Optional[list[str]] = Field(default=None, json_schema_extra={"example": ["Python", "FastAPI", "React"]})
-    project_url: Optional[str] = Field(default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"})
+    project_url: Optional[str] = Field(
+        default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"}
+    )
     repo_url: Optional[str] = Field(
         default=None, max_length=500, json_schema_extra={"example": "https://code.swecha.org/namespace/repo"}
     )
-    gitlab_project_path: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "namespace/repo"})
+    gitlab_project_path: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "namespace/repo"}
+    )
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-01-01"})
     end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-03-01"})
 
@@ -185,11 +207,15 @@ class ProfileProjectUpdatePayload(BaseModel):
         default=None, json_schema_extra={"example": "A full-stack internship tracking app."}
     )
     tech_stack: Optional[list[str]] = Field(default=None, json_schema_extra={"example": ["Python", "FastAPI", "React"]})
-    project_url: Optional[str] = Field(default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"})
+    project_url: Optional[str] = Field(
+        default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"}
+    )
     repo_url: Optional[str] = Field(
         default=None, max_length=500, json_schema_extra={"example": "https://code.swecha.org/namespace/repo"}
     )
-    gitlab_project_path: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "namespace/repo"})
+    gitlab_project_path: Optional[str] = Field(
+        default=None, max_length=255, json_schema_extra={"example": "namespace/repo"}
+    )
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-01-01"})
     end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-03-01"})
 
@@ -217,7 +243,9 @@ class ProfileProjectRecord(BaseModel):
 
 
 class VolunteeringPayload(BaseModel):
-    organization: str = Field(..., max_length=255, description="Organization name.", json_schema_extra={"example": "NGO Foundation"})
+    organization: str = Field(
+        ..., max_length=255, description="Organization name.", json_schema_extra={"example": "NGO Foundation"}
+    )
     role: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Volunteer Teacher"})
     cause: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Education"})
     start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2024-06-01"})
@@ -267,14 +295,20 @@ class VolunteeringRecord(BaseModel):
 class SkillPayload(BaseModel):
     name: str = Field(..., max_length=100, description="Skill name.", json_schema_extra={"example": "Python"})
     proficiency: Optional[str] = Field(
-        default=None, max_length=20, description="beginner/intermediate/advanced", json_schema_extra={"example": "advanced"}
+        default=None,
+        max_length=20,
+        description="beginner/intermediate/advanced",
+        json_schema_extra={"example": "advanced"},
     )
 
 
 class SkillUpdatePayload(BaseModel):
     name: Optional[str] = Field(default=None, max_length=100, json_schema_extra={"example": "Python"})
     proficiency: Optional[str] = Field(
-        default=None, max_length=20, description="beginner/intermediate/advanced", json_schema_extra={"example": "advanced"}
+        default=None,
+        max_length=20,
+        description="beginner/intermediate/advanced",
+        json_schema_extra={"example": "advanced"},
     )
 
 
