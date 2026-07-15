@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    ehrs,
     leaderboard,
     me,
     mentor_access,
@@ -132,12 +133,18 @@ if _IS_DEV:
                     "name": "X-Gitlab-Token",
                     "description": "Dev only — paste your GitLab Personal Access Token",
                 },
+                "EhrsToken": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-EHRS-Token",
+                    "description": "Dev only — paste the token returned by POST /api/ehrs/login",
+                },
             }
         )
         for path_item in schema.get("paths", {}).values():
             for operation in path_item.values():
                 if isinstance(operation, dict):
-                    operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": []}])
+                    operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": [], "EhrsToken": []}])
         app.openapi_schema = schema
         return schema
 
@@ -183,6 +190,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(ehrs.router, prefix="/api/ehrs")
 
 
 @app.get("/api/health")

@@ -125,6 +125,27 @@ def get_optional_corpus_token(
     return None
 
 
+def get_ehrs_token(request: Request, x_ehrs_token: str | None = Header(default=None, include_in_schema=False)) -> str:
+    browser_session = get_session(request)
+    if browser_session and browser_session.ehrs_token:
+        return browser_session.ehrs_token
+    if _IS_DEV and x_ehrs_token:
+        return x_ehrs_token
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="EHRS login required.")
+
+
+def get_optional_ehrs_token(
+    request: Request, x_ehrs_token: str | None = Header(default=None, include_in_schema=False)
+) -> str | None:
+    """Like get_ehrs_token but returns None instead of raising 401 when no token is present."""
+    browser_session = get_session(request)
+    if browser_session and browser_session.ehrs_token:
+        return browser_session.ehrs_token
+    if _IS_DEV and x_ehrs_token:
+        return x_ehrs_token
+    return None
+
+
 def get_gitlab_client(
     request: Request,
     x_gitlab_token: str | None = Header(default=None, include_in_schema=False),
