@@ -42,6 +42,33 @@ def _proxy_error(exc: requests.HTTPError) -> HTTPException:
     return HTTPException(status_code=response.status_code, detail=detail)
 
 
+def _resolve_language_code(client: CorpusClient, language: str) -> str:
+    normalized = language.strip().lower()
+    if not normalized:
+        raise HTTPException(
+            status_code=422,
+            detail="Field 'language' is required and must not be blank.",
+        )
+
+    try:
+        languages = client.fetch_languages()
+    except requests.HTTPError as exc:
+        raise _proxy_error(exc) from exc
+
+    for item in languages:
+        code = str(item.get("code") or "").strip()
+        name = str(item.get("name") or "").strip()
+        if normalized == code.lower() and code:
+            return code
+        if normalized == name.lower() and code:
+            return code
+
+    raise HTTPException(
+        status_code=422,
+        detail=f"Unknown language '{language}'.",
+    )
+
+
 @router.get("/proxy/api/v1/categories/")
 def get_categories(
     corpus_token: str = Depends(get_corpus_token),
@@ -51,6 +78,19 @@ def get_categories(
     client = _corpus_client(corpus_token)
     try:
         return client.fetch_categories()
+    except requests.HTTPError as exc:
+        raise _proxy_error(exc) from exc
+
+
+@router.get("/proxy/api/v1/languages")
+def get_languages(
+    corpus_token: str = Depends(get_corpus_token),
+    current_user: User = Depends(get_current_user),
+):
+    _ = current_user
+    client = _corpus_client(corpus_token)
+    try:
+        return client.fetch_languages()
     except requests.HTTPError as exc:
         raise _proxy_error(exc) from exc
 
@@ -206,6 +246,7 @@ async def finalize_upload(
         )
 
     parsed_tags = _parse_form_list(form, "tags")
+    language_code = _resolve_language_code(client, language)
 
     try:
         resolved_user_id = client._resolve_user_to_uuid(user_id)
@@ -219,7 +260,7 @@ async def finalize_upload(
                 "title": title,
                 "description": description,
                 "category_ids": json.dumps([cat_ids["Internship"], cat_ids["Stand-Up"]]),
-                "tags": json.dumps(parsed_tags) if parsed_tags else None,
+                "tagged_usernames": json.dumps(parsed_tags) if parsed_tags else None,
                 "user_id": resolved_user_id,
                 "media_type": media_type,
                 "latitude": latitude,
@@ -228,7 +269,7 @@ async def finalize_upload(
                 "total_chunks": total_chunks,
                 "filename": filename,
                 "release_rights": release_rights,
-                "language": language,
+                "language": language_code,
             }
         )
     except requests.HTTPError as exc:
