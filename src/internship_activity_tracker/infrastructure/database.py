@@ -55,3 +55,14 @@ def get_session() -> Generator[Session, None, None]:
         raise
     finally:
         session.close()
+
+
+def get_db() -> Generator[Session, None, None]:
+    """FastAPI dependency that yields a database session.
+
+    Wraps :func:`get_session` so that routers can declare
+    ``session: Session = Depends(get_db)`` without importing from the
+    ``app`` layer (which is outside pyrefly's import root).
+    """
+    with get_session() as session:
+        yield session
