@@ -262,7 +262,7 @@ def gitlab_callback(
         raise
 
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
-    redirect = RedirectResponse(f"{frontend_url}/compliance/profile")
+    redirect = RedirectResponse(f"{frontend_url}/compliance/weekly")
     bind_session_cookie(request, redirect)
     logger.info(
         "[GitLab/OAuth] phase=complete total=%.2fs username=%s",
