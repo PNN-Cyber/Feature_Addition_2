@@ -24,6 +24,12 @@ _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 _ADMIN_CORPUS_USERNAMES: set[str] = {
     u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",") if u.strip()
 }
+_FACULTY_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("FACULTY_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
+_INCHARGE_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("INCHARGE_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -38,8 +44,13 @@ def _get_user_from_session(db: Session, browser_session: SessionData | None) -> 
 
 
 def _elevate_admin(user: User) -> User:
-    if user.corpus_username and user.corpus_username.lower() in _ADMIN_CORPUS_USERNAMES:
+    uname = user.corpus_username.lower() if user.corpus_username else ""
+    if uname in _ADMIN_CORPUS_USERNAMES:
         user.role = "admin"
+    elif uname in _FACULTY_CORPUS_USERNAMES:
+        user.role = "faculty"
+    elif uname in _INCHARGE_CORPUS_USERNAMES:
+        user.role = "incharge"
     return user
 
 
