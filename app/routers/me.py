@@ -7,13 +7,16 @@ from app.dependencies import get_current_user, get_db
 # pyrefly: ignore [missing-import]
 from app.schemas.roster import (
     CreateMyTeamPayload,
+    ExperienceCreatePayload,
+    ExperienceRecord,
+    ExperienceUpdatePayload,
     MembershipRecord,
     SelfProfileUpdatePayload,
     SetBatchPayload,
     TeamRecord,
     UserRecord,
 )
-from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application import experience_service, team_service, user_service
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.infrastructure.models import User
 
@@ -163,3 +166,61 @@ def leave_my_team(db: Session = Depends(get_db), current_user: User = Depends(ge
         raise HTTPException(status_code=409, detail="You are not in a team.")
     result = team_service.leave_team(db, current_user, current_user.team_id)
     return UserRecord(**result)
+
+
+@router.post(
+    "/experiences",
+    response_model=ExperienceRecord,
+    summary="Add Experience",
+    description="Add a new experience entry for the current user.",
+    responses={**_401},
+)
+def add_experience(
+    payload: ExperienceCreatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = experience_service.create_experience(db, current_user.id, payload.model_dump())
+    return ExperienceRecord(**result)
+
+
+@router.patch(
+    "/experiences/{experience_id}",
+    response_model=ExperienceRecord,
+    summary="Update Experience",
+    description="Update an existing experience entry for the current user.",
+    responses={
+        **_401,
+        403: {"description": "Not authorized to modify this entry."},
+        404: {"description": "Experience entry not found."},
+    },
+)
+def update_experience(
+    experience_id: int,
+    payload: ExperienceUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = experience_service.update_experience(
+        db, current_user.id, experience_id, payload.model_dump(exclude_unset=True)
+    )
+    return ExperienceRecord(**result)
+
+
+@router.delete(
+    "/experiences/{experience_id}",
+    summary="Delete Experience",
+    description="Delete an existing experience entry for the current user.",
+    responses={
+        **_401,
+        403: {"description": "Not authorized to delete this entry."},
+        404: {"description": "Experience entry not found."},
+    },
+)
+def delete_experience(
+    experience_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    experience_service.delete_experience(db, current_user.id, experience_id)
+    return {"status": "ok"}

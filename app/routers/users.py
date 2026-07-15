@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -179,3 +179,27 @@ def update_user(
 def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     user_service.delete_user(db, current_user, user_id)
     return {"status": "ok"}
+
+
+@router.get(
+    "/by-username/{username}",
+    response_model=UserRecord,
+    summary="Get User by Username",
+    description="Returns the full profile of a specific user by their GitLab or Corpus username.",
+    response_description="The user's profile.",
+    responses={**_401, **_404},
+)
+def get_user_by_username(username: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    user_dict = user_service.get_user_by_username(db, username)
+    if not user_dict:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    # Check permissions
+    if current_user.role == "intern" and current_user.id != user_dict["id"]:
+        raise HTTPException(status_code=403, detail="You do not have access to this user.")
+    elif current_user.role == "mentor":
+        allowed = {assignment.batch_id for assignment in current_user.mentor_batches}
+        if user_dict["batch_id"] not in allowed:
+            raise HTTPException(status_code=403, detail="You do not have access to this user.")
+
+    return UserRecord(**user_dict)

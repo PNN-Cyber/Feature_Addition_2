@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Experience,
     MentorBatch,
     MentorGroup,
     Team,
@@ -36,7 +37,22 @@ def team_to_dict(team: Team) -> dict:
     }
 
 
+def experience_to_dict(exp: Experience) -> dict:
+    return {
+        "id": exp.id,
+        "user_id": exp.user_id,
+        "title": exp.title,
+        "organization": exp.organization,
+        "employment_type": exp.employment_type or "",
+        "location": exp.location or "",
+        "start_date": exp.start_date,
+        "end_date": exp.end_date,
+        "description": exp.description or "",
+    }
+
+
 def user_to_dict(user: User) -> dict:
+    sorted_exps = sorted(user.experiences, key=lambda x: x.start_date, reverse=True)
     return {
         "id": user.id,
         "name": user.name,
@@ -54,6 +70,7 @@ def user_to_dict(user: User) -> dict:
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+        "experiences": [experience_to_dict(exp) for exp in sorted_exps],
     }
 
 
