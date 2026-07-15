@@ -1,0 +1,48 @@
+# Coolify deployment compose for internship-work-tracker-backend.
+#
+# This file is used by Coolify to deploy the backend and frontend as a single
+# resource. It expects both services to be published as Docker images (see
+# .gitlab-ci.yml deploy stages in both repos).
+#
+# Required environment variables in Coolify:
+#   - BACKEND_IMAGE      e.g. registry.code.swecha.org/tools/internship-work-tracker/backend:develop
+#   - FRONTEND_IMAGE     e.g. registry.code.swecha.org/tools/internship-work-tracker/frontend:develop
+#   - DATABASE_URL       PostgreSQL connection string
+#   - FRONTEND_URL       Public frontend URL (used for CORS and OAuth redirect)
+#   - BACKEND_API_URL    Internal/backend URL the frontend Nginx proxies to
+#
+# Optional:
+#   - POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD
+#   - Any other backend env vars from .env.example
+
+services:
+  api:
+    image: ${BACKEND_IMAGE}
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      FRONTEND_URL: ${FRONTEND_URL}
+      # GitLab OAuth callback uses FRONTEND_URL; backend health is at /api/health
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    image: ${FRONTEND_IMAGE}
+    environment:
+      BACKEND_API_URL: ${BACKEND_API_URL}
+    depends_on:
+      - api
+
+  postgres:
+    image: postgis/postgis:18-3.6-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-intern_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

@@ -198,6 +198,80 @@ The `PORT` environment variable controls the host port (default `8000`).
 
 ---
 
+## Deployment on Coolify
+
+The backend is deployed as a single Coolify resource that runs both the backend API and the frontend Nginx container.
+
+### Image build
+
+Pushes to `develop` or `main` automatically build and push Docker images via GitLab CI:
+
+| Repo | Image |
+|---|---|
+| backend | `registry.code.swecha.org/tools/internship-work-tracker/backend:develop` |
+| frontend | `registry.code.swecha.org/tools/internship-work-tracker/frontend:develop` |
+
+(Use `main` for production environments.)
+
+### Coolify resource setup
+
+1. Create a new **Docker Compose** resource in Coolify.
+2. Point it at the backend repository: `tools/internship-work-tracker/internship-work-tracker-backend`.
+3. Set the compose file to: `docker-compose.coolify.yml`.
+4. Configure the required environment variables:
+
+| Variable | Example (dev) |
+|---|---|
+| `BACKEND_IMAGE` | `registry.code.swecha.org/tools/internship-work-tracker/backend:develop` |
+| `FRONTEND_IMAGE` | `registry.code.swecha.org/tools/internship-work-tracker/frontend:develop` |
+| `DATABASE_URL` | `postgresql+psycopg://user:pass@postgres:5432/intern_tracker` |
+| `FRONTEND_URL` | `https://dev-app.example.com` |
+| `BACKEND_API_URL` | `https://dev-api.example.com` |
+| `POSTGRES_DB` | `intern_tracker` |
+| `POSTGRES_USER` | `postgres` |
+| `POSTGRES_PASSWORD` | `***` |
+
+5. Add any other required backend env vars from `.env.example` (GitLab OAuth, Corpus, etc.).
+
+### Continuous deployment via GitLab webhook
+
+1. In Coolify, open the resource and copy the **Deploy Webhook URL**.
+2. In the backend GitLab project, go to **Settings → Webhooks**:
+   - URL: Coolify deploy webhook URL
+   - Trigger: **Push events**
+   - Branches: `develop`, `main`
+3. Repeat in the frontend GitLab project with the **same webhook URL**.
+
+Now pushing to either repo triggers a redeploy of the single Coolify resource.
+
+### Full-stack local development
+
+To run the backend, frontend, and PostgreSQL together, make sure the frontend repository is cloned next to this one:
+
+```text
+workspace/
+├── internship-work-tracker-backend/
+└── Internship-Work-Tracker-Frontend/
+```
+
+Then run:
+
+```bash
+cd internship-work-tracker-backend
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:3000 |
+| API | http://localhost:8000 |
+| API docs | http://localhost:8000/docs |
+| PostgreSQL | localhost:5432 |
+
+The frontend Nginx proxies `/api` requests to the backend service, so no per-environment frontend rebuild is needed for local development.
+
+---
+
 ## Development
 
 ```bash

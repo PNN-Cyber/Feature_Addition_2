@@ -38,7 +38,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger(__name__)
 
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
-origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if item.strip()]
+
+
+def _build_cors_origins() -> list[str]:
+    """Return allowed CORS origins from CORS_ORIGINS plus FRONTEND_URL."""
+    origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "").split(",") if item.strip()]
+    frontend_url = os.getenv("FRONTEND_URL", "").strip()
+    if frontend_url and frontend_url not in origins:
+        origins.append(frontend_url)
+    if not origins:
+        origins = ["http://localhost:5173"]
+    return origins
+
+
+origins = _build_cors_origins()
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [

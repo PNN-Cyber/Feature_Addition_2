@@ -6,6 +6,7 @@ variables:
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
+  BACKEND_IMAGE_NAME: registry.code.swecha.org/tools/internship-work-tracker/backend
 
 before_script:
   - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
@@ -20,6 +21,7 @@ stages:
   - typecheck
   - migrations
   - test
+  - deploy
 
 ruff-lint:
   stage: lint
@@ -55,7 +57,7 @@ alembic-validate:
 pytest:
   stage: test
   services:
-    - name: postgres:17-alpine
+    - name: postgis/postgis:18-3.6-alpine
       alias: postgres
   variables:
     POSTGRES_DB: test_intern_tracker
@@ -69,3 +71,20 @@ pytest:
     when: always
     reports:
       junit: junit.xml
+
+# Image push disabled until code.swecha.org container registry is enabled.
+# See https://code.swecha.org/tools/internship-work-tracker/internship-work-tracker-backend/-/work_items/154
+# deploy-image:
+#   stage: deploy
+#   image:
+#     name: gcr.io/kaniko-project/executor:debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}"
+#       --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
+#       --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_BRANCH}"
+#       --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHORT_SHA}"
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == "develop"
+#     - if: $CI_COMMIT_BRANCH == "main"

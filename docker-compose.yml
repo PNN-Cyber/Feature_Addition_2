@@ -2,20 +2,35 @@ services:
   api:
     build: .
     ports:
-      - "${PORT:-8000}:8000"
+      - "8000:8000"
     env_file:
       - .env
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/intern_tracker
+      FRONTEND_URL: http://localhost:3000
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ../Internship-Work-Tracker-Frontend
+    ports:
+      - "3000:80"
+    environment:
+      BACKEND_API_URL: http://api:8000
+    depends_on:
+      - api
 
   postgres:
-    image: postgres:17-alpine
+    image: postgis/postgis:18-3.6-alpine
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-intern_tracker}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
