@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Certification,
     MentorBatch,
     MentorGroup,
     Team,
@@ -93,4 +94,17 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def certification_to_dict(cert: Certification) -> dict:
+    return {
+        "id": cert.id,
+        "user_id": cert.user_id,
+        "name": cert.name,
+        "issuing_organization": cert.issuing_organization,
+        "issue_date": cert.issue_date or "",
+        "expiration_date": cert.expiration_date or "",
+        "credential_id": cert.credential_id or "",
+        "credential_url": cert.credential_url or "",
     }
