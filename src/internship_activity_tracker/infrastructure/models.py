@@ -319,6 +319,9 @@ class Hackathon(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    series_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("hackathon_series.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     end_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -338,6 +341,7 @@ class Hackathon(Base):
     submissions: Mapped[List["HackathonSubmission"]] = relationship(
         back_populates="hackathon", cascade="all, delete-orphan"
     )
+    series: Mapped[Optional["HackathonSeries"]] = relationship(back_populates="hackathons")
 
     def __repr__(self) -> str:
         return f"<Hackathon(name='{self.name}', status='{self.status}')>"
@@ -441,3 +445,31 @@ class HackathonSubmissionFile(Base):
 
     def __repr__(self) -> str:
         return f"<HackathonSubmissionFile(submission_id={self.submission_id}, file_url='{self.file_url}')>"
+
+
+class HackathonSeries(Base):
+    """A recurring series of hackathons (e.g. weekly sprints, monthly challenges)."""
+
+    __tablename__ = "hackathon_series"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    frequency: Mapped[str] = mapped_column(String, nullable=False)  # daily / weekly / monthly / custom
+    interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    custom_dates: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, comment="JSON array of ISO datetime strings for custom frequency."
+    )
+    start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    end_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    duration_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
+    max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    hackathons: Mapped[List["Hackathon"]] = relationship(back_populates="series")
+    batch: Mapped[Optional["Batch"]] = relationship("Batch")
+
+    def __repr__(self) -> str:
+        return f"<HackathonSeries(name='{self.name}', frequency='{self.frequency}')>"

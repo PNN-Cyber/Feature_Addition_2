@@ -16,11 +16,13 @@ from app.schemas.hackathon import (
     HackathonRegistrationPayload,
     HackathonRegistrationRecord,
     HackathonScorePayload,
+    HackathonSeriesPayload,
+    HackathonSeriesRecord,
     HackathonSubmissionPayload,
     HackathonSubmissionRecord,
     HackathonUpdatePayload,
 )
-from internship_activity_tracker.application import hackathon_service
+from internship_activity_tracker.application import hackathon_series_service, hackathon_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Hackathons"])
@@ -383,3 +385,83 @@ def get_leaderboard(
     current_user: User = Depends(get_current_user),
 ):
     return hackathon_service.get_leaderboard(db, current_user, hackathon_id)
+
+
+# ── series ──
+
+
+@router.post(
+    "/series",
+    response_model=HackathonSeriesRecord,
+    status_code=201,
+    summary="Create Series",
+    description="Admin-only. Create a recurring hackathon series (daily/weekly/monthly/custom).",
+    responses={**_401, **_403, **_409},
+)
+def create_series(
+    payload: HackathonSeriesPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_series_service.create_series(
+        db,
+        current_user,
+        name=payload.name,
+        description=payload.description,
+        batch_id=payload.batch_id,
+        frequency=payload.frequency,
+        interval=payload.interval,
+        custom_dates=payload.custom_dates,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        duration_hours=payload.duration_hours,
+        max_team_size=payload.max_team_size,
+    )
+    return HackathonSeriesRecord(**result)
+
+
+@router.get(
+    "/series",
+    response_model=list[HackathonSeriesRecord],
+    summary="List Series",
+    description="Admin-only. List all hackathon series.",
+    responses={**_401, **_403},
+)
+def list_series(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_series_service.list_series(db, current_user)
+    return [HackathonSeriesRecord(**r) for r in result]
+
+
+@router.get(
+    "/series/{series_id}",
+    response_model=HackathonSeriesRecord,
+    summary="Get Series",
+    description="Admin-only. Get a series with its generated hackathons.",
+    responses={**_401, **_403, **_404},
+)
+def get_series(
+    series_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_series_service.get_series(db, current_user, series_id)
+    return HackathonSeriesRecord(**result)
+
+
+@router.post(
+    "/series/{series_id}/generate",
+    response_model=HackathonSeriesRecord,
+    summary="Generate Instances",
+    description="Admin-only. Generate or regenerate individual hackathons from a series. Skips existing dates.",
+    responses={**_401, **_403, **_404, **_409},
+)
+def generate_instances(
+    series_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_series_service.generate_instances(db, current_user, series_id)
+    return HackathonSeriesRecord(**result)
