@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,43 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── DeadlineImprovementReward ────────────────────────────────────────────────
+
+
+class DeadlineImprovementReward(Base):
+    """Recognition awarded when an intern corrects a deadline-miss pattern."""
+
+    __tablename__ = "deadline_improvement_rewards"
+    __table_args__ = (
+        UniqueConstraint(
+            "intern_id",
+            "deadline_type",
+            "reward_period_start",
+            "reward_period_end",
+            name="uq_deadline_improvement_reward_period",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    deadline_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    reward_key: Mapped[str] = mapped_column(String(80), nullable=False, default="deadline_pattern_corrected")
+    reward_label: Mapped[str] = mapped_column(String(120), nullable=False)
+    reward_period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    reward_period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    evidence_note: Mapped[Optional[str]] = mapped_column(Text)
+    awarded_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    batch: Mapped["Batch"] = relationship("Batch")
+    awarder: Mapped["User"] = relationship("User", foreign_keys=[awarded_by])
+
+    def __repr__(self) -> str:
+        return (
+            f"<DeadlineImprovementReward(intern_id={self.intern_id}, "
+            f"deadline_type='{self.deadline_type}', reward_key='{self.reward_key}')>"
+        )
