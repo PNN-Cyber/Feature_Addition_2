@@ -3,30 +3,32 @@ ORM models for the Internship Activity Tracker.
 
 Tables
 ──────
-  batches          — internship cohorts  (e.g. "Summer 2025")
-  teams            — teams within a batch  (globally unique names)
-                       • start_date / end_date track team lifetime
-                       • end_date auto-set when the last member leaves
-  users            — intern / mentor / admin accounts
-  team_memberships — full history: which user was in which team and when
-                       • joined_at / left_at track exact membership duration
-                       • left_at = NULL  →  currently active in this team
-                       • rows are NEVER deleted — history is permanent
-  mentor_batches   — many-to-many: which batches a mentor can access
-                       • rows are KEPT even if user role changes back to intern
-  mentor_groups    — named intern collections created by mentors
-                       • one group belongs to exactly one batch
-                       • at least 1 member required; auto-deleted when last member leaves
-                       • names are unique per (mentor, batch) pair
-  mentor_group_members — many-to-many: which interns are in a mentor group
-                       • unique (group_id, user_id)
-                       • cascade-deleted when the group or user is deleted
+  batches                    — internship cohorts  (e.g. "Summer 2025")
+  teams                      — teams within a batch  (globally unique names)
+                                 • start_date / end_date track team lifetime
+                                 • end_date auto-set when the last member leaves
+  users                      — intern / mentor / admin accounts
+  team_memberships           — full history: which user was in which team and when
+                                 • joined_at / left_at track exact membership duration
+                                 • left_at = NULL  →  currently active in this team
+                                 • rows are NEVER deleted — history is permanent
+  mentor_batches             — many-to-many: which batches a mentor can access
+                                 • rows are KEPT even if user role changes back to intern
+  mentor_groups              — named intern collections created by mentors
+                                 • one group belongs to exactly one batch
+                                 • at least 1 member required; auto-deleted when last member leaves
+                                 • names are unique per (mentor, batch) pair
+  mentor_group_members       — many-to-many: which interns are in a mentor group
+                                 • unique (group_id, user_id)
+                                 • cascade-deleted when the group or user is deleted
+  internship_feedback        — Format 7 post-internship feedback (one per intern, immutable)
+  internship_feedback_ratings — Likert-scale ratings for each Format 7 statement
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +154,12 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    feedback: Mapped[Optional["InternshipFeedback"]] = relationship(
+        "InternshipFeedback",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +313,83 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── InternshipFeedback ────────────────────────────────────────────────────────
+
+
+class InternshipFeedback(Base):
+    """
+    Format 7 — Post-Internship Feedback submitted by an intern.
+
+    Design decisions
+    ────────────────
+    • One record per intern (UNIQUE on user_id).
+    • Immutable after submission — no UPDATE/DELETE is permitted by the service.
+    • Ratings for all 14 Format 7 statements are stored in the related
+      InternshipFeedbackRating table (one row per statement).
+    • submitted_at is timezone-aware (UTC stored).
+    """
+
+    __tablename__ = "internship_feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+
+    # ── Categorical fields ────────────────────────────────────────────────────
+    # Allowed values are enforced at the service layer (not DB constraints)
+    # to keep migrations lightweight and allow graceful error messages.
+    career_relevance: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    overall_rating: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
+    # ── Free-text reflection fields ───────────────────────────────────────────
+    work_description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    most_significant_accomplishment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dislikes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    suggestions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # ── Audit ─────────────────────────────────────────────────────────────────
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    # ── Relationships ─────────────────────────────────────────────────────────
+    user: Mapped["User"] = relationship("User", back_populates="feedback")
+    ratings: Mapped[List["InternshipFeedbackRating"]] = relationship(
+        "InternshipFeedbackRating",
+        back_populates="feedback",
+        cascade="all, delete-orphan",
+    )
+
+    def __repr__(self) -> str:
+        return f"<InternshipFeedback(user_id={self.user_id}, submitted_at={self.submitted_at})>"
+
+
+# ── InternshipFeedbackRating ──────────────────────────────────────────────────
+
+
+class InternshipFeedbackRating(Base):
+    """
+    One Likert-scale rating row per Format 7 statement per feedback submission.
+
+    Design decisions
+    ────────────────
+    • UniqueConstraint(feedback_id, statement_key) prevents duplicate answers.
+    • The statement_key values are stable identifiers defined in feedback_constants.py.
+    • Allowed rating values: strongly_agree, agree, no_opinion, disagree, strongly_disagree.
+    """
+
+    __tablename__ = "internship_feedback_ratings"
+    __table_args__ = (UniqueConstraint("feedback_id", "statement_key", name="uq_feedback_rating_statement"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    feedback_id: Mapped[int] = mapped_column(
+        ForeignKey("internship_feedback.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    statement_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    feedback: Mapped["InternshipFeedback"] = relationship("InternshipFeedback", back_populates="ratings")
+
+    def __repr__(self) -> str:
+        return f"<InternshipFeedbackRating(feedback_id={self.feedback_id}, key='{self.statement_key}', rating='{self.rating}')>"
