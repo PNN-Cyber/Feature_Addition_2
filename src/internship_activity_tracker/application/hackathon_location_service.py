@@ -28,6 +28,7 @@ def upsert_location(
 
     loc = session.scalar(select(HackathonLocation).where(HackathonLocation.hackathon_id == hackathon_id))
     if loc is None:
+        # pyrefly: ignore [bad-argument-type]
         loc = HackathonLocation(
             hackathon_id=hackathon_id,
             venue_name=venue_name,
@@ -38,6 +39,7 @@ def upsert_location(
     else:
         loc.venue_name = venue_name
         loc.address = address
+        # pyrefly: ignore [bad-argument-type]
         loc.coordinates = point
     session.flush()
     session.refresh(loc)
