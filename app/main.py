@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import logging
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 # pyrefly: ignore [missing-import]
 import app._path  # noqa: F401 — sets up sys.path and loads .env before app imports
-from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: ignore [missing-import]
+from app.dependencies import get_current_user  # pyrefly: ignore [missing-import]
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
@@ -38,7 +41,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger(__name__)
 
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
-origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if item.strip()]
+
+
+def _build_cors_origins() -> list[str]:
+    """Return allowed CORS origins from CORS_ORIGINS plus FRONTEND_URL."""
+    origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "").split(",") if item.strip()]
+    frontend_url = os.getenv("FRONTEND_URL", "").strip()
+    if frontend_url and frontend_url not in origins:
+        origins.append(frontend_url)
+    if not origins:
+        origins = ["http://localhost:5173"]
+    return origins
+
+
+origins = _build_cors_origins()
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [
@@ -111,6 +127,48 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],
 )
+
+
+class RequestIDMiddleware(BaseHTTPMiddleware):
+    """Attach a unique request ID and log request/response timing."""
+
+    async def dispatch(self, request: Request, call_next):
+        request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+        request.state.request_id = request_id
+        start = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        response.headers["x-request-id"] = request_id
+        logger.info(
+            "%s %s %s - %.2fms - request_id=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
+            request_id,
+        )
+        return response
+
+
+class MaxBodySizeMiddleware(BaseHTTPMiddleware):
+    """Reject requests with bodies larger than the configured limit."""
+
+    def __init__(self, app, max_size_bytes: int = 10 * 1024 * 1024):
+        super().__init__(app)
+        self.max_size_bytes = max_size_bytes
+
+    async def dispatch(self, request: Request, call_next):
+        content_length = request.headers.get("content-length")
+        if content_length and int(content_length) > self.max_size_bytes:
+            return JSONResponse(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                content={"detail": f"Request body exceeds {self.max_size_bytes} bytes"},
+            )
+        return await call_next(request)
+
+
+app.add_middleware(RequestIDMiddleware)
+app.add_middleware(MaxBodySizeMiddleware, max_size_bytes=int(os.getenv("MAX_BODY_SIZE_BYTES", "10485760")))
 
 
 if _IS_DEV:
@@ -190,22 +248,26 @@ app.include_router(projects.router, prefix="/api/projects")
 
 
 @app.get("/api/health")
-def health_check(
-    current_user=Depends(get_current_user),
-    gitlab_user=Depends(get_gitlab_identity),
-):
+def health_check():
+    """Public health check for load balancers and monitoring."""
     return {
         "status": "ok",
-        "connected": True,
         "gitlab_url": os.getenv("GITLAB_URL", "https://code.swecha.org"),
-        "role": current_user.role,
-        "user": {
-            "id": gitlab_user.get("id"),
-            "username": gitlab_user.get("username"),
-            "name": gitlab_user.get("name"),
-            "avatar_url": gitlab_user.get("avatar_url"),
-        },
     }
+
+
+@app.get("/api/health/auth", dependencies=[Depends(get_current_user)])
+def health_check_auth():
+    """Authenticated health check that also validates session middleware."""
+    return {"status": "ok", "authenticated": True}
+
+
+@app.exception_handler(404)
+async def not_found_handler(request: Request, exc: Exception):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": f"Resource not found: {request.url.path}"},
+    )
 
 
 @app.get("/", include_in_schema=False)

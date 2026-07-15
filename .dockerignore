@@ -53,3 +53,12 @@ CONTEXT.md
 
 # Pre-commit
 .pre-commit-config.yaml
+
+# GitLab / deployment
+.gitlab-ci.yml
+docker-compose*.yml
+Dockerfile
+.gitmodules
+
+# Frontend submodule (not needed in backend image)
+frontend/

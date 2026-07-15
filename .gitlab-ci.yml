@@ -6,13 +6,21 @@ variables:
   GIT_STRATEGY: clone
   GIT_CLEAN_FLAGS: -ffdx
   UV_HTTP_TIMEOUT: 120
+  UV_LINK_MODE: copy
+
+cache:
+  key:
+    files:
+      - uv.lock
+  paths:
+    - .venv/
+  policy: pull-push
 
 before_script:
-  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl || true
+  - command -v apt-get && apt-get update -qq && apt-get install -y -qq git curl && rm -rf /var/lib/apt/lists/* || true
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev --no-install-project
   - uv sync --group dev
 
 stages:
@@ -55,7 +63,7 @@ alembic-validate:
 pytest:
   stage: test
   services:
-    - name: postgres:17-alpine
+    - name: postgis/postgis:18-3.6-alpine
       alias: postgres
   variables:
     POSTGRES_DB: test_intern_tracker
