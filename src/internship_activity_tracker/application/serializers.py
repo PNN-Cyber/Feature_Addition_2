@@ -10,6 +10,7 @@ from internship_activity_tracker.infrastructure.models import (
     Hackathon,
     HackathonLocation,
     HackathonPhase,
+    HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
     MentorBatch,
@@ -256,6 +257,26 @@ def _parse_coordinates(coord) -> tuple[float, float] | tuple[None, None]:
         shape = wkb.loads(bytes(coord.data))
         return float(shape.x), float(shape.y)  # lng, lat
     return None, None
+
+
+def hackathon_project_to_dict(proj: HackathonProject) -> dict:
+    import json
+
+    members = []
+    if proj.team_members:
+        try:
+            members = json.loads(proj.team_members)
+        except (json.JSONDecodeError, TypeError):
+            members = []
+    return {
+        "id": proj.id,
+        "hackathon_id": proj.hackathon_id,
+        "submission_id": proj.submission_id,
+        "gitlab_project_id": proj.gitlab_project_id,
+        "project_path": proj.project_path,
+        "team_members": members,
+        "created_at": proj.created_at,
+    }
 
 
 def location_to_dict(loc: HackathonLocation) -> dict:
