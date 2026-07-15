@@ -860,7 +860,7 @@ def test_list_hackathons_filter_by_batch_id(session, admin):
 def test_list_hackathons_virtual_status_upcoming(session, admin):
     far_future = datetime(2099, 6, 1, 9, 0)
     _create(session, admin)
-    h = _create(session, admin, name="Future Hack", start_date=far_future, end_date=datetime(2099, 6, 10, 18, 0))
+    _create(session, admin, name="Future Hack", start_date=far_future, end_date=datetime(2099, 6, 10, 18, 0))
 
     result = list_hackathons(session, admin, status="upcoming")
 
@@ -962,7 +962,8 @@ def test_get_hackathon_phase_submission_scored(session, admin, intern):
     register_for_hackathon(session, intern, created["id"])
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
     score_submission(
-        session, admin,
+        session,
+        admin,
         hackathon_id=created["id"],
         phase_id=phase["id"],
         submission_id=sub["id"],

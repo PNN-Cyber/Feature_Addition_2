@@ -106,9 +106,7 @@ def list_hackathons(
     per_page: int = _PER_PAGE_DEFAULT,
 ) -> dict:
     now = datetime.now(timezone.utc)
-    query = select(Hackathon).options(
-        selectinload(Hackathon.phases), selectinload(Hackathon.registrations)
-    )
+    query = select(Hackathon).options(selectinload(Hackathon.phases), selectinload(Hackathon.registrations))
     if status:
         mapped = _VIRTUAL_STATUS_MAP.get(status)
         if mapped is not None:

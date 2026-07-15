@@ -48,7 +48,12 @@ def list_hackathons(
     current_user: User = Depends(get_current_user),
 ):
     return hackathon_service.list_hackathons(
-        db, current_user, status=status, batch_id=batch_id, page=page, per_page=per_page,
+        db,
+        current_user,
+        status=status,
+        batch_id=batch_id,
+        page=page,
+        per_page=per_page,
     )
 
 

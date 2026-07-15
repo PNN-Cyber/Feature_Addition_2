@@ -8,7 +8,6 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonPhase,
     HackathonRegistration,
     HackathonSubmission,
-    HackathonSubmissionFile,
     MentorBatch,
     MentorGroup,
     Team,
@@ -115,7 +114,9 @@ def _remaining_time(deadline: datetime) -> str | None:
     return f"{hours}h remaining"
 
 
-def hackathon_phase_to_dict(phase: HackathonPhase, *, user_submissions: dict[int, HackathonSubmission] | None = None) -> dict:
+def hackathon_phase_to_dict(
+    phase: HackathonPhase, *, user_submissions: dict[int, HackathonSubmission] | None = None
+) -> dict:
     result = {
         "id": phase.id,
         "hackathon_id": phase.hackathon_id,
