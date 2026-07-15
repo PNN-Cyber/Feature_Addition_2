@@ -36,6 +36,8 @@ _DB_DEPENDENT_MODULES = {
     "test_seed_service.py",
     "test_taggable_interns.py",
     "test_team_service.py",
+    "test_allotment_service.py",
+    "test_student_coordinator.py",
 }
 
 
