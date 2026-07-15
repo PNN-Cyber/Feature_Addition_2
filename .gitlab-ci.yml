@@ -72,17 +72,19 @@ pytest:
     reports:
       junit: junit.xml
 
-deploy-image:
-  stage: deploy
-  image:
-    name: gcr.io/kaniko-project/executor:debug
-    entrypoint: [""]
-  script:
-    - /kaniko/executor
-      --context "${CI_PROJECT_DIR}"
-      --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
-      --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_BRANCH}"
-      --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHORT_SHA}"
-  rules:
-    - if: $CI_COMMIT_BRANCH == "develop"
-    - if: $CI_COMMIT_BRANCH == "main"
+# Image push disabled until code.swecha.org container registry is enabled.
+# See https://code.swecha.org/tools/internship-work-tracker/internship-work-tracker-backend/-/work_items/154
+# deploy-image:
+#   stage: deploy
+#   image:
+#     name: gcr.io/kaniko-project/executor:debug
+#     entrypoint: [""]
+#   script:
+#     - /kaniko/executor
+#       --context "${CI_PROJECT_DIR}"
+#       --dockerfile "${CI_PROJECT_DIR}/Dockerfile"
+#       --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_BRANCH}"
+#       --destination "${BACKEND_IMAGE_NAME}:${CI_COMMIT_SHORT_SHA}"
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == "develop"
+#     - if: $CI_COMMIT_BRANCH == "main"
