@@ -33,6 +33,8 @@ INTERNSHIP_DEFAULT_ALIASES = ["internship"]
 CORPUS_TRANSIENT_STATUS_CODES = {502, 503, 504}
 CORPUS_FETCH_MAX_RETRIES = 2
 CORPUS_FETCH_WORKERS = max(1, int(os.getenv("CORPUS_FETCH_WORKERS", "8")))
+STANDUP_MISS_STREAK_THRESHOLD = int(os.getenv("STANDUP_MISS_STREAK_THRESHOLD", "3"))
+
 
 STANDUP_SLOT_DEFINITIONS = [
     {
@@ -697,6 +699,58 @@ def _count_completed_slots(slot_statuses: list[dict[str, Any]]) -> int:
     return sum(1 for slot in slot_statuses if slot.get("status") in {"GOOD", "DELAYED"})
 
 
+def _calculate_miss_streak(
+    user: User,
+    audios_by_intern_by_date: dict[str, dict[str, list[dict[str, Any]]]],
+    evaluation_date: date | str,
+    threshold: int,
+) -> dict[str, Any]:
+    """Calculate the consecutive daily standup miss streak for a given intern.
+
+    Walks backward day-by-day from the evaluation date, checking if the intern
+    has a completed standup on each day, until a completed day is found or
+    the intern's joining/start date boundary is reached.
+    """
+    eval_date = _parse_date_key(evaluation_date) if isinstance(evaluation_date, str) else evaluation_date
+    normalized_username = _normalize_username(user.corpus_username)
+    user_audios_by_date = audios_by_intern_by_date.get(normalized_username, {})
+
+    # Determine earliest boundary (joining date or batch start date)
+    boundary_str = user.date_of_joining or (user.batch.start_date if user.batch else None)
+    boundary_date = eval_date
+    if boundary_str:
+        try:
+            boundary_date = _parse_date_key(boundary_str)
+        except ValueError:
+            logger.warning(
+                "[Standup] Invalid boundary date format for user=%s: date_of_joining=%r, batch_start=%r",
+                user.corpus_username,
+                user.date_of_joining,
+                user.batch.start_date if user.batch else None,
+            )
+
+    streak = 0
+    current_date = eval_date
+
+    while current_date >= boundary_date:
+        date_str = _date_key(current_date)
+
+        member_audios = user_audios_by_date.get(date_str, [])
+        slot_statuses = _build_slot_results(member_audios, date_str)
+        valid_count = _count_completed_slots(slot_statuses)
+
+        if valid_count > 0:
+            break
+
+        streak += 1
+        current_date -= timedelta(days=1)
+
+    return {
+        "current_miss_streak": streak,
+        "is_at_risk": streak >= threshold,
+    }
+
+
 def _resolve_uploaded_date_key(uploaded_at: str | None) -> str | None:
     if not uploaded_at:
         return None
@@ -998,7 +1052,7 @@ def verify_user_standup(
 ) -> dict[str, Any]:
     target = _get_accessible_user(session, actor, corpus_username)
     checked_date = _date_key(_parse_date_key(date_key))
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, _ = _build_submission_snapshot(
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, _, _ = _build_submission_snapshot(
         session,
         actor,
         corpus_token,
@@ -1051,6 +1105,7 @@ def _build_submission_snapshot(
     dict[str, dict[str, list[dict[str, Any]]]],
     dict[str, dict[str, Any]],
     dict[str, Any],
+    dict[str, dict[str, list[dict[str, Any]]]],
 ]:
     target_date_keys = set(date_keys)
     standup_aliases, internship_aliases = _resolve_submission_criteria_cached(
@@ -1111,6 +1166,7 @@ def _build_submission_snapshot(
                             if isinstance(meta, dict) and meta.get("fetch_status") == "error"
                         ),
                     },
+                    cached_audios,
                 )
 
         submission_snapshots = cache.setdefault("submission_snapshots", {})
@@ -1127,6 +1183,14 @@ def _build_submission_snapshot(
                     isinstance(meta, dict) and meta.get("fetch_status") == "error"
                     for meta in cached_fetch_meta.values()
                 ):
+                    all_audios = cache.get("submission_index", {}).get("audios_by_intern_by_date")
+                    if all_audios is None:
+                        _, all_audios = _build_full_submission_index(
+                            accessible_users,
+                            cached_audios_by_user,
+                            standup_aliases,
+                            internship_aliases,
+                        )
                     return (
                         cached_snapshot.get("counts_by_intern_by_date", {}),
                         cached_snapshot.get("audios_by_intern_by_date", {}),
@@ -1143,6 +1207,7 @@ def _build_submission_snapshot(
                                 if isinstance(meta, dict) and meta.get("fetch_status") == "error"
                             ),
                         },
+                        all_audios,
                     )
 
     all_counts_by_intern_by_date, all_audios_by_intern_by_date = _build_full_submission_index(
@@ -1187,6 +1252,7 @@ def _build_submission_snapshot(
             "reused_intern_count": audio_cache_stats["reused_count"],
             "failed_intern_count": audio_cache_stats["failed_count"],
         },
+        all_audios_by_intern_by_date,
     )
 
 
@@ -1421,27 +1487,40 @@ def get_daily_team_status(
         checked_date,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
-        _build_submission_snapshot(
-            session,
-            actor,
-            corpus_token,
-            [checked_date],
-            snapshot=snapshot,
-            snapshot_lock=snapshot_lock,
-        )
+    (
+        counts_by_intern_by_date,
+        audios_by_intern_by_date,
+        fetch_meta_by_intern,
+        snapshot_meta,
+        all_audios_by_intern_by_date,
+    ) = _build_submission_snapshot(
+        session,
+        actor,
+        corpus_token,
+        [checked_date],
+        snapshot=snapshot,
+        snapshot_lock=snapshot_lock,
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
-    intern_rows = [
-        _serialize_intern_daily_status(
+    intern_rows = []
+    for user in interns:
+        if not user.corpus_username:
+            continue
+        row = _serialize_intern_daily_status(
             user,
             checked_date,
             audios_by_intern_by_date,
             fetch_meta_by_intern,
         )
-        for user in interns
-        if user.corpus_username
-    ]
+        streak_info = _calculate_miss_streak(
+            user,
+            all_audios_by_intern_by_date,
+            checked_date,
+            STANDUP_MISS_STREAK_THRESHOLD,
+        )
+        row["current_miss_streak"] = streak_info["current_miss_streak"]
+        row["is_at_risk"] = streak_info["is_at_risk"]
+        intern_rows.append(row)
     logger.info(
         "[Standup] Daily status ready actor=%s date=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
         actor.corpus_username or actor.id,
@@ -1490,26 +1569,39 @@ def get_weekly_team_status(
         checked_date,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
-        _build_submission_snapshot(
-            session,
-            actor,
-            corpus_token,
-            week_date_keys,
-            snapshot=snapshot,
-            snapshot_lock=snapshot_lock,
-        )
+    (
+        counts_by_intern_by_date,
+        audios_by_intern_by_date,
+        fetch_meta_by_intern,
+        snapshot_meta,
+        all_audios_by_intern_by_date,
+    ) = _build_submission_snapshot(
+        session,
+        actor,
+        corpus_token,
+        week_date_keys,
+        snapshot=snapshot,
+        snapshot_lock=snapshot_lock,
     )
     partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
-    rows = [
-        _serialize_intern_weekly_status(
+    rows = []
+    for user in interns:
+        if not user.corpus_username:
+            continue
+        row = _serialize_intern_weekly_status(
             user,
             week_date_keys,
             audios_by_intern_by_date,
         )
-        for user in interns
-        if user.corpus_username
-    ]
+        streak_info = _calculate_miss_streak(
+            user,
+            all_audios_by_intern_by_date,
+            checked_date,
+            STANDUP_MISS_STREAK_THRESHOLD,
+        )
+        row["current_miss_streak"] = streak_info["current_miss_streak"]
+        row["is_at_risk"] = streak_info["is_at_risk"]
+        rows.append(row)
     logger.info(
         "[Standup] Weekly status ready actor=%s anchor_date=%s source=%s verification=%s scoped_interns=%d fetched=%d reused=%d failed=%d partial=%s",
         actor.corpus_username or actor.id,
@@ -1569,7 +1661,7 @@ def get_standup_analytics(
         end_date_key,
         len(interns),
     )
-    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta, _ = (
         _build_submission_snapshot(
             session,
             actor,
