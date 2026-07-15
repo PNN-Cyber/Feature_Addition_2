@@ -24,6 +24,7 @@ from app.routers import (
     mentor_groups,
     selector,
     standup,
+    supervisor_evaluation,
     teams,
     users,
     weekly_performance,
@@ -65,6 +66,14 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Supervisor Evaluation",
+        "description": (
+            "Structured supervisor evaluation rubric. Mentors rate interns on named parameters "
+            "(e.g. 'Shows interest in work') using a 4-point scale. "
+            "Interns, faculty, and incharge can view ratings in read-only mode."
+        ),
+    },
 ]
 
 
@@ -183,6 +192,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(supervisor_evaluation.router, prefix="/api/supervisor-evaluation")
 
 
 @app.get("/api/health")
