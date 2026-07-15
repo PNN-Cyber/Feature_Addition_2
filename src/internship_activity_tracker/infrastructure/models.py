@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,46 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── DeadlineMissEvent ────────────────────────────────────────────────────────
+
+
+class DeadlineMissEvent(Base):
+    __tablename__ = "deadline_miss_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    deadline_type: Mapped[str] = mapped_column(String, nullable=False)
+    missed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    was_ontime_next: Mapped[Optional[bool]] = mapped_column(index=True)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+    def __repr__(self) -> str:
+        return f"<DeadlineMissEvent(user_id={self.user_id}, type='{self.deadline_type}')>"
+
+
+# ── ImprovementPlan ──────────────────────────────────────────────────────────
+
+
+class ImprovementPlan(Base):
+    __tablename__ = "improvement_plans"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    deadline_type: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="active")
+    acknowledged_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    corrected_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    consecutive_ontime_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    consecutive_ontime_count_at_resolution: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+    def __repr__(self) -> str:
+        return f"<ImprovementPlan(user_id={self.user_id}, type='{self.deadline_type}', status='{self.status}')>"
+
+
+# ── SkillAssessment ──────────────────────────────────────────────────────────
