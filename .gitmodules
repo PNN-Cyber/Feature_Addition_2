@@ -1,4 +1,4 @@
 [submodule "frontend"]
 	path = frontend
-	url = git@ssh.code.swecha.org:tools/internship-work-tracker/Internship-Work-Tracker-Frontend.git
+	url = ../Internship-Work-Tracker-Frontend.git
 	branch = fix/dev-deployment-seamless
