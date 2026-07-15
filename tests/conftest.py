@@ -39,6 +39,7 @@ _DB_DEPENDENT_MODULES = {
     "test_prune_service.py",
     "test_seed_service.py",
     "test_taggable_interns.py",
+    "test_team_longevity.py",
     "test_team_service.py",
 }
 
