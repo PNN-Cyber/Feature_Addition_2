@@ -24,6 +24,12 @@ _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 _ADMIN_CORPUS_USERNAMES: set[str] = {
     u.strip().lower() for u in os.getenv("ADMIN_CORPUS_USERNAMES", "").split(",") if u.strip()
 }
+_FACULTY_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("FACULTY_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
+_INCHARGE_CORPUS_USERNAMES: set[str] = {
+    u.strip().lower() for u in os.getenv("INCHARGE_CORPUS_USERNAMES", "").split(",") if u.strip()
+}
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -38,10 +44,14 @@ def _get_user_from_session(db: Session, browser_session: SessionData | None) -> 
 
 
 def _elevate_admin(user: User) -> User:
-    if user.corpus_username and user.corpus_username.lower() in _ADMIN_CORPUS_USERNAMES:
+    uname = user.corpus_username.lower() if user.corpus_username else ""
+    if uname in _ADMIN_CORPUS_USERNAMES:
         user.role = "admin"
+    elif uname in _FACULTY_CORPUS_USERNAMES:
+        user.role = "faculty"
+    elif uname in _INCHARGE_CORPUS_USERNAMES:
+        user.role = "incharge"
     return user
-
 
 def resolve_user_from_request(
     request: Request,
@@ -171,9 +181,28 @@ def get_gitlab_identity(request: Request) -> dict:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
-def require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != "admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+def require_mentor_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"mentor", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mentor or admin access required.")
+    return user
+
+
+def require_faculty_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"faculty", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Faculty or admin access required.")
+    return user
+
+
+def require_incharge_or_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in {"incharge", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Incharge or admin access required.")
+    return user
+
+
+def require_review_access(user: User = Depends(get_current_user)) -> User:
+    """Mentor, faculty, incharge, or admin — read-style oversight access."""
+    if user.role not in {"mentor", "faculty", "incharge", "admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Elevated access required.")
     return user
 
 
@@ -184,7 +213,7 @@ def require_mentor_or_admin(user: User = Depends(get_current_user)) -> User:
 
 
 def get_mentor_allowed_batch_ids(user: User = Depends(get_current_user)) -> list[int] | None:
-    if user.role == "admin":
+    if user.role in {"admin", "faculty", "incharge"}:
         return None
     if user.role == "mentor":
         return [assignment.batch_id for assignment in user.mentor_batches]
@@ -195,7 +224,7 @@ def get_allowed_gitlab_usernames(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> list[str] | None:
-    if user.role == "admin":
+   if user.role in {"admin", "faculty", "incharge"}:
         return None
     from sqlalchemy import select
 
