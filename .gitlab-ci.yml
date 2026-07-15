@@ -49,7 +49,7 @@ pytest:
     POSTGRES_PASSWORD: postgres
     DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/test_intern_tracker
   script:
-    - uv run pytest
+    - uv run pytest --junitxml=junit.xml
   coverage: /(?i)total.*? (100(?:\.0+)?%)?>/
   artifacts:
     when: always
