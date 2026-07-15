@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Experience,
     MentorBatch,
     MentorGroup,
     Team,
@@ -67,6 +68,20 @@ def membership_to_dict(membership: TeamMembership) -> dict:
         "team_name": membership.team.name if membership.team else "",
         "joined_at": membership.joined_at,
         "left_at": membership.left_at or "",
+    }
+
+
+def experience_to_dict(experience: Experience) -> dict:
+    return {
+        "id": experience.id,
+        "user_id": experience.user_id,
+        "title": experience.title,
+        "organization": experience.organization,
+        "employment_type": experience.employment_type or "",
+        "location": experience.location or "",
+        "start_date": experience.start_date,
+        "end_date": experience.end_date,
+        "description": experience.description or "",
     }
 
 

@@ -8,8 +8,7 @@ from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-# pyrefly: ignore [missing-import]
-import app._path  # noqa: F401 — sets up sys.path and loads .env before app imports
+from app import _path as _app_path  # noqa: F401 — sets up sys.path and loads .env before app imports
 from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: ignore [missing-import]
 
 # pyrefly: ignore [missing-import]
@@ -22,6 +21,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    profile,
     selector,
     standup,
     teams,
@@ -65,6 +65,7 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {"name": "Profile", "description": "Profile sections managed by the logged-in user."},
 ]
 
 
@@ -179,6 +180,7 @@ app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
+app.include_router(profile.router, prefix="/api/profile")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
