@@ -76,6 +76,18 @@ class MemberRow(BaseModel):
         default=0, description="Composite score: commits×1 + merged_mrs×5 + total_mrs×2 + closed_issues×3.", example=47
     )
     # pyrefly: ignore [no-matching-overload]
+    reciprocity_ratio: float = Field(
+        default=0.0,
+        description="Review reciprocity ratio (0.0–1.0): min(reviews_given, reviews_received) / max(reviews_given, reviews_received).",
+        example=0.75,
+    )
+    # pyrefly: ignore [no-matching-overload]
+    composite_grade: float = Field(
+        default=0.0,
+        description="Composite grade incorporating reciprocity ratio: (1-weight)*score + weight*(ratio*max_score).",
+        example=42.55,
+    )
+    # pyrefly: ignore [no-matching-overload]
     error: Optional[str] = Field(default=None, example=None)
 
     class Config:
