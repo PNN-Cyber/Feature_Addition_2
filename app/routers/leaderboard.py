@@ -1,11 +1,25 @@
-from fastapi import APIRouter, Depends
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_allowed_gitlab_usernames, get_db, get_gitlab_client, require_mentor_or_admin
+from app.dependencies import (
+    get_allowed_gitlab_usernames,
+    get_current_user,
+    get_db,
+    get_gitlab_client,
+    require_mentor_or_admin,
+)
 
 # pyrefly: ignore [missing-import]
-from app.schemas.leaderboard import LeaderboardAnalyzeRequest, LeaderboardAnalyzeResponse, TeamResult, TeamsListResponse
+from app.schemas.leaderboard import (
+    LeaderboardAnalyzeRequest,
+    LeaderboardAnalyzeResponse,
+    MemberRow,
+    TeamResult,
+    TeamsListResponse,
+)
 from internship_activity_tracker.application import leaderboard_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -61,3 +75,35 @@ def analyze_teams(
         db, client, body.teams, since=body.since, until=body.until, allowed_usernames=allowed_usernames
     )
     return LeaderboardAnalyzeResponse(teams=[TeamResult(**result) for result in results])
+
+
+@router.get(
+    "/teams/{team_id}/members",
+    response_model=List[MemberRow],
+    summary="Get Team Member Leaderboard",
+    description=(
+        "Fetches GitLab activity for each current member of the given team and returns a ranked leaderboard. "
+        "Members are sorted by score descending. "
+        "Optionally filter activity by a date range using `since` and `until`."
+    ),
+    response_description="Ranked list of individual team members with GitLab activity stats.",
+    responses={
+        **_401,
+        403: {"description": "Access denied."},
+        404: {"description": "Team not found."},
+        502: {"description": "GitLab API error while fetching member data."},
+    },
+)
+def get_team_members_leaderboard(
+    team_id: int,
+    since: Optional[str] = Query(None, description="ISO 8601 start datetime. Filters GitLab activity from this date."),
+    until: Optional[str] = Query(None, description="ISO 8601 end datetime. Filters GitLab activity up to this date."),
+    db: Session = Depends(get_db),
+    client=Depends(get_gitlab_client),
+    current_user: User = Depends(get_current_user),
+    allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
+) -> List[MemberRow]:
+    results = leaderboard_service.analyze_team_members(
+        db, client, team_id, current_user, since=since, until=until, allowed_usernames=allowed_usernames
+    )
+    return [MemberRow(**result) for result in results]
