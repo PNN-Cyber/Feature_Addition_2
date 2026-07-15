@@ -1,0 +1,4 @@
+[submodule "frontend"]
+	path = frontend
+	url = ../Internship-Work-Tracker-Frontend.git
+	branch = fix/dev-deployment-seamless
