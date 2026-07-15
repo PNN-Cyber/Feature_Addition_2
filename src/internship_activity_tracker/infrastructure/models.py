@@ -305,3 +305,40 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Holidays & Leave Management ───────────────────────────────────────────────
+
+
+class Holiday(Base):
+    """Public holidays that don't count towards an intern's leave balance."""
+
+    __tablename__ = "holidays"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    # Storing date as a string (YYYY-MM-DD) to match the rest of the project
+    date: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class LeaveRequest(Base):
+    """A request made by an intern to take time off."""
+
+    __tablename__ = "leave_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    # Links this request to a specific intern in the users table
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
+
+    # Using YYYY-MM-DD strings
+    start_date: Mapped[str] = mapped_column(String, nullable=False)
+    end_date: Mapped[str] = mapped_column(String, nullable=False)
+
+    reason: Mapped[str] = mapped_column(String, nullable=False)
+
+    # Status can be: 'pending', 'approved', or 'rejected'
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
+
+    # Relationship to the User model so we can easily access the intern's details
+    user: Mapped["User"] = relationship()
