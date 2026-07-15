@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    hackathons,
     leaderboard,
     me,
     mentor_access,
@@ -31,7 +32,6 @@ from app.routers import (
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
 from internship_activity_tracker.infrastructure.db_bootstrap import initialize_runtime_database
-from app.routers import hackathons
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 logger = logging.getLogger(__name__)

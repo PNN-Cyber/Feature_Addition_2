@@ -3,18 +3,12 @@
 API tests for hackathons endpoints.
 Run with: python -m pytest tests/test_hackathons_api.py -v
 """
-
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
-
-# Add project root to Python path
-project_root = Path(__file__).resolve().parents[1]
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
 
 import pytest
 from fastapi.testclient import TestClient
-from datetime import datetime, timedelta
 
 # Import app
 try:
@@ -23,6 +17,14 @@ except ImportError as e:
     print(f"⚠️ Could not import app: {e}")
     print(f"Python path: {sys.path}")
     app = None
+
+# Add project root to Python path
+project_root = Path(__file__).resolve().parents[1]
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+
+
 
 # Skip all tests if app is not available
 if app is None:

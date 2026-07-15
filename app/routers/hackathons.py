@@ -1,15 +1,16 @@
 # app/routers/hackathons.py
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Optional, List
-from datetime import date, datetime
-from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from datetime import datetime
+from typing import List, Optional
 
-from src.internship_activity_tracker.infrastructure.database import get_session
-from src.internship_activity_tracker.infrastructure.models import Hackathon, HackathonSubmission, HackathonTeam
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
 from app.dependencies import get_current_user
 from internship_activity_tracker.infrastructure.models import User
+from src.internship_activity_tracker.infrastructure.database import get_session
+from src.internship_activity_tracker.infrastructure.models import Hackathon, HackathonSubmission, HackathonTeam
 
 router = APIRouter(prefix="/api/hackathons", tags=["hackathons"])
 
@@ -81,7 +82,7 @@ async def list_hackathons(
         hackathons = [h for h in hackathons if h.start_date <= to_date]
 
     # Pagination
-    total = len(hackathons)
+    # total = len(hackathons)
     hackathons = hackathons[skip : skip + limit]
 
     # Build response with counts

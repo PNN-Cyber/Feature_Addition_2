@@ -6,7 +6,6 @@ PostgreSQL is the only supported database. Set DATABASE_URL in the environment.
 
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -16,7 +15,6 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-
 
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
