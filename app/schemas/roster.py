@@ -94,6 +94,8 @@ class UserRecord(BaseModel):
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
+    faculty_name: str = Field(default="", json_schema_extra={"example": "Bob Mentor"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
 
 
@@ -108,6 +110,9 @@ class UserCreatePayload(BaseModel):
     )
     batch_id: Optional[int] = Field(
         default=None, description="Batch to assign the user to.", json_schema_extra={"example": 1}
+    )
+    faculty_id: Optional[int] = Field(
+        default=None, description="Faculty mentor assigned to this intern.", json_schema_extra={"example": 3}
     )
     role: str = Field(
         default="intern", description="Role: intern, mentor, or admin.", json_schema_extra={"example": "intern"}
@@ -143,6 +148,7 @@ class UserUpdatePayload(BaseModel):
     global_email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
     role: Optional[str] = Field(
         default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
     )

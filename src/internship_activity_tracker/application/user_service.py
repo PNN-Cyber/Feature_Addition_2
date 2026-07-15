@@ -115,6 +115,15 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
 
             remove_intern_from_all_groups_in_batch(session, user.id, user.batch_id)
         user.batch_id = new_batch_id
+    if "faculty_id" in payload:
+        faculty_id = payload.get("faculty_id")
+        if faculty_id is not None:
+            faculty = session.get(User, faculty_id)
+            if faculty is None:
+                raise NotFoundError("Faculty user not found.")
+            if faculty.role not in {"mentor", "admin"}:
+                raise ConflictError("Faculty must be a mentor or admin.")
+        user.faculty_id = faculty_id
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
         if role not in {"intern", "mentor", "admin"}:
@@ -178,7 +187,14 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
         date_of_joining=(str(payload.get("date_of_joining") or "").strip() or None),
         role=str(payload.get("role") or "intern").strip() or "intern",
         batch_id=payload.get("batch_id"),
+        faculty_id=payload.get("faculty_id"),
     )
+    if user.faculty_id is not None:
+        faculty = session.get(User, user.faculty_id)
+        if faculty is None:
+            raise NotFoundError("Faculty user not found.")
+        if faculty.role not in {"mentor", "admin"}:
+            raise ConflictError("Faculty must be a mentor or admin.")
     session.add(user)
     session.flush()
     return user_to_dict(user)
