@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.dependencies import get_current_user, get_db, get_gitlab_client
-from app.main import app
+from app.dependencies import get_current_user, get_db, get_gitlab_client  # pyrefly: ignore [missing-import]
+from app.main import app  # pyrefly: ignore [missing-import]
 from internship_activity_tracker.infrastructure.database import Base
 from internship_activity_tracker.infrastructure.models import Batch, MentorBatch, Team, User
 
