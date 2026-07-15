@@ -3,24 +3,27 @@ ORM models for the Internship Activity Tracker.
 
 Tables
 ──────
-  batches          — internship cohorts  (e.g. "Summer 2025")
-  teams            — teams within a batch  (globally unique names)
-                       • start_date / end_date track team lifetime
-                       • end_date auto-set when the last member leaves
-  users            — intern / mentor / admin accounts
-  team_memberships — full history: which user was in which team and when
-                       • joined_at / left_at track exact membership duration
-                       • left_at = NULL  →  currently active in this team
-                       • rows are NEVER deleted — history is permanent
-  mentor_batches   — many-to-many: which batches a mentor can access
-                       • rows are KEPT even if user role changes back to intern
-  mentor_groups    — named intern collections created by mentors
-                       • one group belongs to exactly one batch
-                       • at least 1 member required; auto-deleted when last member leaves
-                       • names are unique per (mentor, batch) pair
+  batches              — internship cohorts  (e.g. "Summer 2025")
+  teams                — teams within a batch  (globally unique names)
+                           • start_date / end_date track team lifetime
+                           • end_date auto-set when the last member leaves
+  users                — intern / mentor / admin accounts
+  team_memberships     — full history: which user was in which team and when
+                           • joined_at / left_at track exact membership duration
+                           • left_at = NULL  →  currently active in this team
+                           • rows are NEVER deleted — history is permanent
+  mentor_batches       — many-to-many: which batches a mentor can access
+                           • rows are KEPT even if user role changes back to intern
+  mentor_groups        — named intern collections created by mentors
+                           • one group belongs to exactly one batch
+                           • at least 1 member required; auto-deleted when last member leaves
+                           • names are unique per (mentor, batch) pair
   mentor_group_members — many-to-many: which interns are in a mentor group
-                       • unique (group_id, user_id)
-                       • cascade-deleted when the group or user is deleted
+                           • unique (group_id, user_id)
+                           • cascade-deleted when the group or user is deleted
+  projects             — GitLab project references linked to a batch
+                           • stores only gitlab_project_id + path; frontend hydrates details
+                           • unique per (batch_id, gitlab_project_id) pair
 """
 
 from datetime import date, datetime, timezone
@@ -49,6 +52,7 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    projects: Mapped[List["Project"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -327,7 +331,7 @@ class Hackathon(Base):
     max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     status: Mapped[str] = mapped_column(
         String, nullable=False, default="draft", index=True
-    )  # draft / active / completed / cancelled
+    )
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, onupdate=lambda: datetime.now(timezone.utc))
@@ -456,7 +460,7 @@ class HackathonSeries(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
-    frequency: Mapped[str] = mapped_column(String, nullable=False)  # daily / weekly / monthly / custom
+    frequency: Mapped[str] = mapped_column(String, nullable=False)
     interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     custom_dates: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True, comment="JSON array of ISO datetime strings for custom frequency."
@@ -473,3 +477,29 @@ class HackathonSeries(Base):
 
     def __repr__(self) -> str:
         return f"<HackathonSeries(name='{self.name}', frequency='{self.frequency}')>"
+
+
+# ── Project ────────────────────────────────────────────────────────────────────
+
+
+class Project(Base):
+    """
+    A GitLab project reference linked to a batch.
+    """
+
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("batch_id", "gitlab_project_id", name="uq_batch_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    url: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    batch: Mapped["Batch"] = relationship(back_populates="projects")
+
+    def __repr__(self) -> str:
+        return f"<Project(id={self.gitlab_project_id}, path='{self.path}', batch_id={self.batch_id})>"
