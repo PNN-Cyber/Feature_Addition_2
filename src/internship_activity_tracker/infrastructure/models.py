@@ -102,6 +102,37 @@ class Team(Base):
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
+class Degree(Base):
+    """Reference table for degree programs."""
+
+    __tablename__ = "degrees"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(50),
+        unique=True,
+        nullable=False,
+    )
+
+    level: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+
+    def __repr__(self) -> str:
+        return f"<Degree(name='{self.name}', level='{self.level}')>"
+
+
 class User(Base):
     """
     An intern, mentor, or admin registered in the tracker.
@@ -131,6 +162,11 @@ class User(Base):
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     institution_id: Mapped[Optional[str]] = mapped_column(String, index=True)
     institution_name: Mapped[Optional[str]] = mapped_column(String)
+    degree_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("degrees.id"),
+        nullable=True,
+    )
+    degree: Mapped[Optional["Degree"]] = relationship()
 
     # ── User-provided ─────────────────────────────────────────────────────────
     gitlab_username: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
