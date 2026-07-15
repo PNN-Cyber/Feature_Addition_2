@@ -32,6 +32,12 @@ ruff-format:
     - uv run ruff format --check
   allow_failure: false
 
+vulture:
+  stage: lint
+  script:
+    - uv run vulture
+  allow_failure: false
+
 pyrefly:
   stage: typecheck
   script:
