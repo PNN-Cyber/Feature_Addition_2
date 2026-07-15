@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
@@ -266,10 +266,19 @@ class PinnedProjectRecord(BaseModel):
 # ── Full Profile ──────────────────────────────────────────────────────────────
 
 
+class HackathonRegistrationRecord(BaseModel):
+    id: int
+    hackathon_id: int
+    user_id: int
+    team_id: int | None = None
+    registered_at: datetime
+
+
 class FullProfileRecord(BaseModel):
     education: list[EducationRecord] = Field(default_factory=list)
     experience: list[ExperienceRecord] = Field(default_factory=list)
     certifications: list[CertificationRecord] = Field(default_factory=list)
     projects: list[ProjectRecord] = Field(default_factory=list)
+    hackathons: list[HackathonRegistrationRecord] = Field(default_factory=list)
     volunteering: list[VolunteeringRecord] = Field(default_factory=list)
     skills: list[SkillRecord] = Field(default_factory=list)

@@ -5,11 +5,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
-from internship_activity_tracker.application.serializers import project_to_dict
+from internship_activity_tracker.application.serializers import project_to_dict, registration_to_dict
 from internship_activity_tracker.infrastructure.models import (
     Certification,
     Education,
     Experience,
+    HackathonRegistration,
     PinnedProject,
     Skill,
     User,
@@ -235,6 +236,19 @@ def unpin_project(session: Session, user: User, project_id: int) -> None:
     session.delete(entry)
 
 
+# ── Hackathon Registrations ───────────────────────────────────────────────────
+
+
+def list_hackathons(session: Session, user: User, target_user_id: int | None = None) -> list[dict]:
+    uid = target_user_id if target_user_id is not None else user.id
+    rows = session.scalars(
+        select(HackathonRegistration)
+        .where(HackathonRegistration.user_id == uid)
+        .order_by(HackathonRegistration.registered_at.desc())
+    ).all()
+    return [registration_to_dict(r) for r in rows]
+
+
 def get_full_profile(session: Session, user: User, target_user_id: int | None = None) -> dict:
     uid = target_user_id if target_user_id is not None else user.id
     if uid != user.id:
@@ -251,6 +265,7 @@ def get_full_profile(session: Session, user: User, target_user_id: int | None = 
         "experience": list_experience(session, user, uid),
         "certifications": list_certifications(session, user, uid),
         "projects": list_pinned_projects(session, user, uid),
+        "hackathons": list_hackathons(session, user, uid),
         "volunteering": list_volunteering(session, user, uid),
         "skills": list_skills(session, user, uid),
     }
