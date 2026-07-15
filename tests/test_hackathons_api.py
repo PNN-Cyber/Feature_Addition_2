@@ -3,6 +3,7 @@
 API tests for hackathons endpoints.
 Run with: python -m pytest tests/test_hackathons_api.py -v
 """
+
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,8 +23,6 @@ except ImportError as e:
 project_root = Path(__file__).resolve().parents[1]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
-
-
 
 
 # Skip all tests if app is not available
