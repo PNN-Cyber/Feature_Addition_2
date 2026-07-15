@@ -1,7 +1,7 @@
 """add batch_id to hackathons table
 
 Revision ID: 20261028_000001
-Revises: 20261027_000001
+Revises: 20261027_000002
 Create Date: 2026-10-28 00:00:00
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261028_000001"
-down_revision = "20261027_000001"
+down_revision = "20261027_000002"
 branch_labels = None
 depends_on = None
 
