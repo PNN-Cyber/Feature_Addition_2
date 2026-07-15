@@ -2,16 +2,20 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_current_user, get_db
+from app.dependencies import get_current_user, get_db, get_gitlab_client
 
 # pyrefly: ignore [missing-import]
 from app.schemas.hackathon import (
     HackathonLeaderboardResponse,
     HackathonListResponse,
+    HackathonLocationPayload,
+    HackathonLocationRecord,
     HackathonPayload,
     HackathonPhasePayload,
     HackathonPhaseRecord,
     HackathonPhaseUpdatePayload,
+    HackathonProjectPayload,
+    HackathonProjectRecord,
     HackathonRecord,
     HackathonRegistrationPayload,
     HackathonRegistrationRecord,
@@ -22,7 +26,13 @@ from app.schemas.hackathon import (
     HackathonSubmissionRecord,
     HackathonUpdatePayload,
 )
-from internship_activity_tracker.application import hackathon_series_service, hackathon_service
+from internship_activity_tracker.application import (
+    hackathon_location_service,
+    hackathon_project_service,
+    hackathon_series_service,
+    hackathon_service,
+)
+from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Hackathons"])
@@ -387,6 +397,65 @@ def get_leaderboard(
     return hackathon_service.get_leaderboard(db, current_user, hackathon_id)
 
 
+# ── locations ──
+
+
+@router.put(
+    "/{hackathon_id}/location",
+    response_model=HackathonLocationRecord,
+    summary="Upsert Location",
+    description="Admin-only. Create or update the physical location for a hackathon.",
+    responses={**_401, **_403, **_404, **_409},
+)
+def upsert_location(
+    hackathon_id: int,
+    payload: HackathonLocationPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_location_service.upsert_location(
+        db,
+        current_user,
+        hackathon_id=hackathon_id,
+        venue_name=payload.venue_name,
+        longitude=payload.longitude,
+        latitude=payload.latitude,
+        address=payload.address,
+    )
+    return HackathonLocationRecord(**result)
+
+
+@router.get(
+    "/{hackathon_id}/location",
+    response_model=HackathonLocationRecord,
+    summary="Get Location",
+    description="Get the physical location for a hackathon.",
+    responses={**_401, **_404},
+)
+def get_location(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_location_service.get_location(db, current_user, hackathon_id)
+    return HackathonLocationRecord(**result)
+
+
+@router.delete(
+    "/{hackathon_id}/location",
+    status_code=204,
+    summary="Delete Location",
+    description="Admin-only. Remove the physical location from a hackathon.",
+    responses={**_401, **_403, **_404},
+)
+def delete_location(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    hackathon_location_service.delete_location(db, current_user, hackathon_id)
+
+
 # ── series ──
 
 
@@ -465,3 +534,67 @@ def generate_instances(
 ):
     result = hackathon_series_service.generate_instances(db, current_user, series_id)
     return HackathonSeriesRecord(**result)
+
+
+# ── project links ──
+
+
+@router.put(
+    "/{hackathon_id}/projects",
+    response_model=HackathonProjectRecord,
+    summary="Link Project",
+    description=(
+        "Link a GitLab project to the hackathon. Team members must be active project members. "
+        "Interns link to their own submission; mentors/admins can specify submission_id."
+    ),
+    responses={**_401, 403: {"description": "Intern, mentor, or admin access required."}, **_404, **_409},
+)
+def link_project(
+    hackathon_id: int,
+    payload: HackathonProjectPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    gl_client: GitLabClient = Depends(get_gitlab_client),
+):
+    result = hackathon_project_service.link_project(
+        db,
+        gl_client,
+        current_user,
+        hackathon_id=hackathon_id,
+        project_path=payload.project_path,
+        team_members=payload.team_members,
+        submission_id=payload.submission_id,
+    )
+    return HackathonProjectRecord(**result)
+
+
+@router.get(
+    "/{hackathon_id}/projects",
+    response_model=list[HackathonProjectRecord],
+    summary="List Linked Projects",
+    description="List GitLab projects linked to this hackathon. Interns see only their own.",
+    responses={**_401},
+)
+def list_projects(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_project_service.list_projects(db, current_user, hackathon_id)
+    return [HackathonProjectRecord(**r) for r in result]
+
+
+@router.delete(
+    "/{hackathon_id}/projects/{project_id}",
+    status_code=204,
+    summary="Unlink Project",
+    description="Remove a project link from the hackathon. Interns can only unlink their own.",
+    responses={**_401, 403: {"description": "Intern, mentor, or admin access required."}, **_404},
+)
+def unlink_project(
+    hackathon_id: int,
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    hackathon_project_service.unlink_project(db, current_user, hackathon_id, project_id)

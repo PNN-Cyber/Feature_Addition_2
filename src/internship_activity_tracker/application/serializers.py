@@ -2,10 +2,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from geoalchemy2 import WKBElement
+from shapely import wkb
+
 from internship_activity_tracker.infrastructure.models import (
     Batch,
     Hackathon,
+    HackathonLocation,
     HackathonPhase,
+    HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
     MentorBatch,
@@ -254,4 +259,45 @@ def leaderboard_entry_to_dict(rank: int, user: User, total_score: float, submiss
         "username": user.corpus_username,
         "total_score": total_score,
         "submissions_count": submissions_count,
+    }
+
+
+def _parse_coordinates(coord) -> tuple[float, float] | tuple[None, None]:
+    if coord is None:
+        return None, None
+    if isinstance(coord, WKBElement):
+        shape = wkb.loads(bytes(coord.data))
+        return float(shape.x), float(shape.y)  # lng, lat
+    return None, None
+
+
+def hackathon_project_to_dict(proj: HackathonProject) -> dict:
+    import json
+
+    members = []
+    if proj.team_members:
+        try:
+            members = json.loads(proj.team_members)
+        except (json.JSONDecodeError, TypeError):
+            members = []
+    return {
+        "id": proj.id,
+        "hackathon_id": proj.hackathon_id,
+        "submission_id": proj.submission_id,
+        "gitlab_project_id": proj.gitlab_project_id,
+        "project_path": proj.project_path,
+        "team_members": members,
+        "created_at": proj.created_at,
+    }
+
+
+def location_to_dict(loc: HackathonLocation) -> dict:
+    lng, lat = _parse_coordinates(loc.coordinates)
+    return {
+        "id": loc.id,
+        "hackathon_id": loc.hackathon_id,
+        "venue_name": loc.venue_name,
+        "address": loc.address,
+        "longitude": lng,
+        "latitude": lat,
     }
