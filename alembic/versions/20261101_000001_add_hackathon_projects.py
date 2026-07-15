@@ -1,7 +1,7 @@
 """add hackathon_projects table for GitLab project links with team members
 
 Revision ID: 20261101_000001
-Revises: 20261029_000001
+Revises: 20261029_000002
 Create Date: 2026-11-01 00:00:00
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20261101_000001"
-down_revision = "20261029_000001"
+down_revision = "20261029_000002"
 branch_labels = None
 depends_on = None
 
