@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
+    AllotmentPreference,
+    AllotmentResult,
     Batch,
     MentorBatch,
     MentorGroup,
+    ProjectOpening,
     Team,
     TeamMembership,
     User,
@@ -93,4 +96,46 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def project_opening_to_dict(opening: ProjectOpening) -> dict:
+    return {
+        "id": opening.id,
+        "batch_id": opening.batch_id,
+        "batch_name": opening.batch.name if opening.batch else "",
+        "title": opening.title,
+        "description": opening.description or "",
+        "required_skills": opening.required_skills or [],
+        "capacity": opening.capacity,
+        "created_by": opening.created_by,
+        "creator_name": opening.creator.name if opening.creator else "",
+        "created_at": opening.created_at.isoformat() if opening.created_at else "",
+    }
+
+
+def allotment_preference_to_dict(pref: AllotmentPreference) -> dict:
+    return {
+        "id": pref.id,
+        "user_id": pref.user_id,
+        "user_name": pref.user.name if pref.user else "",
+        "opening_id": pref.opening_id,
+        "opening_title": pref.opening.title if pref.opening else "",
+        "rank": pref.rank,
+        "submitted_at": pref.submitted_at.isoformat() if pref.submitted_at else "",
+    }
+
+
+def allotment_result_to_dict(res: AllotmentResult) -> dict:
+    return {
+        "id": res.id,
+        "user_id": res.user_id,
+        "user_name": res.user.name if res.user else "",
+        "opening_id": res.opening_id,
+        "opening_title": res.opening.title if res.opening else "Unmatched",
+        "matched_preference_rank": res.matched_preference_rank,
+        "skill_fit_score": float(res.skill_fit_score) if res.skill_fit_score is not None else None,
+        "finalized_by": res.finalized_by,
+        "finalizer_name": res.finalizer.name if res.finalizer else "",
+        "finalized_at": res.finalized_at.isoformat() if res.finalized_at else "",
     }

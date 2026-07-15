@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,12 +152,60 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    skills: Mapped[List["Skill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    skill_assessments: Mapped[List["SkillAssessment"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    allotment_preferences: Mapped[List["AllotmentPreference"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    allotment_result: Mapped[Optional["AllotmentResult"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        uselist=False,
+        foreign_keys="[AllotmentResult.user_id]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
 
     def __str__(self) -> str:
         return f"{self.name} (@{self.corpus_username})"
+
+
+class Skill(Base):
+    """Skill tag added by an intern to their profile."""
+
+    __tablename__ = "skills"
+
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    proficiency: Mapped[Optional[str]] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="skills",
+    )
+
+    def __repr__(self) -> str:
+        return f"<Skill(user_id={self.user_id}, name='{self.name}')>"
 
 
 Member = User
@@ -305,3 +353,118 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Skill Assessment (from #104) ──────────────────────────────────────────────
+
+
+class SkillAssessment(Base):
+    """Baseline/final skill assessment for an intern."""
+
+    __tablename__ = "skill_assessments"
+    __table_args__ = (UniqueConstraint("user_id", "skill_name", "phase", name="uq_skill_assessment_user_name_phase"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    skill_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[str] = mapped_column(String(20), nullable=False)
+    phase: Mapped[str] = mapped_column(String(10), nullable=False)
+    assessed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="skill_assessments")
+
+    def __repr__(self) -> str:
+        return f"<SkillAssessment(user_id={self.user_id}, skill_name='{self.skill_name}', phase='{self.phase}')>"
+
+
+# ── Project/Opening Bank Allotment Models (from #119) ─────────────────────────
+
+
+class ProjectOpening(Base):
+    """A project opening for merit/preference-based allotment."""
+
+    __tablename__ = "project_openings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    required_skills: Mapped[Optional[dict | list]] = mapped_column(JSON, nullable=True)
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    # Relationships
+    batch: Mapped["Batch"] = relationship()
+    creator: Mapped[Optional["User"]] = relationship(foreign_keys=[created_by])
+    preferences: Mapped[List["AllotmentPreference"]] = relationship(
+        back_populates="opening", cascade="all, delete-orphan"
+    )
+    results: Mapped[List["AllotmentResult"]] = relationship(back_populates="opening")
+
+    def __repr__(self) -> str:
+        return f"<ProjectOpening(id={self.id}, title='{self.title}', capacity={self.capacity})>"
+
+
+class AllotmentPreference(Base):
+    """Intern's preference rank for project openings."""
+
+    __tablename__ = "allotment_preferences"
+    __table_args__ = (UniqueConstraint("user_id", "opening_id", name="uq_allotment_preference_user_opening"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    opening_id: Mapped[int] = mapped_column(
+        ForeignKey("project_openings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="allotment_preferences")
+    opening: Mapped["ProjectOpening"] = relationship(back_populates="preferences")
+
+    def __repr__(self) -> str:
+        return f"<AllotmentPreference(user_id={self.user_id}, opening_id={self.opening_id}, rank={self.rank})>"
+
+
+class AllotmentResult(Base):
+    """Final allotment result for an intern."""
+
+    __tablename__ = "allotment_results"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    opening_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("project_openings.id"),
+        nullable=True,
+    )
+    matched_preference_rank: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    skill_fit_score: Mapped[Optional[float]] = mapped_column(Numeric(5, 2), nullable=True)
+    finalized_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    finalized_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="allotment_result", foreign_keys=[user_id])
+    opening: Mapped[Optional["ProjectOpening"]] = relationship(back_populates="results", foreign_keys=[opening_id])
+    finalizer: Mapped[Optional["User"]] = relationship(foreign_keys=[finalized_by])
+
+    def __repr__(self) -> str:
+        return f"<AllotmentResult(user_id={self.user_id}, opening_id={self.opening_id})>"
