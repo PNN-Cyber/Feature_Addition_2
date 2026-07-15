@@ -16,12 +16,14 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 from app.routers import (
     auth,
     batches,
+    breadth,
     compliance,
     corpus,
     leaderboard,
     me,
     mentor_access,
     mentor_groups,
+    moodle,
     selector,
     standup,
     teams,
@@ -65,6 +67,14 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {
+        "name": "Breadth",
+        "description": "Contribution-breadth metrics for the intern dashboard (issue #105 and its sub-issues).",
+    },
+    {
+        "name": "Moodle",
+        "description": "learning.swecha.org (Moodle) training-phase data — login and per-course completion/grades.",
+    },
 ]
 
 
@@ -183,6 +193,8 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(breadth.router, prefix="/api/breadth")
+app.include_router(moodle.router, prefix="/api/v1/moodle")
 
 
 @app.get("/api/health")
