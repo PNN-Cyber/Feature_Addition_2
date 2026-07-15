@@ -6,6 +6,7 @@ from app.dependencies import get_current_user, get_db, get_gitlab_client
 
 # pyrefly: ignore [missing-import]
 from app.schemas.hackathon import (
+    HackathonContributionsResponse,
     HackathonLeaderboardResponse,
     HackathonListResponse,
     HackathonLocationPayload,
@@ -27,6 +28,7 @@ from app.schemas.hackathon import (
     HackathonUpdatePayload,
 )
 from internship_activity_tracker.application import (
+    hackathon_contribution_service,
     hackathon_location_service,
     hackathon_project_service,
     hackathon_series_service,
@@ -598,3 +600,32 @@ def unlink_project(
     current_user: User = Depends(get_current_user),
 ):
     hackathon_project_service.unlink_project(db, current_user, hackathon_id, project_id)
+
+
+# ── contributions ──
+
+
+@router.get(
+    "/{hackathon_id}/projects/{project_id}/contributions",
+    response_model=HackathonContributionsResponse,
+    summary="Contribution %",
+    description=(
+        "Get contribution breakdown and percentage for each team member linked to a hackathon project. "
+        "Contributions are scoped to the hackathon date range."
+    ),
+    responses={**_401, **_404},
+)
+def get_contributions(
+    hackathon_id: int,
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    gl_client: GitLabClient = Depends(get_gitlab_client),
+):
+    return hackathon_contribution_service.get_contributions(
+        db,
+        gl_client,
+        current_user,
+        hackathon_id,
+        project_id,
+    )

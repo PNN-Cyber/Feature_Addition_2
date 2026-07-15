@@ -250,3 +250,21 @@ class HackathonProjectRecord(BaseModel):
     project_path: str
     team_members: list[str] = []
     created_at: datetime
+
+
+class ContributorEntry(BaseModel):
+    username: str
+    commits: int = 0
+    mrs: int = 0
+    issues: int = 0
+    raw_score: float = 0.0
+    percentage: float = 0.0
+
+
+class HackathonContributionsResponse(BaseModel):
+    hackathon_id: int
+    project_id: int
+    project_path: str
+    start_date: datetime
+    end_date: datetime
+    members: list[ContributorEntry]
