@@ -1,4 +1,4 @@
-"""add hackathon, phases, registrations, and submissions tables
+"""add hackathon, phases, registrations, submissions, and submission files tables
 
 Revision ID: 20261027_000001
 Revises: 20261026_000001
@@ -8,7 +8,6 @@ Create Date: 2026-10-27 00:00:00
 from __future__ import annotations
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
 
 from alembic import op
 
@@ -57,7 +56,9 @@ def upgrade() -> None:
         sa.Column("registered_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.create_index(op.f("ix_hackathon_registrations_id"), "hackathon_registrations", ["id"], unique=False)
-    op.create_index(op.f("ix_hackathon_registrations_hackathon_id"), "hackathon_registrations", ["hackathon_id"], unique=False)
+    op.create_index(
+        op.f("ix_hackathon_registrations_hackathon_id"), "hackathon_registrations", ["hackathon_id"], unique=False
+    )
     op.create_index(op.f("ix_hackathon_registrations_user_id"), "hackathon_registrations", ["user_id"], unique=False)
     op.create_unique_constraint("uq_hackathon_registration", "hackathon_registrations", ["hackathon_id", "user_id"])
 
@@ -69,20 +70,42 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("team_id", sa.Integer(), sa.ForeignKey("teams.id", ondelete="SET NULL"), nullable=True),
         sa.Column("submitted_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
-        sa.Column("file_urls", JSONB(), nullable=True),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("score", sa.Float(), nullable=True),
         sa.Column("evaluator_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("evaluated_at", sa.DateTime(), nullable=True),
     )
     op.create_index(op.f("ix_hackathon_submissions_id"), "hackathon_submissions", ["id"], unique=False)
-    op.create_index(op.f("ix_hackathon_submissions_hackathon_id"), "hackathon_submissions", ["hackathon_id"], unique=False)
+    op.create_index(
+        op.f("ix_hackathon_submissions_hackathon_id"), "hackathon_submissions", ["hackathon_id"], unique=False
+    )
     op.create_index(op.f("ix_hackathon_submissions_phase_id"), "hackathon_submissions", ["phase_id"], unique=False)
     op.create_index(op.f("ix_hackathon_submissions_user_id"), "hackathon_submissions", ["user_id"], unique=False)
     op.create_unique_constraint("uq_hackathon_phase_submission", "hackathon_submissions", ["phase_id", "user_id"])
 
+    op.create_table(
+        "hackathon_submission_files",
+        sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
+        sa.Column(
+            "submission_id",
+            sa.Integer(),
+            sa.ForeignKey("hackathon_submissions.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("file_url", sa.String(), nullable=False),
+        sa.Column("order", sa.Integer(), nullable=False, server_default="0"),
+    )
+    op.create_index(op.f("ix_hackathon_submission_files_id"), "hackathon_submission_files", ["id"], unique=False)
+    op.create_index(
+        op.f("ix_hackathon_submission_files_submission_id"),
+        "hackathon_submission_files",
+        ["submission_id"],
+        unique=False,
+    )
+
 
 def downgrade() -> None:
+    op.drop_table("hackathon_submission_files")
     op.drop_table("hackathon_submissions")
     op.drop_table("hackathon_registrations")
     op.drop_table("hackathon_phases")

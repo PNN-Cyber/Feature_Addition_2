@@ -27,7 +27,6 @@ from datetime import date, datetime
 from typing import List, Optional
 
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -349,7 +348,9 @@ class HackathonPhase(Base):
     __tablename__ = "hackathon_phases"
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    hackathon_id: Mapped[int] = mapped_column(ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -372,7 +373,9 @@ class HackathonRegistration(Base):
     __table_args__ = (UniqueConstraint("hackathon_id", "user_id", name="uq_hackathon_registration"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    hackathon_id: Mapped[int] = mapped_column(ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
     registered_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
@@ -392,14 +395,15 @@ class HackathonSubmission(Base):
     __table_args__ = (UniqueConstraint("phase_id", "user_id", name="uq_hackathon_phase_submission"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    hackathon_id: Mapped[int] = mapped_column(ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     phase_id: Mapped[int] = mapped_column(
         ForeignKey("hackathon_phases.id", ondelete="CASCADE"), nullable=False, index=True
     )
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
     submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
-    file_urls: Mapped[Optional[dict]] = mapped_column(JSONB)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     score: Mapped[Optional[float]] = mapped_column(Float)
     evaluator_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -410,6 +414,27 @@ class HackathonSubmission(Base):
     user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
     evaluator: Mapped[Optional["User"]] = relationship("User", foreign_keys=[evaluator_id])
     team: Mapped[Optional["Team"]] = relationship("Team")
+    files: Mapped[List["HackathonSubmissionFile"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", order_by="HackathonSubmissionFile.order"
+    )
 
     def __repr__(self) -> str:
         return f"<HackathonSubmission(phase_id={self.phase_id}, user_id={self.user_id}, score={self.score})>"
+
+
+class HackathonSubmissionFile(Base):
+    """A single file attached to a hackathon submission."""
+
+    __tablename__ = "hackathon_submission_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathon_submissions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    file_url: Mapped[str] = mapped_column(String, nullable=False)
+    order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    submission: Mapped["HackathonSubmission"] = relationship(back_populates="files")
+
+    def __repr__(self) -> str:
+        return f"<HackathonSubmissionFile(submission_id={self.submission_id}, file_url='{self.file_url}')>"
