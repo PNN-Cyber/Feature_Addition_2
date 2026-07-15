@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Hackathon,
+    HackathonPhase,
     MentorBatch,
     MentorGroup,
     Team,
@@ -93,4 +95,33 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def hackathon_phase_to_dict(phase: HackathonPhase) -> dict:
+    return {
+        "id": phase.id,
+        "hackathon_id": phase.hackathon_id,
+        "name": phase.name,
+        "description": phase.description,
+        "order": phase.order,
+        "submission_deadline": phase.submission_deadline,
+        "max_score": phase.max_score,
+    }
+
+
+def hackathon_to_dict(hackathon: Hackathon) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "max_team_size": hackathon.max_team_size,
+        "status": hackathon.status,
+        "created_by": hackathon.created_by,
+        "created_at": hackathon.created_at,
+        "updated_at": hackathon.updated_at,
+        "phases": [hackathon_phase_to_dict(p) for p in hackathon.phases],
+        "participant_count": len(hackathon.registrations),
     }
