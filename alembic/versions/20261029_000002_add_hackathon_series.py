@@ -1,7 +1,7 @@
 """add hackathon_series table and series_id to hackathons
 
-Revision ID: 20261029_000001
-Revises: 20261028_000001
+Revision ID: 20261029_000002
+Revises: 20261029_000001
 Create Date: 2026-10-29 00:00:00
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "20261029_000001"
-down_revision = "20261028_000001"
+revision = "20261029_000002"
+down_revision = "20261029_000001"
 branch_labels = None
 depends_on = None
 
