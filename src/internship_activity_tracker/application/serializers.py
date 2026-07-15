@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    DepartmentalCoordinator,
     MentorBatch,
     MentorGroup,
     Team,
@@ -54,6 +55,11 @@ def user_to_dict(user: User) -> dict:
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+        "departmental_coordinator_batch_ids": [
+            designation.batch_id
+            for designation in user.departmental_coordinator_designations
+            if designation.revoked_at is None
+        ],
     }
 
 
@@ -93,4 +99,20 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def departmental_coordinator_to_dict(designation: DepartmentalCoordinator) -> dict:
+    return {
+        "id": designation.id,
+        "user_id": designation.user_id,
+        "user_name": designation.user.name if designation.user else "",
+        "user_username": designation.user.corpus_username if designation.user else "",
+        "batch_id": designation.batch_id,
+        "batch_name": designation.batch.name if designation.batch else "",
+        "assigned_by": designation.assigned_by,
+        "assigned_by_name": designation.assigner.name if designation.assigner else "",
+        "assigned_at": designation.assigned_at.isoformat(),
+        "revoked_at": designation.revoked_at.isoformat() if designation.revoked_at else "",
+        "is_active": designation.revoked_at is None,
     }

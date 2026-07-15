@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    departmental_coordinators,
     leaderboard,
     me,
     mentor_access,
@@ -51,6 +52,10 @@ _TAGS = [
     },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
+    {
+        "name": "Departmental Coordinators",
+        "description": "Batch-scoped mentor designations for aggregate visibility and coordination.",
+    },
     {
         "name": "Compliance",
         "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
@@ -177,6 +182,7 @@ app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
+app.include_router(departmental_coordinators.router, prefix="/api/departmental-coordinators")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")

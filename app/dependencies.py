@@ -187,7 +187,14 @@ def get_mentor_allowed_batch_ids(user: User = Depends(get_current_user)) -> list
     if user.role == "admin":
         return None
     if user.role == "mentor":
-        return [assignment.batch_id for assignment in user.mentor_batches]
+        return sorted(
+            {assignment.batch_id for assignment in user.mentor_batches}
+            | {
+                designation.batch_id
+                for designation in user.departmental_coordinator_designations
+                if designation.revoked_at is None
+            }
+        )
     return [user.batch_id] if user.batch_id else []
 
 
@@ -202,7 +209,14 @@ def get_allowed_gitlab_usernames(
     from internship_activity_tracker.infrastructure.models import User as DbUser
 
     if user.role == "mentor":
-        batch_ids = [assignment.batch_id for assignment in user.mentor_batches]
+        batch_ids = sorted(
+            {assignment.batch_id for assignment in user.mentor_batches}
+            | {
+                designation.batch_id
+                for designation in user.departmental_coordinator_designations
+                if designation.revoked_at is None
+            }
+        )
         rows = db.scalars(select(DbUser).where(DbUser.batch_id.in_(batch_ids))).all() if batch_ids else []
         return [row.gitlab_username for row in rows if row.gitlab_username]
     if user.gitlab_username:

@@ -1,11 +1,49 @@
 from __future__ import annotations
 
+import dateutil.parser
+
 from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.infrastructure.ehrs.client import EhrsClient
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
 
 
 def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
     return total_commits * 1 + merged_mrs * 5 + total_mrs * 2 + issues_closed * 3
+
+
+def _date_param(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        return dateutil.parser.isoparse(value).date().isoformat()
+    except Exception:
+        return value[:10]
+
+
+def _identity_email(user: dict | None) -> str:
+    if not user:
+        return ""
+    return (user.get("email") or "").strip() or (user.get("global_email") or "").strip()
+
+
+def _fetch_ehrs_signal(email: str, *, since: str | None, until: str | None) -> dict:
+    if not email:
+        return {"sessions": 0, "badges": 0, "warning": "missing_email"}
+    try:
+        activity = EhrsClient().fetch_volunteer_activity(
+            email,
+            start_date=_date_param(since),
+            end_date=_date_param(until),
+        )
+    except Exception:
+        return {"sessions": 0, "badges": 0, "warning": "ehrs_fetch_failed"}
+    visits = [v for v in activity.get("visits", []) if isinstance(v, dict) and v.get("attendance")]
+    badges = [b for b in activity.get("badges", []) if isinstance(b, dict)]
+    return {
+        "sessions": len(visits),
+        "badges": len(badges),
+        "warning": activity.get("identity_warning"),
+    }
 
 
 def _build_member_row(result: dict) -> dict:
@@ -48,6 +86,24 @@ def _build_member_row(result: dict) -> dict:
     }
 
 
+def _apply_org_activity_signal(row: dict, ehrs_signal: dict | None) -> dict:
+    sessions = int((ehrs_signal or {}).get("sessions") or 0)
+    badges = int((ehrs_signal or {}).get("badges") or 0)
+    sources: list[str] = []
+    if row.get("total_commits") or row.get("mr_created") or row.get("issues_raised"):
+        sources.append("gitlab")
+    if sessions:
+        sources.append("ehrs_medical_camp")
+
+    row["ehrs_volunteer_sessions"] = sessions
+    row["ehrs_volunteer_badges"] = badges
+    row["ehrs_identity_warning"] = (ehrs_signal or {}).get("warning")
+    row["org_activity_sources"] = sources
+    row["org_activity_count"] = len(sources)
+    row["contribution_breadth"] = len(sources)
+    return row
+
+
 def _aggregate_totals(member_rows: list[dict]) -> dict:
     totals = {
         "total_commits": 0,
@@ -61,6 +117,9 @@ def _aggregate_totals(member_rows: list[dict]) -> dict:
         "issues_raised": 0,
         "issues_closed": 0,
         "issues_assigned": 0,
+        "ehrs_volunteer_sessions": 0,
+        "ehrs_volunteer_badges": 0,
+        "org_activity_count": 0,
         "team_score": 0,
     }
     for row in member_rows:
@@ -75,6 +134,9 @@ def _aggregate_totals(member_rows: list[dict]) -> dict:
         totals["issues_raised"] += row.get("issues_raised", 0)
         totals["issues_closed"] += row.get("issues_closed", 0)
         totals["issues_assigned"] += row.get("issues_assigned", 0)
+        totals["ehrs_volunteer_sessions"] += row.get("ehrs_volunteer_sessions", 0)
+        totals["ehrs_volunteer_badges"] += row.get("ehrs_volunteer_badges", 0)
+        totals["org_activity_count"] += row.get("org_activity_count", 0)
         totals["team_score"] += row.get("score", 0)
     return totals
 
@@ -121,6 +183,7 @@ def analyze_teams(
 
         user_map = user_service.get_users_by_usernames(session, usernames)
         overrides: dict = {}
+        ehrs_signals: dict[str, dict] = {}
         for username in usernames:
             user = user_map.get(username)
             if user:
@@ -131,6 +194,7 @@ def analyze_teams(
                         "override_email": global_email,
                         "override_username": global_username,
                     }
+                ehrs_signals[username] = _fetch_ehrs_signal(_identity_email(user), since=since, until=until)
 
         try:
             raw_results = batch_engine.process_batch_users(
@@ -143,7 +207,11 @@ def analyze_teams(
         except Exception as exc:
             raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
 
-        member_rows = [_build_member_row(result) for result in raw_results if result]
+        member_rows = [
+            _apply_org_activity_signal(_build_member_row(result), ehrs_signals.get(result.get("username", "")))
+            for result in raw_results
+            if result
+        ]
         member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
         team_results.append(
             {

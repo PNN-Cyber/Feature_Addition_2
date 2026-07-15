@@ -5,7 +5,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from internship_activity_tracker.application.access import can_access_batch, require_admin
+from internship_activity_tracker.application.access import can_access_batch, mentor_visible_batch_ids, require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import batch_to_dict, team_to_dict, user_to_dict
 from internship_activity_tracker.infrastructure.models import Batch, Team, User
@@ -16,7 +16,7 @@ def list_batches(session: Session, actor: User) -> list[dict]:
     if actor.role == "admin":
         return [batch_to_dict(row) for row in rows]
     if actor.role == "mentor":
-        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
+        allowed = set(mentor_visible_batch_ids(session, actor))
         rows = [row for row in rows if row.id in allowed]
     return [batch_to_dict(row) for row in rows]
 

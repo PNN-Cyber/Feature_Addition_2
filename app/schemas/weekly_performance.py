@@ -50,9 +50,17 @@ class CorpusDailyData(BaseModel):
     audio_urls: List[Dict[str, Any]] = Field(default=[], description="Standup audio recordings submitted on this day.")
 
 
+class EhrsDailyData(BaseModel):
+    volunteer_sessions: List[Dict[str, Any]] = Field(
+        default=[], description="Medical-camp volunteer sessions from EHRS."
+    )
+    badges: List[Dict[str, Any]] = Field(default=[], description="Volunteer badges earned in EHRS.")
+
+
 class DailyData(BaseModel):
     gitlab: GitLabDailyData
     corpus: CorpusDailyData
+    ehrs: EhrsDailyData = Field(default_factory=EhrsDailyData)
 
 
 class WeeklyActivityResponse(BaseModel):
@@ -66,6 +74,11 @@ class WeeklyActivityResponse(BaseModel):
     # pyrefly: ignore [no-matching-overload]
     total_weekly_time: int = Field(default=0, description="Total time logged across the week (seconds).", example=36000)
     audio_fetched: bool = Field(default=False, description="True if standup audio data was fetched from Corpus.")
+    ehrs_fetched: bool = Field(default=False, description="True if EHRS volunteer activity was fetched.")
+    ehrs_identity_warning: Optional[str] = Field(
+        default=None,
+        description="Set when the intern's EHRS account could not be resolved from User.email/global_email.",
+    )
     commits: List[Dict[str, Any]] = Field(
         default=[], description="Full commit list for the week (only when include_commits=true)."
     )

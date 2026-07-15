@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.exceptions import ForbiddenError
-from internship_activity_tracker.infrastructure.models import MentorBatch, User
+from internship_activity_tracker.infrastructure.models import DepartmentalCoordinator, MentorBatch, User
 
 VALID_ROLES = {"intern", "mentor", "admin"}
 
@@ -25,9 +25,25 @@ def mentor_batch_ids(session: Session, user: User) -> list[int]:
     return [row[0] for row in rows]
 
 
+def departmental_coordinator_batch_ids(session: Session, user: User) -> list[int]:
+    if user.role != "mentor":
+        return []
+    rows = session.execute(
+        select(DepartmentalCoordinator.batch_id).where(
+            DepartmentalCoordinator.user_id == user.id,
+            DepartmentalCoordinator.revoked_at.is_(None),
+        )
+    ).all()
+    return [row[0] for row in rows]
+
+
+def mentor_visible_batch_ids(session: Session, user: User) -> list[int]:
+    return sorted(set(mentor_batch_ids(session, user)) | set(departmental_coordinator_batch_ids(session, user)))
+
+
 def can_access_batch(session: Session, user: User, batch_id: int) -> bool:
     if user.role == "admin":
         return True
     if user.role == "mentor":
-        return batch_id in set(mentor_batch_ids(session, user))
+        return batch_id in set(mentor_visible_batch_ids(session, user))
     return user.batch_id == batch_id

@@ -1,6 +1,6 @@
 # Internship Activity Tracker — Backend
 
-A FastAPI backend that tracks intern activity and performance by integrating with [Swecha's Corpus](https://corpus.swecha.org) identity platform and a self-hosted GitLab instance. It aggregates GitLab data (commits, merge requests, issues, time logs) and standup records to give mentors and admins a unified view of their interns.
+A FastAPI backend that tracks intern activity and performance by integrating with [Swecha's Corpus](https://corpus.swecha.org) identity platform, a self-hosted GitLab instance, and EHRS medical-camp volunteer evidence. It aggregates GitLab data (commits, merge requests, issues, time logs), standup records, and medical-camp volunteer participation to give mentors and admins a unified view of their interns.
 
 ---
 
@@ -26,8 +26,9 @@ A FastAPI backend that tracks intern activity and performance by integrating wit
 - **GitLab compliance checking** — per-user profile, commit, MR, issue, and pipeline data fetched directly from GitLab and scored for compliance.
 - **Real-time batch analytics stream** — SSE stream that pushes per-intern GitLab metrics as they are fetched (profile, commits, or combined).
 - **Standup tracking** — daily/weekly standup status and analytics pulled from the Corpus API, with per-session caching and manual refresh.
-- **Weekly performance reports** — aggregate a single intern's or a full batch's GitLab activity for any date range.
-- **Leaderboard** — rank teams by GitLab activity for mentor/admin dashboards.
+- **Weekly performance reports** — aggregate a single intern's or a full batch's GitLab, Corpus, and EHRS volunteer activity for any date range.
+- **EHRS volunteer evidence** — live-fetches medical-camp volunteer signup, attendance, login/logout times, camp date/location, and badges; patient and clinical data are out of scope.
+- **Leaderboard** — rank teams by GitLab activity and expose org-activity breadth signals for mentor/admin dashboards.
 - **CSV import** — bulk-import interns from a CSV file into any batch.
 
 ---
@@ -55,8 +56,8 @@ A FastAPI backend that tracks intern activity and performance by integrating wit
 │  └───────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
          ↕                               ↕
-   Corpus API                      GitLab instance
- (auth, standups)          (code.swecha.org by default)
+   Corpus API             GitLab instance             EHRS
+ (auth, standups)   (code.swecha.org default)   (volunteer camps)
 ```
 
 The codebase follows a layered architecture:
@@ -80,6 +81,8 @@ users           — intern / mentor / admin accounts
 team_memberships — full join/leave history (rows are never deleted)
 mentor_batches  — many-to-many: which batches a mentor can access
 ```
+
+External activity data from GitLab, Corpus, and EHRS is fetched live with short in-memory caches and is not persisted in tracker tables.
 
 **User roles**
 
@@ -147,6 +150,9 @@ Create a `.env` file in the project root. All variables are optional unless mark
 | Variable | Default | Description |
 |---|---|---|
 | `CORPUS_BASE_URL` | `https://api.corpus.swecha.org` | Corpus API base URL |
+| `EHRS_BASE_URL` | `https://ehrs.swecha.org` | EHRS medical-camp API base URL |
+| `EHRS_TOKEN` | — | Optional read-only EHRS token for volunteer participation lookup |
+| `EHRS_USERNAME` / `EHRS_EMAIL` / `EHRS_PASSWORD` | — | Optional EHRS service-account login fallback when token auth is unavailable |
 | `GITLAB_URL` | `https://code.swecha.org` | GitLab instance URL |
 | `GITLAB_TOKEN` | — | Fallback GitLab personal access token (used when no user session token is present) |
 | `GITLAB_CLIENT_ID` | — | **(Required for OAuth)** GitLab OAuth application client ID |
@@ -215,7 +221,7 @@ uv run ruff check .
 uv run ruff format --check
 
 # Type check (pyrefly)
-uv run pyrefly
+uv run pyrefly check
 
 # Pre-commit (all checks above in one command)
 uv run pre-commit run --all-files
