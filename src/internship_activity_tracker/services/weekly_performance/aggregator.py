@@ -345,7 +345,11 @@ async def aggregate_intern_data_async(
             "activity_timestamps": day_timestamps,
             "events_by_hour": dict(combined_events),
         }
-        daily_data[date_str] = DailyData(gitlab=gitlab_data, corpus={"audio_urls": []})
+        daily_data[date_str] = DailyData(
+            gitlab=gitlab_data,
+            corpus={"audio_urls": []},
+            ehrs={"camps": []},
+        )
         total_weekly_time += daily_times.get(date_str, 0)
 
     logger.debug("[Aggregator] Done for %s, total_weekly_time=%d", intern_name, total_weekly_time)

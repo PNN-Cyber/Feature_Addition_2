@@ -9,6 +9,7 @@ from app.dependencies import (
     get_db,
     get_gitlab_client,
     get_optional_corpus_token,
+    get_optional_ehrs_token,
     require_mentor_or_admin,
 )
 
@@ -42,12 +43,14 @@ def get_single_intern_weekly(
     body: WeeklyPerformanceRequest,
     current_user: User = Depends(get_current_user),
     corpus_token: str = Depends(get_corpus_token),
+    ehrs_token: str | None = Depends(get_optional_ehrs_token),
     client=Depends(get_gitlab_client),
 ) -> WeeklyActivityResponse:
     return weekly_performance_service.get_single_weekly_activity(
         current_user,
         client,
         corpus_token,
+        ehrs_token=ehrs_token,
         start_date=body.start_date,
         end_date=body.end_date,
         include_commits=body.include_commits,
@@ -75,6 +78,7 @@ def get_batch_weekly(
     current_user: User = Depends(require_mentor_or_admin),
     allowed_usernames: list[str] | None = Depends(get_allowed_gitlab_usernames),
     corpus_token: str | None = Depends(get_optional_corpus_token),
+    ehrs_token: str | None = Depends(get_optional_ehrs_token),
 ) -> list[WeeklyActivityResponse]:
     return weekly_performance_service.get_batch_weekly_activity(
         db,
@@ -85,5 +89,6 @@ def get_batch_weekly(
         end_date=body.end_date,
         allowed_usernames=allowed_usernames,
         corpus_token=corpus_token,
+        ehrs_token=ehrs_token,
         include_commits=body.include_commits,
     )

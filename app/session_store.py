@@ -19,6 +19,7 @@ SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "lax")
 class SessionData:
     corpus_token: str = ""
     corpus_username: str = ""
+    ehrs_token: str = ""
     gitlab_token: str = ""
     gitlab_url: str = ""
     gitlab_user: dict[str, Any] = field(default_factory=dict)
