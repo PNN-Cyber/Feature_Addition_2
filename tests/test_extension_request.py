@@ -132,7 +132,7 @@ class TestReviewExtensionRequest:
         assert reviewed["comments"] == "Approved for 8 weeks"
 
         # Check target user extended_until
-        assert intern.extended_until == reviewed["requested_end_date"]
+        assert intern.extended_until == reviewed["requested_end_date"]  # pyrefly: ignore [missing-attribute]
         assert intern.extended_until == "2025-10-26"  # 2025-08-31 + 56 days
 
     def test_mentor_rejects_request_does_not_update_user(self, session):
@@ -150,7 +150,7 @@ class TestReviewExtensionRequest:
         reviewed = extension_request_service.review_request(session, mentor, req_res["id"], review_payload)
 
         assert reviewed["status"] == "rejected"
-        assert intern.extended_until is None
+        assert intern.extended_until is None  # pyrefly: ignore [missing-attribute]
 
     def test_intern_cannot_review(self, session):
         admin = _make_user(session, "Admin", "admin")

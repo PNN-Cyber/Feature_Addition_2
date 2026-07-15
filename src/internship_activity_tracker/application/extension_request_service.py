@@ -39,7 +39,7 @@ def create_request(session: Session, actor: User, payload: dict) -> dict:
     if pending_exists is not None:
         raise ConflictError("There is already a pending extension request.")
 
-    current_end_date = actor.extended_until or actor.batch.end_date
+    current_end_date = actor.extended_until or actor.batch.end_date  # pyrefly: ignore [missing-attribute]
     try:
         current_dt = datetime.date.fromisoformat(current_end_date)
     except ValueError as exc:
@@ -89,7 +89,7 @@ def review_request(session: Session, actor: User, request_id: int, payload: dict
     if action == "approve":
         req.status = "approved"
         # Update user extended_until
-        req.user.extended_until = req.requested_end_date
+        req.user.extended_until = req.requested_end_date  # pyrefly: ignore [missing-attribute]
     else:
         req.status = "rejected"
 
