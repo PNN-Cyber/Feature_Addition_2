@@ -6,7 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.exceptions import AppError, ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import worklog_to_dict
 from internship_activity_tracker.infrastructure.models import User, WorkLog
 
@@ -101,3 +101,31 @@ def delete_worklog(session: Session, actor: User, worklog_id: int) -> None:
 
     session.delete(worklog)
     session.flush()
+
+
+def approve_worklog(session: Session, actor: User, worklog_id: int) -> dict:
+    if actor.role != "intern":
+        raise ForbiddenError("Only interns can self-approve worklogs.")
+
+    worklog = session.scalar(select(WorkLog).where(WorkLog.id == worklog_id))
+    if worklog is None:
+        raise NotFoundError("Worklog not found.")
+
+    if worklog.user_id != actor.id:
+        raise ForbiddenError("You cannot modify another user's worklog.")
+
+    if worklog.status == "self_approved":
+        raise ConflictError("Worklog is already self-approved.")
+
+    if worklog.status != "draft":
+        raise ForbiddenError("Only draft worklogs can be self-approved.")
+
+    if worklog.log_date > date.today():
+        raise AppError("Cannot self-approve a worklog for a future date.", status_code=400)
+
+    now = datetime.now()
+    worklog.status = "self_approved"
+    worklog.self_approved_at = now
+    worklog.updated_at = now
+    session.flush()
+    return worklog_to_dict(worklog)

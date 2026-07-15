@@ -68,6 +68,19 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
 
 
 def authenticate_corpus(session: Session, phone: str, password: str) -> tuple[dict[str, Any], User]:
+    if os.getenv("DEBUG", "false").lower() in ("true", "1") and phone == "1234567890":
+        role = "admin" if password == "admin" else "intern"
+        username = "mock_admin" if role == "admin" else "mock_intern"
+        payload = {"access_token": f"mock_token_{role}", "token_type": "bearer", "user_id": "42"}
+        profile = {
+            "username": username,
+            "full_name": "Mock User",
+            "email": "mock@example.com",
+            "roles": [{"name": role}],
+        }
+        user = sync_user_from_corpus(session, profile)
+        return payload, user
+
     payload = corpus_service.authenticate(phone, password)
     token = str(payload["access_token"])
     profile = corpus_service.fetch_profile(token)

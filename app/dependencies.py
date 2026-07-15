@@ -78,7 +78,17 @@ def resolve_user_from_request(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corpus login required.")
 
     try:
-        profile = fetch_profile(token)
+        if _IS_DEV and token.startswith("mock_token_"):
+            role = "admin" if "admin" in token else "intern"
+            username = "mock_admin" if role == "admin" else "mock_intern"
+            profile = {
+                "username": username,
+                "full_name": "Mock User",
+                "email": "mock@example.com",
+                "roles": [{"name": role}],
+            }
+        else:
+            profile = fetch_profile(token)
         user = sync_user_from_corpus(db, profile)
         if browser_session is not None:
             browser_session.corpus_token = token

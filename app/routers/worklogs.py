@@ -101,3 +101,19 @@ def delete_worklog(
 ):
     worklog_service.delete_worklog(db, current_user, worklog_id)
     return
+
+
+@router.post(
+    "/{worklog_id}/self-approve",
+    response_model=WorkLogRecord,
+    summary="Self-Approve WorkLog Entry",
+    description="Self-approve a worklog entry. Only allowed for the intern's own entries, for today or a past date.",
+    responses={**_401, **_403, **_404, 409: {"description": "Worklog is already self-approved."}},
+)
+def self_approve_worklog(
+    worklog_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = worklog_service.approve_worklog(db, current_user, worklog_id)
+    return WorkLogRecord(**result)

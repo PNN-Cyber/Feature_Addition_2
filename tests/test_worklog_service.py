@@ -8,8 +8,9 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError
+from internship_activity_tracker.application.exceptions import AppError, ConflictError, ForbiddenError
 from internship_activity_tracker.application.worklog_service import (
+    approve_worklog,
     create_worklog,
     delete_worklog,
     list_worklogs,
@@ -136,3 +137,46 @@ class TestWorkLogService:
 
         with pytest.raises(ForbiddenError, match="Only draft worklogs can be deleted"):
             delete_worklog(session, intern, log["id"])
+
+    def test_self_approve_worklog_success(self, session):
+        intern = _make_user(session, "Intern", "intern")
+        log = create_worklog(session, intern, log_date=date(2026, 7, 6), summary="Task to approve")
+
+        res = approve_worklog(session, intern, log["id"])
+        assert res["status"] == "self_approved"
+        assert res["self_approved_at"] is not None
+
+        # Verify read-only: updates are blocked
+        with pytest.raises(ForbiddenError, match="Only draft worklogs can be edited"):
+            update_worklog(session, intern, log["id"], summary="Try edit")
+
+        # Verify read-only: deletes are blocked
+        with pytest.raises(ForbiddenError, match="Only draft worklogs can be deleted"):
+            delete_worklog(session, intern, log["id"])
+
+    def test_self_approve_already_approved_raises_conflict(self, session):
+        intern = _make_user(session, "Intern", "intern")
+        log = create_worklog(session, intern, log_date=date(2026, 7, 6), summary="Task to approve")
+
+        approve_worklog(session, intern, log["id"])
+
+        with pytest.raises(ConflictError, match="already self-approved"):
+            approve_worklog(session, intern, log["id"])
+
+    def test_self_approve_future_date_raises_bad_request(self, session):
+        from datetime import timedelta
+
+        intern = _make_user(session, "Intern", "intern")
+        future_date = date.today() + timedelta(days=1)
+        log = create_worklog(session, intern, log_date=future_date, summary="Future task")
+
+        with pytest.raises(AppError, match="Cannot self-approve a worklog for a future date"):
+            approve_worklog(session, intern, log["id"])
+
+    def test_self_approve_other_user_worklog_raises_forbidden(self, session):
+        intern1 = _make_user(session, "Intern1", "intern")
+        intern2 = _make_user(session, "Intern2", "intern")
+        log = create_worklog(session, intern1, log_date=date(2026, 7, 6), summary="Task to approve")
+
+        with pytest.raises(ForbiddenError, match="You cannot modify another user's worklog"):
+            approve_worklog(session, intern2, log["id"])

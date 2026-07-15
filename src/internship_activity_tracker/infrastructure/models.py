@@ -328,6 +328,7 @@ class WorkLog(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    self_approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="worklogs")
 

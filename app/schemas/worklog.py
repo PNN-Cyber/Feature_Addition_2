@@ -48,6 +48,7 @@ class WorkLogRecord(BaseModel):
     summary: str = Field(..., json_schema_extra={"example": "Worked on worklog data model."})
     hours_spent: Optional[float] = Field(default=None, json_schema_extra={"example": 4.5})
     status: str = Field(..., json_schema_extra={"example": "draft"})
+    self_approved_at: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-07-06T18:42:10"})
     created_at: str = Field(..., json_schema_extra={"example": "2026-07-06T18:42:10"})
     updated_at: str = Field(..., json_schema_extra={"example": "2026-07-06T18:42:10"})
 

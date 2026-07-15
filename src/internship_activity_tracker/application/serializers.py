@@ -105,6 +105,7 @@ def worklog_to_dict(worklog: WorkLog) -> dict:
         "summary": worklog.summary,
         "hours_spent": float(worklog.hours_spent) if worklog.hours_spent is not None else None,
         "status": worklog.status,
+        "self_approved_at": worklog.self_approved_at.isoformat() if worklog.self_approved_at is not None else None,
         "created_at": worklog.created_at.isoformat(),
         "updated_at": worklog.updated_at.isoformat(),
     }
