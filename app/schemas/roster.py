@@ -284,3 +284,49 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class DeadlineInterventionPayload(BaseModel):
+    intern_id: int = Field(..., description="Intern who needs correction support.", json_schema_extra={"example": 12})
+    deadline_type: str = Field(
+        ...,
+        description="Deadline category such as standup, worklog_self_approval, leave_prior_intimation, or hours_pacing.",
+        json_schema_extra={"example": "standup"},
+    )
+    reason: str = Field(
+        ...,
+        min_length=1,
+        description="Why this intervention is being opened.",
+        json_schema_extra={"example": "Missed standups for three consecutive days."},
+    )
+
+
+class DeadlineInterventionResolvePayload(BaseModel):
+    resolution_note: Optional[str] = Field(
+        default=None,
+        description="Mentor/admin note explaining how the intervention was resolved.",
+        json_schema_extra={"example": "Intern resumed daily standups this week."},
+    )
+
+
+class DeadlineInterventionRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    intern_id: int = Field(..., json_schema_extra={"example": 12})
+    intern_name: str = Field(default="", json_schema_extra={"example": "Alice Intern"})
+    intern_username: str = Field(default="", json_schema_extra={"example": "alice123"})
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2026"})
+    deadline_type: str = Field(..., json_schema_extra={"example": "standup"})
+    reason: str = Field(..., json_schema_extra={"example": "Missed standups for three consecutive days."})
+    status: str = Field(..., json_schema_extra={"example": "open"})
+    created_by: int = Field(..., json_schema_extra={"example": 3})
+    created_by_name: str = Field(default="", json_schema_extra={"example": "Mentor"})
+    acknowledged_at: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-07-06T10:00:00+00:00"})
+    resolved_at: Optional[str] = Field(default=None, json_schema_extra={"example": "2026-07-07T10:00:00+00:00"})
+    resolution_note: str = Field(default="", json_schema_extra={"example": "Intern corrected the pattern."})
+    created_at: str = Field(..., json_schema_extra={"example": "2026-07-06T09:00:00+00:00"})
+    updated_at: str = Field(..., json_schema_extra={"example": "2026-07-06T09:00:00+00:00"})
+
+
+class DeadlineInterventionListResponse(BaseModel):
+    interventions: list[DeadlineInterventionRecord] = Field(default_factory=list)

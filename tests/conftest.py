@@ -31,6 +31,7 @@ _DB_AVAILABLE = _db_reachable()
 
 _DB_DEPENDENT_MODULES = {
     "test_application_services.py",
+    "test_deadline_intervention_service.py",
     "test_mentor_access_service.py",
     "test_mentor_groups.py",
     "test_seed_service.py",
