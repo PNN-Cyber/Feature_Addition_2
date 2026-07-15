@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    readme,
     selector,
     standup,
     teams,
@@ -65,6 +66,7 @@ _TAGS = [
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
+    {"name": "Readme", "description": "Discover and read README documents from GitLab projects."},
 ]
 
 
@@ -183,6 +185,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(readme.router, prefix="/api/readmes")
 
 
 @app.get("/api/health")
