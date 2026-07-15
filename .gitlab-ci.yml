@@ -2,6 +2,7 @@ image: ghcr.io/astral-sh/uv:python3.13-bookworm-slim
 
 variables:
   UV_PROJECT_ENVIRONMENT: .venv
+  UV_PYTHON: "3.13"
   RUFF_OUTPUT_FORMAT: gitlab
   GIT_STRATEGY: clone
   GIT_SUBMODULE_STRATEGY: recursive
@@ -22,7 +23,8 @@ before_script:
   - command -v apk && apk add --no-cache git curl || true
   - command -v uv || curl -LsSf https://astral.sh/uv/install.sh | sh
   - export PATH="$HOME/.local/bin:$PATH"
-  - uv sync --group dev
+  - uv python install 3.13
+  - uv sync --python 3.13 --group dev
 
 stages:
   - lint
