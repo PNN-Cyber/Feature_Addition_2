@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,44 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluationRating ──────────────────────────────────────────────────
+
+
+VALID_PARAMETER_KEYS: frozenset[str] = frozenset({"writes_effectively"})
+VALID_RATINGS: frozenset[str] = frozenset({"needs_improvement", "satisfactory", "good", "excellent"})
+
+PARAMETER_LABELS: dict[str, str] = {
+    "writes_effectively": "Writes effectively",
+}
+
+
+class SupervisorEvaluationRating(Base):
+    """
+    A single parameter rating within a supervisor evaluation for an intern.
+
+    One row per (intern, parameter_key) pair — each parameter is scored
+    independently.  The mentor rates the intern on a 4-point scale.
+    """
+
+    __tablename__ = "supervisor_evaluation_ratings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    mentor_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id"), nullable=False, index=True)
+    parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+
+    __table_args__ = (UniqueConstraint("intern_id", "parameter_key", name="uq_supervisor_eval_intern_parameter"),)
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    mentor: Mapped["User"] = relationship("User", foreign_keys=[mentor_id])
+    batch: Mapped["Batch"] = relationship("Batch")
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluationRating(intern_id={self.intern_id}, key='{self.parameter_key}', rating='{self.rating}')>"
