@@ -17,6 +17,14 @@ from internship_activity_tracker.services.weekly_performance.aggregator import (
 
 _IST = timezone(timedelta(hours=5, minutes=30))
 
+DEFAULT_SUGGESTED_GRADE_WEIGHTS = {
+    "punctuality": 0.25,
+    "worklog_maintenance": 0.25,
+    "faculty_evaluation": 0.20,
+    "mentor_evaluation": 0.20,
+    "reciprocity_ratio": 0.10,
+}
+
 
 def _corpus_ist_hour(created_at: str) -> int | None:
     """Return IST hour from a corpus created_at timestamp (assumed UTC if no tz info)."""
@@ -29,6 +37,64 @@ def _corpus_ist_hour(created_at: str) -> int | None:
         return dt.astimezone(_IST).hour
     except Exception:
         return None
+
+
+def _clamp_score(value: float | int | None) -> float:
+    if value is None:
+        return 0.0
+    return min(max(float(value), 0.0), 100.0)
+
+
+def _reciprocity_score(reciprocity_ratio: float | int | None) -> float:
+    if reciprocity_ratio is None:
+        return 0.0
+    ratio = float(reciprocity_ratio)
+    if ratio <= 1:
+        return _clamp_score(ratio * 100)
+    return _clamp_score(ratio)
+
+
+def compute_suggested_grade(
+    *,
+    punctuality: float | int | None,
+    worklog_maintenance: float | int | None,
+    faculty_evaluation: float | int | None,
+    mentor_evaluation: float | int | None,
+    reciprocity_ratio: float | int | None,
+    weights: dict[str, float] | None = None,
+) -> dict:
+    """Compute the composite grade suggestion from documented weighted inputs.
+
+    Inputs are 0-100 scores except `reciprocity_ratio`, which is read from
+    review_reciprocity_stats as a 0-1 ratio and converted to a 0-100 score.
+    Product weights are centralized here so they can be changed without
+    touching callers; the current implementation assigns reciprocity 10%.
+    """
+    configured_weights = dict(DEFAULT_SUGGESTED_GRADE_WEIGHTS)
+    if weights:
+        configured_weights.update(weights)
+
+    total_weight = sum(weight for weight in configured_weights.values() if weight > 0)
+    if total_weight <= 0:
+        raise ValueError("At least one suggested grade weight must be positive.")
+
+    normalized_weights = {
+        name: max(weight, 0.0) / total_weight for name, weight in configured_weights.items()
+    }
+    components = {
+        "punctuality": _clamp_score(punctuality),
+        "worklog_maintenance": _clamp_score(worklog_maintenance),
+        "faculty_evaluation": _clamp_score(faculty_evaluation),
+        "mentor_evaluation": _clamp_score(mentor_evaluation),
+        "reciprocity_ratio": _reciprocity_score(reciprocity_ratio),
+    }
+    score = sum(components[name] * normalized_weights.get(name, 0.0) for name in components)
+
+    return {
+        "score": round(score, 2),
+        "components": components,
+        "weights": normalized_weights,
+    }
 
 
 def _apply_corpus_hour(day: DailyData, entry: dict) -> None:

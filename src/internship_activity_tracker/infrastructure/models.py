@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -144,11 +144,23 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), index=True)
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
+    )
+    faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        remote_side=[id],
+        foreign_keys=[faculty_id],
+        back_populates="assigned_interns",
+    )
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        foreign_keys="[User.faculty_id]",
+        back_populates="faculty",
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
@@ -305,3 +317,60 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# -- WorklogDailyEntry --------------------------------------------------------
+
+
+class WorklogDailyEntry(Base):
+    """
+    Daily worklog row self-approved by an intern before faculty weekly review.
+    """
+
+    __tablename__ = "worklog_daily_entries"
+    __table_args__ = (UniqueConstraint("user_id", "work_date", name="uq_worklog_daily_entry_user_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    work_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    self_approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+    def __repr__(self) -> str:
+        return f"<WorklogDailyEntry(user_id={self.user_id}, work_date={self.work_date}, status={self.status})>"
+
+
+# -- WorklogFacultyApproval ---------------------------------------------------
+
+
+class WorklogFacultyApproval(Base):
+    """
+    Weekly approval performed by an intern's assigned faculty member.
+
+    Invariants
+    ──────────
+    • One row per (user_id, week_start_date) enforced by unique constraint.
+    • `user_id` cascades on delete so approvals are removed when a user is removed.
+    """
+
+    __tablename__ = "worklog_faculty_approvals"
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start_date", name="uq_faculty_approval_week"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    week_start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    approved_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    approver: Mapped["User"] = relationship("User", foreign_keys=[approved_by])
+
+    def __repr__(self) -> str:
+        return f"<WorklogFacultyApproval(user_id={self.user_id}, week_start_date={self.week_start_date}, status={self.status})>"
