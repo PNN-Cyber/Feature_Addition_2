@@ -34,21 +34,37 @@ _409 = {409: {"description": "Validation failed."}}
     "",
     response_model=HackathonListResponse,
     summary="List Hackathons",
-    description="List hackathons. Optionally filter by status. Includes registration status for the current user.",
+    description=(
+        "List hackathons. Filterable by status (active/upcoming/past/completed/draft/cancelled), "
+        "batch_id. Paginated with 20 per page."
+    ),
 )
 def list_hackathons(
-    status: str | None = Query(default=None, description="Filter by status (draft/active/completed/cancelled)."),
+    status: str | None = Query(default=None, description="Filter: active/upcoming/past/completed/draft/cancelled."),
+    batch_id: int | None = Query(default=None, description="Scope to a batch."),
+    page: int = Query(default=1, ge=1, description="Page number."),
+    per_page: int = Query(default=20, ge=1, le=100, description="Items per page."),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return hackathon_service.list_hackathons(db, current_user, status=status)
+    return hackathon_service.list_hackathons(
+        db,
+        current_user,
+        status=status,
+        batch_id=batch_id,
+        page=page,
+        per_page=per_page,
+    )
 
 
 @router.get(
     "/{hackathon_id}",
     response_model=HackathonRecord,
     summary="Get Hackathon",
-    description="Get full hackathon detail including phases and participant count.",
+    description=(
+        "Get full hackathon detail including phases with remaining time and submission status, "
+        "participant count, and the current user's registration status."
+    ),
     responses={**_404},
 )
 def get_hackathon(
@@ -77,6 +93,7 @@ def create_hackathon(
         current_user,
         name=payload.name,
         description=payload.description,
+        batch_id=payload.batch_id,
         start_date=payload.start_date,
         end_date=payload.end_date,
         max_team_size=payload.max_team_size,
@@ -107,6 +124,7 @@ def update_hackathon(
         hackathon_id=hackathon_id,
         name=payload.name,
         description=payload.description,
+        batch_id=payload.batch_id,
         start_date=payload.start_date,
         end_date=payload.end_date,
         max_team_size=payload.max_team_size,

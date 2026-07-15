@@ -3,10 +3,13 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+# ── payloads ──
+
 
 class HackathonPayload(BaseModel):
     name: str = Field(..., description="Hackathon name.", json_schema_extra={"example": "Summer Hackathon 2026"})
     description: Optional[str] = Field(default=None, description="Description of the hackathon.")
+    batch_id: Optional[int] = Field(default=None, description="Optional batch association.")
     start_date: datetime = Field(..., description="Start date/time.")
     end_date: datetime = Field(..., description="End date/time.")
     max_team_size: int = Field(default=1, ge=1, description="Maximum participants per team.")
@@ -15,6 +18,7 @@ class HackathonPayload(BaseModel):
 class HackathonUpdatePayload(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
+    batch_id: Optional[int] = None
     start_date: Optional[datetime] = None
     end_date: Optional[datetime] = None
     max_team_size: Optional[int] = Field(default=None, ge=1)
@@ -37,6 +41,19 @@ class HackathonPhaseUpdatePayload(BaseModel):
     max_score: Optional[float] = Field(default=None, gt=0)
 
 
+class HackathonSubmissionPayload(BaseModel):
+    file_urls: Optional[list[str]] = Field(default=None, description="URLs to submitted files.")
+    notes: Optional[str] = None
+
+
+class HackathonScorePayload(BaseModel):
+    score: float = Field(..., gt=0, description="Score awarded for this submission.")
+    notes: Optional[str] = None
+
+
+# ── records ──
+
+
 class HackathonPhaseRecord(BaseModel):
     id: int
     hackathon_id: int
@@ -45,12 +62,17 @@ class HackathonPhaseRecord(BaseModel):
     order: int
     submission_deadline: datetime
     max_score: float
+    remaining_time: Optional[str] = Field(default=None, description="Human-readable time until deadline.")
+    submission_status: Optional[str] = Field(
+        default=None, description="Current user's status: submitted / scored / none"
+    )
 
 
 class HackathonRecord(BaseModel):
     id: int
     name: str
     description: Optional[str] = None
+    batch_id: Optional[int] = None
     start_date: datetime
     end_date: datetime
     max_team_size: int
@@ -60,12 +82,14 @@ class HackathonRecord(BaseModel):
     updated_at: Optional[datetime] = None
     phases: list[HackathonPhaseRecord] = []
     participant_count: int = 0
+    is_registered: bool = False
 
 
 class HackathonListRecord(BaseModel):
     id: int
     name: str
     description: Optional[str] = None
+    batch_id: Optional[int] = None
     start_date: datetime
     end_date: datetime
     status: str
@@ -77,6 +101,9 @@ class HackathonListRecord(BaseModel):
 class HackathonListResponse(BaseModel):
     hackathons: list[HackathonListRecord]
     total: int
+    page: int
+    per_page: int
+    total_pages: int
 
 
 class HackathonRegistrationRecord(BaseModel):
@@ -85,16 +112,6 @@ class HackathonRegistrationRecord(BaseModel):
     user_id: int
     team_id: Optional[int] = None
     registered_at: datetime
-
-
-class HackathonSubmissionPayload(BaseModel):
-    file_urls: Optional[list[str]] = Field(default=None, description="URLs to submitted files.")
-    notes: Optional[str] = None
-
-
-class HackathonScorePayload(BaseModel):
-    score: float = Field(..., gt=0, description="Score awarded for this submission.")
-    notes: Optional[str] = None
 
 
 class HackathonSubmissionRecord(BaseModel):
