@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload, joinedload
+from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin, require_role
-from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError, ForbiddenError
+from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import (
     hackathon_list_to_dict,
     hackathon_phase_to_dict,
@@ -89,9 +89,7 @@ def list_hackathons(
     actor: User,
     status: str | None = None,
 ) -> dict:
-    query = select(Hackathon).options(
-        selectinload(Hackathon.phases), selectinload(Hackathon.registrations)
-    )
+    query = select(Hackathon).options(selectinload(Hackathon.phases), selectinload(Hackathon.registrations))
     if status:
         if status not in STATUSES:
             raise ConflictError(f"status must be one of: {', '.join(STATUSES)}.")
@@ -403,7 +401,9 @@ def score_submission(
     phase = _load_phase(session, hackathon_id, phase_id)
 
     sub = session.scalar(
-        select(HackathonSubmission).options(selectinload(HackathonSubmission.files)).where(
+        select(HackathonSubmission)
+        .options(selectinload(HackathonSubmission.files))
+        .where(
             HackathonSubmission.id == submission_id,
             HackathonSubmission.phase_id == phase_id,
             HackathonSubmission.hackathon_id == hackathon_id,
@@ -432,24 +432,21 @@ def get_leaderboard(
     actor: User,
     hackathon_id: int,
 ) -> dict:
-    hackathon = _load_hackathon(session, hackathon_id)
+    _load_hackathon(session, hackathon_id)
 
-    subs = (
-        session.execute(
-            select(
-                HackathonSubmission.user_id,
-                func.coalesce(func.sum(HackathonSubmission.score), 0),
-                func.count(HackathonSubmission.id),
-            )
-            .where(
-                HackathonSubmission.hackathon_id == hackathon_id,
-                HackathonSubmission.score.isnot(None),
-            )
-            .group_by(HackathonSubmission.user_id)
-            .order_by(func.sum(HackathonSubmission.score).desc())
+    subs = session.execute(
+        select(
+            HackathonSubmission.user_id,
+            func.coalesce(func.sum(HackathonSubmission.score), 0),
+            func.count(HackathonSubmission.id),
         )
-        .all()
-    )
+        .where(
+            HackathonSubmission.hackathon_id == hackathon_id,
+            HackathonSubmission.score.isnot(None),
+        )
+        .group_by(HackathonSubmission.user_id)
+        .order_by(func.sum(HackathonSubmission.score).desc())
+    ).all()
 
     user_ids = [row[0] for row in subs]
     users = {u.id: u for u in session.scalars(select(User).where(User.id.in_(user_ids))).all()} if user_ids else {}

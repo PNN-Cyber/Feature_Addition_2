@@ -521,7 +521,10 @@ def test_submit_work(session, admin, intern):
     register_for_hackathon(session, intern, created["id"])
 
     sub = submit_work(
-        session, intern, hackathon_id=created["id"], phase_id=phase["id"],
+        session,
+        intern,
+        hackathon_id=created["id"],
+        phase_id=phase["id"],
         file_urls=["https://example.com/submit.pdf"],
         notes="My submission",
     )
@@ -656,7 +659,8 @@ def test_score_submission(session, admin, intern):
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
 
     result = score_submission(
-        session, admin,
+        session,
+        admin,
         hackathon_id=created["id"],
         phase_id=phase["id"],
         submission_id=sub["id"],
@@ -686,7 +690,8 @@ def test_score_submission_exceeds_max(session, admin, intern):
 
     with pytest.raises(ConflictError, match="cannot exceed"):
         score_submission(
-            session, admin,
+            session,
+            admin,
             hackathon_id=created["id"],
             phase_id=phase["id"],
             submission_id=sub["id"],
@@ -708,7 +713,8 @@ def test_score_submission_not_found(session, admin):
 
     with pytest.raises(NotFoundError):
         score_submission(
-            session, admin,
+            session,
+            admin,
             hackathon_id=created["id"],
             phase_id=phase["id"],
             submission_id=9999,
@@ -732,7 +738,8 @@ def test_score_submission_mentor_can_score(session, admin, mentor, intern):
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
 
     result = score_submission(
-        session, mentor,
+        session,
+        mentor,
         hackathon_id=created["id"],
         phase_id=phase["id"],
         submission_id=sub["id"],
@@ -759,7 +766,8 @@ def test_score_submission_forbidden_for_intern(session, admin, intern, intern2):
 
     with pytest.raises(ForbiddenError):
         score_submission(
-            session, intern2,
+            session,
+            intern2,
             hackathon_id=created["id"],
             phase_id=phase["id"],
             submission_id=sub["id"],
@@ -788,7 +796,8 @@ def test_get_leaderboard(session, admin, intern):
         register_for_hackathon(session, u, created["id"])
         sub = submit_work(session, u, hackathon_id=created["id"], phase_id=phase["id"])
         score_submission(
-            session, admin,
+            session,
+            admin,
             hackathon_id=created["id"],
             phase_id=phase["id"],
             submission_id=sub["id"],

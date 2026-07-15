@@ -279,10 +279,7 @@ def submit_work(
     "/{hackathon_id}/phases/{phase_id}/submissions",
     response_model=list[HackathonSubmissionRecord],
     summary="List Submissions",
-    description=(
-        "List submissions for a phase. Admins and mentors see all submissions; "
-        "interns see only their own."
-    ),
+    description=("List submissions for a phase. Admins and mentors see all submissions; interns see only their own."),
     responses={**_401, **_404},
 )
 def list_submissions(
