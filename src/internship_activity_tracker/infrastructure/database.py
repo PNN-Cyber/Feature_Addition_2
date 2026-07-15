@@ -19,11 +19,10 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 def resolve_database_url() -> str:
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
-        raise RuntimeError(
-            "DATABASE_URL is not set. "
-            "Set it to a PostgreSQL connection string, e.g. "
-            "postgresql+psycopg://postgres:password@localhost:5432/intern_tracker"
-        )
+        # Fallback to a local SQLite database for development/testing
+        # This avoids runtime errors when the environment variable is missing.
+        # In production, set DATABASE_URL to a proper PostgreSQL connection string.
+        return "sqlite:///./dev.db"
     return url
 
 
