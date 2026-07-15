@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,130 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# src/internship_activity_tracker/infrastructure/models.py
+
+# Add these new models at the bottom of the file
+
+# ── Hackathon ──────────────────────────────────────────────────────────────────
+
+
+class Hackathon(Base):
+    """
+    A hackathon event tracked by the system.
+
+    Features:
+    - Tracks basic metadata (name, description, dates)
+    - Auto-calculates status based on current date
+    - Links to teams and submissions
+    - Searchable and filterable
+    """
+
+    __tablename__ = "hackathons"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    description: Mapped[Optional[str]] = mapped_column(String(2000))
+    start_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    end_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    max_teams: Mapped[Optional[int]] = mapped_column(Integer)
+    max_participants: Mapped[Optional[int]] = mapped_column(Integer)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO datetime
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO datetime
+    created_by: Mapped[Optional[int]] = mapped_column(Integer)  # user.id (no FK)
+
+    # Relationships
+    teams: Mapped[List["HackathonTeam"]] = relationship(back_populates="hackathon", cascade="all, delete-orphan")
+    submissions: Mapped[List["HackathonSubmission"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
+
+    @property
+    def status(self) -> str:
+        """Auto-calculate status based on current date."""
+        from datetime import date
+
+        today = date.today()
+        start = date.fromisoformat(self.start_date)
+        end = date.fromisoformat(self.end_date)
+
+        if today < start:
+            return "upcoming"
+        elif today > end:
+            return "completed"
+        else:
+            return "ongoing"
+
+    def __repr__(self) -> str:
+        return f"<Hackathon(name='{self.name}', status='{self.status}')>"
+
+
+# ── HackathonTeam ─────────────────────────────────────────────────────────────
+
+
+class HackathonTeam(Base):
+    """A team participating in a hackathon."""
+
+    __tablename__ = "hackathon_teams"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    team_lead_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    # Relationships
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="teams")
+    team_lead: Mapped[Optional["User"]] = relationship("User", foreign_keys=[team_lead_id])
+    members: Mapped[List["HackathonTeamMember"]] = relationship(back_populates="team", cascade="all, delete-orphan")
+    submissions: Mapped[List["HackathonSubmission"]] = relationship(back_populates="team", cascade="all, delete-orphan")
+
+
+# ── HackathonTeamMember ──────────────────────────────────────────────────────
+
+
+class HackathonTeamMember(Base):
+    """Members of a hackathon team."""
+
+    __tablename__ = "hackathon_team_members"
+    __table_args__ = (UniqueConstraint("team_id", "user_id", name="uq_hackathon_team_member"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathon_teams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    joined_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    team: Mapped["HackathonTeam"] = relationship(back_populates="members")
+    user: Mapped["User"] = relationship("User")
+
+
+# ── HackathonSubmission ──────────────────────────────────────────────────────
+
+
+class HackathonSubmission(Base):
+    """A submission for a hackathon."""
+
+    __tablename__ = "hackathon_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    team_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathon_teams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(2000))
+    repository_url: Mapped[Optional[str]] = mapped_column(String(500))
+    demo_url: Mapped[Optional[str]] = mapped_column(String(500))
+    score: Mapped[Optional[float]] = mapped_column(Float)
+    submitted_at: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="submissions")
+    team: Mapped["HackathonTeam"] = relationship(back_populates="submissions")
