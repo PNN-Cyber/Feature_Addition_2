@@ -2,10 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_current_user, get_db, get_gitlab_client
+from app.dependencies import get_current_user, get_db, get_gitlab_client, get_gitlab_identity
 
 # pyrefly: ignore [missing-import]
-from app.schemas.project import ProjectListResponse, ProjectPayload, ProjectRecord
+from app.schemas.project import (
+    AvailableProjectsResponse,
+    ProjectListResponse,
+    ProjectPayload,
+    ProjectRecord,
+)
 from internship_activity_tracker.application import project_service
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure.models import User
@@ -54,6 +59,20 @@ def create_project(
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+@router.get(
+    "/available",
+    response_model=AvailableProjectsResponse,
+    summary="List Available GitLab Projects",
+    description="Fetch all GitLab projects available to the current user from their linked GitLab account, separated into personal and contributed projects.",
+)
+def available_projects(
+    client=Depends(get_gitlab_client),
+    gitlab_user=Depends(get_gitlab_identity),
+):
+    result = project_service.get_available_projects(client, gitlab_user.get("id"), gitlab_user.get("username"))
+    return AvailableProjectsResponse(**result)
 
 
 @router.get(

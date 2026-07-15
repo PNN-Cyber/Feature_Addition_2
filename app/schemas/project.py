@@ -34,3 +34,16 @@ class ProjectRecord(BaseModel):
 
 class ProjectListResponse(BaseModel):
     projects: list[ProjectRecord]
+
+
+class AvailableProjectRecord(BaseModel):
+    gitlab_project_id: int
+    name: str
+    name_with_namespace: str
+    web_url: str
+    kind: str
+
+
+class AvailableProjectsResponse(BaseModel):
+    personal: list[AvailableProjectRecord]
+    contributed: list[AvailableProjectRecord]

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from internship_activity_tracker.application.access import can_access_batch, require_role
 from internship_activity_tracker.application.exceptions import BadRequestError, ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import project_to_dict
+from internship_activity_tracker.infrastructure.gitlab.projects import get_user_projects
 from internship_activity_tracker.infrastructure.models import Project, User
 
 
@@ -73,6 +74,26 @@ def get_project(session: Session, user: User, project_id: int) -> dict:
     if project is None:
         raise NotFoundError("Project not found.")
     return project_to_dict(project)
+
+
+def get_available_projects(client, gitlab_user_id: int, gitlab_username: str) -> dict:
+    projects = get_user_projects(client, gitlab_user_id, gitlab_username)
+
+    def _to_record(p: dict) -> dict:
+        ns = p.get("namespace", {})
+        kind = "personal" if ns.get("kind") == "user" else "contributed"
+        return {
+            "gitlab_project_id": p["id"],
+            "name": p["name"],
+            "name_with_namespace": p["name_with_namespace"],
+            "web_url": p["web_url"],
+            "kind": kind,
+        }
+
+    return {
+        "personal": [_to_record(p) for p in projects.get("personal", [])],
+        "contributed": [_to_record(p) for p in projects.get("contributed", [])],
+    }
 
 
 def delete_project(session: Session, user: User, project_id: int) -> None:
