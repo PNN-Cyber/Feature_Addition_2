@@ -53,6 +53,7 @@ def _get_optional_gitlab_client(
     """
     # We import lazily to avoid circular imports
     try:
+        # pyrefly: ignore [missing-import]
         from app.dependencies import get_gitlab_client  # noqa: PLC0415
 
         return get_gitlab_client
