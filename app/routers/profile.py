@@ -24,6 +24,8 @@ from app.schemas.profile import (
     VolunteeringRecord,
     VolunteeringUpdatePayload,
 )
+
+# pyrefly: ignore [missing-import]
 from app.schemas.project import ProjectRecord
 from internship_activity_tracker.application import profile_service
 from internship_activity_tracker.infrastructure.models import User

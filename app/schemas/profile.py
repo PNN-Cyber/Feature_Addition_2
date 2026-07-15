@@ -5,6 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+# pyrefly: ignore [missing-import]
 from app.schemas.project import ProjectRecord
 
 # ── Education ─────────────────────────────────────────────────────────────────
