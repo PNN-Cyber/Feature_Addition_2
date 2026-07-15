@@ -79,7 +79,7 @@ def resolve_user_from_request(
 
     try:
         profile = fetch_profile(token)
-        user = sync_user_from_corpus(db, profile)
+        user = sync_user_from_corpus(db, profile, corpus_token=token)
         if browser_session is not None:
             browser_session.corpus_token = token
             browser_session.corpus_username = user.corpus_username

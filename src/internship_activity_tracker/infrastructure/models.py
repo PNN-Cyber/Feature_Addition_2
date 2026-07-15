@@ -21,12 +21,16 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  institutions     — local mirror of Corpus's Institution records
+                       • id matches Corpus's institution UUID directly
+                       • synced lazily on first sight of an unrecognized
+                         users.institution_id — never manually entered
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -129,7 +133,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     corpus_username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
-    institution_id: Mapped[Optional[str]] = mapped_column(String, index=True)
+    institution_id: Mapped[Optional[str]] = mapped_column(String, ForeignKey("institutions.id"), index=True)
     institution_name: Mapped[Optional[str]] = mapped_column(String)
 
     # ── User-provided ─────────────────────────────────────────────────────────
@@ -150,6 +154,7 @@ class User(Base):
         back_populates="members",
         foreign_keys=[team_id],
     )
+    institution: Mapped[Optional["Institution"]] = relationship()
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
 
@@ -305,3 +310,43 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Institution ───────────────────────────────────────────────────────────────
+
+
+class Institution(Base):
+    """
+    Local mirror of a Corpus Institution record.
+
+    Design decisions
+    ────────────────
+    • id is NOT a locally-generated key — it is Corpus's own institution UUID,
+      copied verbatim. This table is a cache, never a second source of truth.
+    • Rows are created lazily (application/institution_service.py) the first
+      time a User logs in with an institution_id not yet cached locally —
+      never entered manually.
+    • district / college_type / management_type / medium mirror Corpus's own
+      enum value sets but are stored as plain strings, consistent with how
+      the rest of this codebase avoids DB-level enum types.
+    """
+
+    __tablename__ = "institutions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    university_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    college_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    academic_stream: Mapped[Optional[str]] = mapped_column(String(100))
+    district: Mapped[Optional[str]] = mapped_column(String(50))
+    address: Mapped[Optional[str]] = mapped_column(String(500))
+    code: Mapped[Optional[int]] = mapped_column(Integer)
+    college_type: Mapped[Optional[str]] = mapped_column(String(20))
+    management_type: Mapped[Optional[str]] = mapped_column(String(50))
+    medium: Mapped[Optional[str]] = mapped_column(String(20))
+    synced_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<Institution(id='{self.id}', college_name='{self.college_name}')>"
+
+    def __str__(self) -> str:
+        return self.college_name
