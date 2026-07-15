@@ -11,7 +11,39 @@ from typing import Any
 import pytest
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
+from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient, GitLabInstanceUnavailableException
 from internship_activity_tracker.infrastructure.gitlab.users import _gql_user_to_dict
+
+
+class TestGitLabClientResilience:
+    @pytest.mark.asyncio
+    async def test_retries_transient_connection_failures_then_raises_domain_exception(self, monkeypatch) -> None:
+        client = GitLabClient("https://gitlab.example.com", "token")
+
+        class FailingGlabflowClient:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def get(self, path, request_timeout=None):
+                self.calls += 1
+                raise RuntimeError("connection reset by peer")
+
+        failing_gl = FailingGlabflowClient()
+
+        async def fake_ensure_rest_client():
+            return failing_gl
+
+        async def fake_sleep(_delay: float) -> None:
+            return None
+
+        monkeypatch.setattr(client, "_ensure_rest_client", fake_ensure_rest_client)
+        monkeypatch.setattr(client, "_sleep", fake_sleep)
+
+        with pytest.raises(GitLabInstanceUnavailableException) as exc_info:
+            await client._async_get("/projects")
+
+        assert failing_gl.calls == 3
+        assert "connection reset by peer" in str(exc_info.value)
 
 
 class TestParseGid:

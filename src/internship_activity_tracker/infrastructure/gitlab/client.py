@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import random
 import re
 import time
 from datetime import datetime, timezone
@@ -8,7 +9,6 @@ from typing import Any
 
 import glabflow
 import msgspec
-from glabflow._retry import default_retry
 from glabflow.graphql import GraphQLClient as GlabflowGraphQLClient
 from glabflow.graphql.rest_cache import RestCache
 
@@ -49,6 +49,15 @@ _ZERO_ISSUE_ROW: dict[str, Any] = {
 _JSON_DECODER = msgspec.json.Decoder()
 
 
+class GitLabInstanceUnavailableError(RuntimeError):
+    """Raised when GitLab is temporarily unavailable or rate-limiting requests."""
+
+    def __init__(self, message: str, *, endpoint: str | None = None, attempts: int = 0, cause: Exception | None = None):
+        super().__init__(message)
+        self.endpoint = endpoint
+        self.attempts = attempts
+        self.cause = cause
+
 def _decode_json(data) -> Any:
     """Decode JSON bytes or already-parsed data from glabflow."""
     if isinstance(data, (dict, list)):
@@ -80,6 +89,13 @@ class GitLabClient:
         self._last_graphql_init_total_seconds = 0.0
         self._rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
         self._gql_rest_cache: RestCache = RestCache(max_size=500, default_ttl=1800)
+        self._retry_max_attempts = 3
+        self._retry_initial_delay = 0.5
+        self._retry_max_delay = 5.0
+        self._circuit_open = False
+        self._circuit_opened_at = 0.0
+        self._circuit_failure_count = 0
+        self._circuit_reset_timeout = 10.0
         commits.register_rest_cache(self._rest_cache)
 
         # All operations are now bridged to a single, persistent global loop.
@@ -211,6 +227,107 @@ class GitLabClient:
         """Returns the GraphQL client instance."""
         return self._gql
 
+    async def _sleep(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+
+    def _retry_delay(self, attempt: int) -> float:
+        base_delay = min(self._retry_initial_delay * (2 ** (attempt - 1)), self._retry_max_delay)
+        jitter = random.uniform(0.0, 0.25 * base_delay)
+        return base_delay + jitter
+
+    def _should_retry(self, exc: Exception) -> bool:
+        if isinstance(exc, (asyncio.TimeoutError, TimeoutError, ConnectionError, OSError)):
+            return True
+        if isinstance(exc, (glabflow.RateLimitError, glabflow.TransientError, glabflow.ServerError)):
+            return True
+
+        status_code = None
+        for attr in ("status_code", "status", "code"):
+            value = getattr(exc, attr, None)
+            if isinstance(value, int):
+                status_code = value
+                break
+
+        if status_code is None:
+            response = getattr(exc, "response", None)
+            if response is not None:
+                status_code = getattr(response, "status_code", None)
+
+        if isinstance(status_code, int):
+            return status_code in {429, 500, 502, 503, 504}
+
+        message = str(exc).lower()
+        return any(
+            token in message for token in ("429", "too many requests", "rate limit", "timed out", "connection reset")
+        )
+
+    def _circuit_breaker_open(self) -> bool:
+        if not self._circuit_open:
+            return False
+        if time.monotonic() - self._circuit_opened_at >= self._circuit_reset_timeout:
+            self._circuit_open = False
+            self._circuit_failure_count = 0
+            return False
+        return True
+
+    def _record_success(self) -> None:
+        self._circuit_failure_count = 0
+        self._circuit_open = False
+
+    def _record_failure(self) -> None:
+        self._circuit_failure_count += 1
+        if self._circuit_failure_count >= 3:
+            self._circuit_open = True
+            self._circuit_opened_at = time.monotonic()
+
+    async def _execute_with_retry(self, request_fn, *, endpoint: str) -> Any:
+        if self._circuit_breaker_open():
+            raise GitLabInstanceUnavailableError(
+                f"GitLab circuit is open for {endpoint}; backing off before retrying.",
+                endpoint=endpoint,
+                attempts=self._retry_max_attempts,
+            )
+
+        last_exc: Exception | None = None
+        for attempt in range(1, self._retry_max_attempts + 1):
+            try:
+                result = await request_fn()
+                self._record_success()
+                return result
+            except glabflow.NotFoundError:
+                self._record_success()
+                raise
+            except Exception as exc:
+                last_exc = exc
+                self._record_failure()
+                if not self._should_retry(exc) or attempt >= self._retry_max_attempts:
+                    raise GitLabInstanceUnavailableError(
+                        f"GitLab request failed for {endpoint}: {exc}",
+                        endpoint=endpoint,
+                        attempts=attempt,
+                        cause=exc,
+                    ) from exc
+
+                delay = self._retry_delay(attempt)
+                logger.warning(
+                    "GitLab request failed for %s attempt=%d/%d error=%s retrying_in=%.2fs",
+                    endpoint,
+                    attempt,
+                    self._retry_max_attempts,
+                    exc,
+                    delay,
+                )
+                await self._sleep(delay)
+
+        if last_exc is not None:
+            raise GitLabInstanceUnavailableError(
+                f"GitLab request failed for {endpoint}: {last_exc}",
+                endpoint=endpoint,
+                attempts=self._retry_max_attempts,
+                cause=last_exc,
+            ) from last_exc
+        raise GitLabInstanceUnavailableError(f"GitLab request failed for {endpoint}", endpoint=endpoint)
+
     async def _async_get(self, endpoint: str, params: dict | None = None, request_timeout: float | None = None) -> Any:
         """Single GET request via glabflow. Returns decoded JSON."""
         gl = await self._ensure_rest_client()
@@ -229,52 +346,64 @@ class GitLabClient:
 
         sem = self._sem
         if sem is None:
-            return []
+            sem = asyncio.Semaphore(25)
+            self._sem = sem
 
-        @default_retry
         async def _call() -> Any:
+            request_path = path
             async with sem:
-                return await asyncio.create_task(gl.get(path, request_timeout=request_timeout))
+                return await asyncio.create_task(gl.get(request_path, request_timeout=request_timeout))
 
         try:
-            return _decode_json(await _call())
+            return _decode_json(await self._execute_with_retry(_call, endpoint=path))
         except glabflow.NotFoundError:
             return []
+        except GitLabInstanceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"GET {path} failed: {type(e).__name__} - {e}")
-            raise e
+            raise GitLabInstanceUnavailableError(
+                f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
+            ) from e
 
     async def _async_request(self, method, endpoint, params=None):
         """Full HTTP request dispatcher (GET/POST/PUT/DELETE)."""
         gl = await self._ensure_rest_client()
         sem = self._sem
         if sem is None:
-            return []
+            sem = asyncio.Semaphore(25)
+            self._sem = sem
 
         path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
         if path.startswith("/api/v4"):
             path = path[len("/api/v4") :]
 
-        try:
+        async def _call() -> Any:
+            request_path = path
             async with sem:
                 if method.upper() == "GET":
                     if params:
                         from urllib.parse import urlencode
 
                         query = urlencode({k: v for k, v in params.items() if v is not None})
-                        connector = "&" if "?" in path else "?"
-                        path = f"{path}{connector}{query}"
-                    raw = await asyncio.create_task(gl.get(path))
-                elif method.upper() == "POST":
-                    raw = await asyncio.create_task(gl.post(path, **(params or {})))
-                else:
-                    raw = await asyncio.create_task(gl.get(path))
-            return _decode_json(raw)
+                        connector = "&" if "?" in request_path else "?"
+                        request_path = f"{request_path}{connector}{query}"
+                    return await asyncio.create_task(gl.get(request_path))
+                if method.upper() == "POST":
+                    return await asyncio.create_task(gl.post(request_path, **(params or {})))
+                return await asyncio.create_task(gl.get(request_path))
+
+        try:
+            return _decode_json(await self._execute_with_retry(_call, endpoint=path))
         except glabflow.NotFoundError:
             return []
+        except GitLabInstanceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"{method} {path} failed: {type(e).__name__} - {e}")
-            raise e
+            raise GitLabInstanceUnavailableError(
+                f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
+            ) from e
 
     async def _async_get_paginated(self, endpoint, params=None, per_page=100, max_pages=10):
         """Paginated GET using glabflow's paginate() async generator."""
@@ -287,21 +416,30 @@ class GitLabClient:
         all_items: list = []
         p_params = {**(params or {}), "per_page": per_page}
 
-        try:
+        async def _call_paginated() -> list:
             page_count = 0
+            all_pages: list = []
             async for raw_page in gl.paginate(path, ordered=False, **p_params):
                 page_count += 1
                 page_data = _decode_json(raw_page)
                 if isinstance(page_data, list):
-                    all_items.extend(page_data)
+                    all_pages.extend(page_data)
                 elif isinstance(page_data, dict):
-                    all_items.append(page_data)
+                    all_pages.append(page_data)
 
                 if page_count >= max_pages:
                     break
+            return all_pages
+
+        try:
+            return await self._execute_with_retry(_call_paginated, endpoint=path)
+        except GitLabInstanceUnavailableError:
+            raise
         except Exception as e:
             logger.error(f"Paginated GET {path} failed: {type(e).__name__} - {e}")
-            raise e
+            raise GitLabInstanceUnavailableError(
+                f"GitLab request failed for {path}: {e}", endpoint=path, cause=e
+            ) from e
 
         return all_items
 
