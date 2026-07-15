@@ -8,10 +8,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.batch_service import create_batch
-from internship_activity_tracker.application.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
-from internship_activity_tracker.application.project_service import create_project, delete_project, get_project, list_projects
+from internship_activity_tracker.application.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+)
+from internship_activity_tracker.application.project_service import (
+    create_project,
+    delete_project,
+    get_project,
+    list_projects,
+)
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import Project, User
+from internship_activity_tracker.infrastructure.models import MentorBatch, User
 
 TEST_URL = "https://code.swecha.org/tools/gitlab-compliance-checker"
 
@@ -86,7 +96,6 @@ class TestCreateProject:
         batch = _make_batch(session, admin, "Summer 2025")
         mentor = _make_user(session, "Mentor", "mentor")
         session.flush()
-        from internship_activity_tracker.infrastructure.models import MentorBatch
         session.add(MentorBatch(mentor_id=mentor.id, batch_id=batch["id"]))
         session.flush()
         client = _FakeClient()
@@ -138,7 +147,14 @@ class TestCreateProject:
         client = _FakeClient()
 
         with pytest.raises(BadRequestError, match="not reachable"):
-            create_project(session, admin, client, batch["id"], "tools/gitlab-compliance-checker", "https://nonexistent.invalid/project")
+            create_project(
+                session,
+                admin,
+                client,
+                batch["id"],
+                "tools/gitlab-compliance-checker",
+                "https://nonexistent.invalid/project",
+            )
 
 
 class TestListProjects:

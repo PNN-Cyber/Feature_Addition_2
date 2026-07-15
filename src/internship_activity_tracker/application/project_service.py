@@ -6,7 +6,7 @@ import requests
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from internship_activity_tracker.application.access import can_access_batch, require_admin, require_role
+from internship_activity_tracker.application.access import can_access_batch, require_role
 from internship_activity_tracker.application.exceptions import BadRequestError, ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import project_to_dict
 from internship_activity_tracker.infrastructure.models import Project, User
@@ -52,7 +52,9 @@ def create_project(session: Session, user: User, client, batch_id: int, path: st
     if existing:
         raise ConflictError("This project is already linked to the batch.")
 
-    project = Project(batch_id=batch_id, gitlab_project_id=gitlab_project_id, path=canonical_path, deployment_url=deployment_url)
+    project = Project(
+        batch_id=batch_id, gitlab_project_id=gitlab_project_id, path=canonical_path, deployment_url=deployment_url
+    )
     session.add(project)
     session.flush()
     return project_to_dict(project)

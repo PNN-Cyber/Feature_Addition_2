@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -28,7 +28,9 @@ def list_projects(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return ProjectListResponse(projects=[ProjectRecord(**row) for row in project_service.list_projects(db, current_user, batch_id)])
+    return ProjectListResponse(
+        projects=[ProjectRecord(**row) for row in project_service.list_projects(db, current_user, batch_id)]
+    )
 
 
 @router.post(
@@ -46,7 +48,9 @@ def create_project(
 ):
     try:
         return ProjectRecord(
-            **project_service.create_project(db, current_user, client, payload.batch_id, payload.path, payload.deployment_url)
+            **project_service.create_project(
+                db, current_user, client, payload.batch_id, payload.path, payload.deployment_url
+            )
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
