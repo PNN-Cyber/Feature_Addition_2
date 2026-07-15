@@ -10,7 +10,10 @@ from fastapi.responses import JSONResponse
 
 # pyrefly: ignore [missing-import]
 import app._path  # noqa: F401 — sets up sys.path and loads .env before app imports
-from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: ignore [missing-import]
+from app.dependencies import (  # pyrefly: ignore [missing-import]
+    get_optional_current_user,
+    get_optional_gitlab_identity,
+)
 
 # pyrefly: ignore [missing-import]
 from app.routers import (
@@ -187,20 +190,22 @@ app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 
 @app.get("/api/health")
 def health_check(
-    current_user=Depends(get_current_user),
-    gitlab_user=Depends(get_gitlab_identity),
+    current_user=Depends(get_optional_current_user),
+    gitlab_user=Depends(get_optional_gitlab_identity),
 ):
     return {
         "status": "ok",
-        "connected": True,
+        "connected": gitlab_user is not None,
         "gitlab_url": os.getenv("GITLAB_URL", "https://code.swecha.org"),
-        "role": current_user.role,
+        "role": current_user.role if current_user else None,
         "user": {
             "id": gitlab_user.get("id"),
             "username": gitlab_user.get("username"),
             "name": gitlab_user.get("name"),
             "avatar_url": gitlab_user.get("avatar_url"),
-        },
+        }
+        if gitlab_user
+        else None,
     }
 
 

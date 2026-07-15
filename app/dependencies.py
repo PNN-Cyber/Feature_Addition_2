@@ -102,6 +102,22 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None, include_in_schema=False),
+    x_corpus_token: str | None = Header(default=None, include_in_schema=False),
+) -> User | None:
+    """Like get_current_user but returns None instead of raising 401 when no user can be resolved."""
+    try:
+        user, _browser_session = resolve_user_from_request(
+            request, db, authorization=authorization, x_corpus_token=x_corpus_token
+        )
+        return user
+    except HTTPException:
+        return None
+
+
 def get_corpus_token(
     request: Request, authorization: str | None = Header(default=None, include_in_schema=False)
 ) -> str:
@@ -169,6 +185,22 @@ def get_gitlab_identity(request: Request) -> dict:
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def get_optional_gitlab_identity(request: Request) -> dict | None:
+    """Like get_gitlab_identity but returns None instead of raising 401 when GitLab isn't connected."""
+    browser_session = get_session(request)
+    if not browser_session or not browser_session.gitlab_token:
+        return None
+    try:
+        return validate_gitlab_access_token(
+            browser_session.gitlab_url or DEFAULT_GITLAB_URL,
+            browser_session.gitlab_token,
+            is_oauth=browser_session.gitlab_auth_type == "oauth",
+            prefer_rest=True,
+        )
+    except AppError:
+        return None
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
