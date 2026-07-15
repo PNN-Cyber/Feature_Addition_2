@@ -23,11 +23,14 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
+import json
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TEXT, TypeDecorator
 
 from .database import Base
 
@@ -152,6 +155,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    profile_projects: Mapped[List["ProfileProject"]] = relationship(
+        "ProfileProject", back_populates="user", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +311,59 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+class SQLiteCompatibleARRAY(TypeDecorator):
+    impl = TEXT
+    cache_ok = True
+
+    def __init__(self, item_type, *args, **kwargs):
+        self.item_type = item_type
+        super().__init__(*args, **kwargs)
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(PG_ARRAY(self.item_type))
+        else:
+            return dialect.type_descriptor(TEXT())
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            return value
+        return json.dumps(value)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if dialect.name == "postgresql":
+            return value
+        return json.loads(value)
+
+
+# ── ProfileProject ────────────────────────────────────────────────────────────
+
+
+class ProfileProject(Base):
+    """
+    A project created by an intern to showcase their work, optionally linked to GitLab.
+    """
+
+    __tablename__ = "profile_projects"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    tech_stack: Mapped[Optional[List[str]]] = mapped_column(SQLiteCompatibleARRAY(String), nullable=True)
+    project_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    repo_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    gitlab_project_path: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    start_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    end_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+    user: Mapped["User"] = relationship("User", back_populates="profile_projects")
+
+    def __repr__(self) -> str:
+        return f"<ProfileProject(title='{self.title}', user_id={self.user_id})>"
