@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,32 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── CorroborationFlag ─────────────────────────────────────────────────────────
+
+
+class CorroborationFlag(Base):
+    """
+    Corroboration flag for tracking anomalies in intern activity (e.g. standup with no GitLab activity).
+    """
+
+    __tablename__ = "corroboration_flags"
+    __table_args__ = (UniqueConstraint("user_id", "flagged_date", "check_type", name="uq_user_date_check"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    check_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    related_parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    flagged_date: Mapped[date] = mapped_column(Date, nullable=False)
+    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    resolved_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    resolver: Mapped[Optional["User"]] = relationship("User", foreign_keys=[resolved_by])
+
+    def __repr__(self) -> str:
+        return f"<CorroborationFlag(id={self.id}, user_id={self.user_id}, check_type='{self.check_type}', resolved={self.resolved})>"

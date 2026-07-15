@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    CorroborationFlag,
     MentorBatch,
     MentorGroup,
     Team,
@@ -93,4 +94,21 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def corroboration_flag_to_dict(flag: CorroborationFlag) -> dict:
+    return {
+        "id": flag.id,
+        "user_id": flag.user_id,
+        "check_type": flag.check_type,
+        "related_parameter_key": flag.related_parameter_key,
+        "flagged_date": flag.flagged_date.isoformat() if flag.flagged_date else "",
+        "resolved": flag.resolved,
+        "resolution_note": flag.resolution_note or "",
+        "resolved_by": flag.resolved_by,
+        "resolved_at": flag.resolved_at.isoformat() if flag.resolved_at else "",
+        "created_at": flag.created_at.isoformat() if flag.created_at else "",
+        "intern_name": flag.user.name if flag.user else "",
+        "corpus_username": flag.user.corpus_username if flag.user else "",
     }
