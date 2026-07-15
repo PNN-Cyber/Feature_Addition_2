@@ -8,6 +8,8 @@ from app.dependencies import get_current_user, get_db
 from app.schemas.hackathon import (
     HackathonLeaderboardResponse,
     HackathonListResponse,
+    HackathonLocationPayload,
+    HackathonLocationRecord,
     HackathonPayload,
     HackathonPhasePayload,
     HackathonPhaseRecord,
@@ -20,7 +22,7 @@ from app.schemas.hackathon import (
     HackathonSubmissionRecord,
     HackathonUpdatePayload,
 )
-from internship_activity_tracker.application import hackathon_service
+from internship_activity_tracker.application import hackathon_location_service, hackathon_service
 from internship_activity_tracker.infrastructure.models import User
 
 router = APIRouter(tags=["Hackathons"])
@@ -383,3 +385,62 @@ def get_leaderboard(
     current_user: User = Depends(get_current_user),
 ):
     return hackathon_service.get_leaderboard(db, current_user, hackathon_id)
+
+
+# ── locations ──
+
+
+@router.put(
+    "/{hackathon_id}/location",
+    response_model=HackathonLocationRecord,
+    summary="Upsert Location",
+    description="Admin-only. Create or update the physical location for a hackathon.",
+    responses={**_401, **_403, **_404, **_409},
+)
+def upsert_location(
+    hackathon_id: int,
+    payload: HackathonLocationPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_location_service.upsert_location(
+        db,
+        current_user,
+        hackathon_id=hackathon_id,
+        venue_name=payload.venue_name,
+        longitude=payload.longitude,
+        latitude=payload.latitude,
+        address=payload.address,
+    )
+    return HackathonLocationRecord(**result)
+
+
+@router.get(
+    "/{hackathon_id}/location",
+    response_model=HackathonLocationRecord,
+    summary="Get Location",
+    description="Get the physical location for a hackathon.",
+    responses={**_401, **_404},
+)
+def get_location(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_location_service.get_location(db, current_user, hackathon_id)
+    return HackathonLocationRecord(**result)
+
+
+@router.delete(
+    "/{hackathon_id}/location",
+    status_code=204,
+    summary="Delete Location",
+    description="Admin-only. Remove the physical location from a hackathon.",
+    responses={**_401, **_403, **_404},
+)
+def delete_location(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    hackathon_location_service.delete_location(db, current_user, hackathon_id)

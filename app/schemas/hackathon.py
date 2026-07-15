@@ -158,3 +158,21 @@ class HackathonPhaseAnalytics(BaseModel):
 class HackathonAnalyticsResponse(BaseModel):
     hackathon_id: int
     phases: list[HackathonPhaseAnalytics]
+
+
+class HackathonLocationPayload(BaseModel):
+    venue_name: str = Field(
+        ..., description="Venue name.", json_schema_extra={"example": "Building 42, Conference Hall A"}
+    )
+    address: Optional[str] = Field(default=None, description="Full address.")
+    longitude: float = Field(..., ge=-180, le=180, description="Longitude.")
+    latitude: float = Field(..., ge=-90, le=90, description="Latitude.")
+
+
+class HackathonLocationRecord(BaseModel):
+    id: int
+    hackathon_id: int
+    venue_name: str
+    address: Optional[str] = None
+    longitude: float
+    latitude: float

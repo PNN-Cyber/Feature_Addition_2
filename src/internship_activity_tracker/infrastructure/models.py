@@ -26,6 +26,7 @@ Tables
 from datetime import date, datetime, timezone
 from typing import List, Optional
 
+from geoalchemy2 import Geography
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -338,6 +339,9 @@ class Hackathon(Base):
     submissions: Mapped[List["HackathonSubmission"]] = relationship(
         back_populates="hackathon", cascade="all, delete-orphan"
     )
+    location: Mapped[Optional["HackathonLocation"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan", uselist=False
+    )
 
     def __repr__(self) -> str:
         return f"<Hackathon(name='{self.name}', status='{self.status}')>"
@@ -441,3 +445,22 @@ class HackathonSubmissionFile(Base):
 
     def __repr__(self) -> str:
         return f"<HackathonSubmissionFile(submission_id={self.submission_id}, file_url='{self.file_url}')>"
+
+
+class HackathonLocation(Base):
+    """Physical location of a hackathon — venue, address, and coordinates."""
+
+    __tablename__ = "hackathon_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    venue_name: Mapped[str] = mapped_column(String, nullable=False)
+    address: Mapped[Optional[str]] = mapped_column(Text)
+    coordinates: Mapped[Optional[str]] = mapped_column(Geography(geometry_type="POINT", srid=4326))
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="location")
+
+    def __repr__(self) -> str:
+        return f"<HackathonLocation(hackathon_id={self.hackathon_id}, venue='{self.venue_name}')>"
