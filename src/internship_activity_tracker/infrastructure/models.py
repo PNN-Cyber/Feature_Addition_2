@@ -50,6 +50,7 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    projects: Mapped[List["Project"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -549,3 +550,34 @@ class Project(Base):
 
     def __repr__(self) -> str:
         return f"<Project(id={self.gitlab_project_id}, path='{self.path}', batch_id={self.batch_id})>"
+
+
+# ── ExtensionRequest ──────────────────────────────────────────────────────────
+
+
+class ExtensionRequest(Base):
+    """
+    Tracks internship duration extension requests created by interns and
+    reviewed by Incharges (mentors or admins).
+    """
+
+    __tablename__ = "extension_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    requested_weeks: Mapped[int] = mapped_column(Integer, nullable=False)
+    current_end_date: Mapped[str] = mapped_column(String, nullable=False)
+    requested_end_date: Mapped[str] = mapped_column(String, nullable=False)
+    summary_document_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    sop: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", server_default="pending")
+    reviewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    comments: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    submitted_at: Mapped[str] = mapped_column(String, nullable=False)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    reviewer: Mapped[Optional["User"]] = relationship("User", foreign_keys=[reviewed_by])
+
+    def __repr__(self) -> str:
+        return f"<ExtensionRequest(id={self.id}, user_id={self.user_id}, status='{self.status}')>"

@@ -7,6 +7,7 @@ from shapely import wkb
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    ExtensionRequest,
     Hackathon,
     HackathonLocation,
     HackathonPhase,
@@ -300,4 +301,23 @@ def location_to_dict(loc: HackathonLocation) -> dict:
         "address": loc.address,
         "longitude": lng,
         "latitude": lat,
+    }
+
+
+def extension_request_to_dict(req: ExtensionRequest) -> dict:
+    return {
+        "id": req.id,
+        "user_id": req.user_id,
+        "user_name": req.user.name if req.user else "",
+        "requested_weeks": req.requested_weeks,
+        "current_end_date": req.current_end_date,
+        "requested_end_date": req.requested_end_date,
+        "summary_document_id": req.summary_document_id,
+        "sop": req.sop,
+        "status": req.status,
+        "reviewed_by": req.reviewed_by,
+        "reviewed_by_name": req.reviewer.name if req.reviewer else None,
+        "reviewed_at": req.reviewed_at,
+        "comments": req.comments,
+        "submitted_at": req.submitted_at,
     }
