@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,34 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Attendance ────────────────────────────────────────────────────────────────
+
+
+class Attendance(Base):
+    """
+    QR-based attendance record for an intern.
+
+    • Each row represents one day's attendance for a user.
+    • check_in_time is set on QR scan; check_out_time is set when the intern
+      checks out.
+    • qr_token stores the scanned QR payload for audit.
+    • scanned_by_id is set when a mentor scans an intern's QR code.
+    """
+
+    __tablename__ = "attendance"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    check_in_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    check_out_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    qr_token: Mapped[Optional[str]] = mapped_column(String(255))
+    scanned_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    scanned_by: Mapped[Optional["User"]] = relationship("User", foreign_keys=[scanned_by_id])
+
+    def __repr__(self) -> str:
+        return f"<Attendance(user_id={self.user_id}, date={self.date})>"
