@@ -4,6 +4,7 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    SupervisorEvaluation,
     Team,
     TeamMembership,
     User,
@@ -93,4 +94,28 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
+    }
+
+
+def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
+    ratings = {rating.parameter_key: rating.rating for rating in evaluation.ratings}
+    score = 0.0
+    if ratings:
+        points = {"needs_improvement": 1, "satisfactory": 2, "good": 3, "excellent": 4}
+        score = round((sum(points[rating] for rating in ratings.values()) / (len(ratings) * 4)) * 100, 2)
+    return {
+        "id": evaluation.id,
+        "user_id": evaluation.user_id,
+        "intern_name": evaluation.user.name if evaluation.user else "",
+        "intern_username": evaluation.user.corpus_username if evaluation.user else "",
+        "batch_id": evaluation.user.batch_id if evaluation.user else None,
+        "batch_name": evaluation.user.batch.name if evaluation.user and evaluation.user.batch else "",
+        "evaluated_by": evaluation.evaluated_by,
+        "evaluator_name": evaluation.evaluator.name if evaluation.evaluator else "",
+        "evaluator_username": evaluation.evaluator.corpus_username if evaluation.evaluator else "",
+        "overall_performance": evaluation.overall_performance or "",
+        "additional_comments": evaluation.additional_comments or "",
+        "ratings": ratings,
+        "score": score,
+        "evaluated_at": evaluation.evaluated_at.isoformat() if evaluation.evaluated_at else "",
     }
