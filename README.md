@@ -258,14 +258,23 @@ Once saved, Swagger sends both headers automatically on every request. No OAuth 
 ### Seeding data
 
 ```bash
-# Seed the ICFAI 2026 roster into the running PostgreSQL container
+# Seed the ICFAI 2026 roster into the running PostgreSQL container (original script)
 docker exec intern-activity-tracker-api-1 python scripts/seed.py
 
-# Preview what will be seeded without writing to the DB
+# New standalone script (no volume mounts needed)
+docker compose exec api uv run python -m scripts.seed_from_csv_dumps
+
+# Preview what will be seeded without writing to the DB (original script)
 docker exec intern-activity-tracker-api-1 python scripts/seed.py --dry-run
 
-# Outside Docker (uses DATABASE_URL from .env)
+# Preview with new script (dry-run mode is supported)
+docker compose exec api uv run python -m scripts.seed_from_csv_dumps --dry-run
+
+# Outside Docker (uses DATABASE_URL from .env) – original script
 .venv/bin/python scripts/seed.py
+
+# Outside Docker – new script
+.venv/bin/python scripts/seed_from_csv_dumps.py
 ```
 
 ---
