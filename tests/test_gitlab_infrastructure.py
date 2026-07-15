@@ -1351,6 +1351,9 @@ class TestGitLabOAuthFlow:
         from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
+        monkeypatch.setenv("GITLAB_CLIENT_ID", "fake-id")
+        monkeypatch.setenv("GITLAB_CLIENT_SECRET", "fake-secret")
+        monkeypatch.setenv("GITLAB_REDIRECT_URI", "https://code.swecha.org/callback")
         monkeypatch.setattr(auth, "build_gitlab_authorize_url", lambda: ("https://code.swecha.org/oauth", "state-123"))
 
         request = Request({"type": "http", "headers": [], "query_string": b"", "path": "/api/gitlab/login"})
