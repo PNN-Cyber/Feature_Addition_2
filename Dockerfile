@@ -1,8 +1,8 @@
 # Use official Python slim image
 FROM python:3.13-slim
 
-# The uv binary is available as a separate image
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# Pin uv version for reproducible builds
+COPY --from=ghcr.io/astral-sh/uv:0.15.0 /uv /uvx /bin/
 
 # Set work directory
 WORKDIR /app

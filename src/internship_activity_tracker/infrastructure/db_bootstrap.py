@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import logging
+import os
+import time
 from pathlib import Path
 
 from alembic.config import Config
+from alembic.util.exc import CommandError
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import OperationalError
 
 from alembic import command
 
@@ -23,7 +27,19 @@ def _alembic_config() -> Config:
 
 def run_schema_migrations() -> None:
     logger.info("Running Alembic migrations against %s", resolve_database_url())
-    command.upgrade(_alembic_config(), "head")
+    retries = int(os.getenv("DB_MIGRATION_RETRIES", "3"))
+    delay = float(os.getenv("DB_MIGRATION_RETRY_DELAY_SECONDS", "3"))
+    last_exc: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            command.upgrade(_alembic_config(), "head")
+            return
+        except (OperationalError, CommandError) as exc:
+            last_exc = exc
+            logger.warning("Migration attempt %d/%d failed: %s", attempt, retries, exc)
+            if attempt < retries:
+                time.sleep(delay)
+    raise RuntimeError(f"Could not run migrations after {retries} attempts") from last_exc
 
 
 def _verify_schema() -> None:

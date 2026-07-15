@@ -6,14 +6,19 @@ PostgreSQL is the only supported database. Set DATABASE_URL in the environment.
 
 from __future__ import annotations
 
+import logging
 import os
+import time
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import Generator
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+logger = logging.getLogger(__name__)
 
 
 def resolve_database_url() -> str:
@@ -35,7 +40,23 @@ class Base(DeclarativeBase):
 
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
-    return create_engine(resolve_database_url(), pool_pre_ping=True)
+    url = resolve_database_url()
+    retries = int(os.getenv("DB_CONNECTION_RETRIES", "5"))
+    delay = float(os.getenv("DB_CONNECTION_RETRY_DELAY_SECONDS", "2"))
+    last_exc: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            engine = create_engine(url, pool_pre_ping=True)
+            # Validate the connection immediately.
+            with engine.connect() as conn:
+                conn.exec_driver_sql("SELECT 1")
+            return engine
+        except OperationalError as exc:
+            last_exc = exc
+            logger.warning("Database connection attempt %d/%d failed: %s", attempt, retries, exc)
+            if attempt < retries:
+                time.sleep(delay)
+    raise RuntimeError(f"Could not connect to database after {retries} attempts") from last_exc
 
 
 @lru_cache(maxsize=1)

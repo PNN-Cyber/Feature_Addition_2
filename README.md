@@ -158,6 +158,11 @@ Create a `.env` file in the project root. All variables are optional unless mark
 | `DEBUG` | `false` | Set to `true` to enable header-based auth in Swagger UI — **never enable in production** |
 | `PORT` | `8000` | Port the server listens on |
 | `HOST` | `0.0.0.0` | Bind address |
+| `MAX_BODY_SIZE_BYTES` | `10485760` | Maximum request body size in bytes (default 10 MiB) |
+| `DB_CONNECTION_RETRIES` | `5` | Database connection retry attempts at startup |
+| `DB_CONNECTION_RETRY_DELAY_SECONDS` | `2` | Delay between database connection retries |
+| `DB_MIGRATION_RETRIES` | `3` | Alembic migration retry attempts |
+| `DB_MIGRATION_RETRY_DELAY_SECONDS` | `3` | Delay between migration retries |
 
 ---
 
