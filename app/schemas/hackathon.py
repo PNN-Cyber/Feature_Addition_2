@@ -226,3 +226,27 @@ class HackathonSeriesListRecord(BaseModel):
     start_date: datetime
     end_date: datetime
     hackathon_count: int = 0
+
+
+class HackathonProjectPayload(BaseModel):
+    project_path: str = Field(
+        ...,
+        description="GitLab project path (e.g. 'group/repo-name').",
+        json_schema_extra={"example": "tools/internship-work-tracker"},
+    )
+    team_members: list[str] = Field(
+        ...,
+        description="GitLab usernames of team members. Must be project members.",
+        json_schema_extra={"example": ["alice", "bob"]},
+    )
+    submission_id: Optional[int] = Field(default=None, description="Optional submission to link to.")
+
+
+class HackathonProjectRecord(BaseModel):
+    id: int
+    hackathon_id: int
+    submission_id: Optional[int] = None
+    gitlab_project_id: int
+    project_path: str
+    team_members: list[str] = []
+    created_at: datetime
