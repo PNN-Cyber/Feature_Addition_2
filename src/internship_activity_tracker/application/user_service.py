@@ -6,13 +6,18 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, OfficeLocation, TeamMembership, User
 
 
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.memberships),
+            selectinload(User.work_location),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -23,7 +28,12 @@ def _get_user(session: Session, user_id: int) -> User:
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.mentor_batches),
+            selectinload(User.work_location),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +46,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team)).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.work_location))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -77,6 +91,17 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
     actor.global_username = (payload.get("global_username") or actor.global_username or "").strip() or None
     actor.global_email = (payload.get("global_email") or actor.global_email or "").strip() or None
     actor.date_of_joining = (payload.get("date_of_joining") or actor.date_of_joining or "").strip() or None
+    if "work_location_id" in payload:
+        w_id = payload.get("work_location_id")
+        if w_id is not None:
+            loc = session.get(OfficeLocation, w_id)
+            if loc is None:
+                raise NotFoundError("Office location not found.")
+            if not loc.active:
+                raise ConflictError("Office location is inactive.")
+            actor.work_location = loc
+        else:
+            actor.work_location = None
     if actor.gitlab_username:
         existing = session.scalar(
             select(User).where(User.gitlab_username == actor.gitlab_username, User.id != actor.id)
@@ -106,6 +131,17 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
     ):
         if field in payload:
             setattr(user, field, str(payload.get(field) or "").strip() or None)
+    if "work_location_id" in payload:
+        w_id = payload.get("work_location_id")
+        if w_id is not None:
+            loc = session.get(OfficeLocation, w_id)
+            if loc is None:
+                raise NotFoundError("Office location not found.")
+            if not loc.active:
+                raise ConflictError("Office location is inactive.")
+            user.work_location = loc
+        else:
+            user.work_location = None
     if "batch_id" in payload:
         new_batch_id = payload.get("batch_id")
         if new_batch_id != user.batch_id and user.batch_id is not None:
@@ -166,6 +202,13 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
     existing = get_user_by_corpus_username(session, username)
     if existing is not None:
         raise ConflictError("A user with that corpus username already exists.")
+    work_location_id = payload.get("work_location_id")
+    if work_location_id is not None:
+        loc = session.get(OfficeLocation, work_location_id)
+        if loc is None:
+            raise NotFoundError("Office location not found.")
+        if not loc.active:
+            raise ConflictError("Office location is inactive.")
     user = User(
         name=str(payload["name"]).strip(),
         corpus_username=username,
@@ -178,6 +221,7 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
         date_of_joining=(str(payload.get("date_of_joining") or "").strip() or None),
         role=str(payload.get("role") or "intern").strip() or "intern",
         batch_id=payload.get("batch_id"),
+        work_location=loc if work_location_id is not None else None,
     )
     session.add(user)
     session.flush()
@@ -187,7 +231,7 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
 def get_user_by_username(session: Session, username: str) -> dict | None:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.work_location))
         .where(or_(User.gitlab_username == username, User.corpus_username == username))
     )
     return user_to_dict(user) if user else None
@@ -199,7 +243,7 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
         return {}
     rows = session.scalars(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.work_location))
         .where(User.gitlab_username.in_(usernames))
     ).all()
     return {u.gitlab_username: user_to_dict(u) for u in rows if u.gitlab_username}

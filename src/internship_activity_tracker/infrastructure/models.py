@@ -99,6 +99,56 @@ class Team(Base):
         return f"{self.name} ({self.batch.name if self.batch else 'No Batch'})"
 
 
+# ── OfficeLocation ──────────────────────────────────────────────────────────────────────
+
+
+class OfficeLocation(Base):
+    """
+    Reference table of office/work locations.
+
+    Examples:
+    - Swecha HQ - Hyderabad
+    - Bangalore Office
+    - Work From Home
+    """
+
+    __tablename__ = "office_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    name: Mapped[str] = mapped_column(
+        String(150),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+
+    address: Mapped[Optional[str]] = mapped_column(String(500))
+
+    city: Mapped[Optional[str]] = mapped_column(String(100))
+
+    state: Mapped[Optional[str]] = mapped_column(String(100))
+
+    is_remote: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+
+    active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default="true",
+    )
+
+    users: Mapped[List["User"]] = relationship(back_populates="work_location")
+
+    def __repr__(self):
+        return f"<OfficeLocation(name='{self.name}', remote={self.is_remote})>"
+
+
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
@@ -144,12 +194,14 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    work_location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("office_locations.id"))
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
     )
+    work_location: Mapped[Optional["OfficeLocation"]] = relationship(back_populates="users")
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
 

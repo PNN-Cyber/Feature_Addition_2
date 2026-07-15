@@ -4,10 +4,23 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    OfficeLocation,
     Team,
     TeamMembership,
     User,
 )
+
+
+def office_location_to_dict(location: OfficeLocation) -> dict:
+    return {
+        "id": location.id,
+        "name": location.name,
+        "address": location.address or "",
+        "city": location.city or "",
+        "state": location.state or "",
+        "is_remote": location.is_remote,
+        "active": location.active,
+    }
 
 
 def batch_to_dict(batch: Batch) -> dict:
@@ -53,6 +66,9 @@ def user_to_dict(user: User) -> dict:
         "team_name": user.team.name if user.team else "",
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
+        "work_location_id": user.work_location_id,
+        "work_location_name": user.work_location.name if user.work_location else "",
+        "work_location_is_remote": user.work_location.is_remote if user.work_location else False,
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
     }
 

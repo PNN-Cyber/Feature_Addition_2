@@ -97,7 +97,7 @@ def list_batch_users(session: Session, actor: User, batch_id: int) -> list[dict]
     get_batch(session, actor, batch_id)
     users = session.scalars(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.work_location))
         .where(User.batch_id == batch_id)
         .order_by(User.name)
     ).all()

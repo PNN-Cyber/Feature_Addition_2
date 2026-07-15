@@ -370,7 +370,12 @@ def _accessible_users(
     selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
     query = (
         select(User)
-        .options(selectinload(User.team), selectinload(User.batch), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.team),
+            selectinload(User.batch),
+            selectinload(User.mentor_batches),
+            selectinload(User.work_location),
+        )
         .order_by(User.name)
     )
     users = session.scalars(query).all()
@@ -430,7 +435,12 @@ def _can_access_user(actor: User, target: User) -> bool:
 def _get_accessible_user(session: Session, actor: User, corpus_username: str) -> User:
     target = session.scalar(
         select(User)
-        .options(selectinload(User.team), selectinload(User.batch), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.team),
+            selectinload(User.batch),
+            selectinload(User.mentor_batches),
+            selectinload(User.work_location),
+        )
         .where(User.corpus_username == corpus_username)
     )
     if target is None:

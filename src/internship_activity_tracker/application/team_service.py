@@ -14,7 +14,11 @@ from internship_activity_tracker.infrastructure.models import Batch, Team, TeamM
 def _get_team(session: Session, team_id: int) -> Team:
     team = session.scalar(
         select(Team)
-        .options(selectinload(Team.batch), selectinload(Team.members), selectinload(Team.memberships))
+        .options(
+            selectinload(Team.batch),
+            selectinload(Team.members).selectinload(User.work_location),
+            selectinload(Team.memberships),
+        )
         .where(Team.id == team_id)
     )
     if team is None:
@@ -74,7 +78,11 @@ def _move_user_to_team(session: Session, user: User, team: Team) -> None:
 def list_teams(
     session: Session, actor: User, *, batch_ids: list[int] | None = None, active_only: bool = False
 ) -> list[dict]:
-    query = select(Team).options(selectinload(Team.batch), selectinload(Team.members)).order_by(Team.name)
+    query = (
+        select(Team)
+        .options(selectinload(Team.batch), selectinload(Team.members).selectinload(User.work_location))
+        .order_by(Team.name)
+    )
     if batch_ids:
         query = query.where(Team.batch_id.in_(batch_ids))
     teams = session.scalars(query).all()
