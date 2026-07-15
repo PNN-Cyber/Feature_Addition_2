@@ -7,6 +7,7 @@ from internship_activity_tracker.infrastructure.models import (
     Team,
     TeamMembership,
     User,
+    WorkLog,
 )
 
 
@@ -27,7 +28,7 @@ def team_to_dict(team: Team) -> dict:
         "id": team.id,
         "name": team.name,
         "batch_id": team.batch_id,
-        "batch_name": team.batch.name if team.batch else "",
+        "batch_name": team.batch.name,
         "start_date": team.start_date,
         "end_date": team.end_date or "",
         "created_by": team.created_by,
@@ -61,10 +62,10 @@ def membership_to_dict(membership: TeamMembership) -> dict:
     return {
         "id": membership.id,
         "user_id": membership.user_id,
-        "user_name": membership.user.name if membership.user else "",
-        "user_corpus_username": membership.user.corpus_username if membership.user else "",
+        "user_name": membership.user.name,
+        "user_corpus_username": membership.user.corpus_username,
         "team_id": membership.team_id,
-        "team_name": membership.team.name if membership.team else "",
+        "team_name": membership.team.name,
         "joined_at": membership.joined_at,
         "left_at": membership.left_at or "",
     }
@@ -75,13 +76,13 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
         "id": group.id,
         "name": group.name,
         "mentor_id": group.mentor_id,
-        "mentor_name": group.mentor.name if group.mentor else "",
-        "mentor_username": group.mentor.corpus_username if group.mentor else "",
+        "mentor_name": group.mentor.name,
+        "mentor_username": group.mentor.corpus_username,
         "batch_id": group.batch_id,
-        "batch_name": group.batch.name if group.batch else "",
+        "batch_name": group.batch.name,
         "created_at": str(group.created_at),
         "intern_ids": [m.user_id for m in group.members],
-        "interns": [user_to_dict(m.user) for m in group.members if m.user],
+        "interns": [user_to_dict(m.user) for m in group.members],
     }
 
 
@@ -89,8 +90,22 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
     return {
         "id": assignment.id,
         "mentor_id": assignment.mentor_id,
-        "mentor_name": assignment.mentor.name if assignment.mentor else "",
-        "mentor_username": assignment.mentor.corpus_username if assignment.mentor else "",
+        "mentor_name": assignment.mentor.name,
+        "mentor_username": assignment.mentor.corpus_username,
         "batch_id": assignment.batch_id,
-        "batch_name": assignment.batch.name if assignment.batch else "",
+        "batch_name": assignment.batch.name,
+    }
+
+
+def worklog_to_dict(worklog: WorkLog) -> dict:
+    return {
+        "id": worklog.id,
+        "user_id": worklog.user_id,
+        "log_date": str(worklog.log_date),
+        "summary": worklog.summary,
+        "hours_spent": float(worklog.hours_spent) if worklog.hours_spent is not None else None,
+        "status": worklog.status,
+        "self_approved_at": worklog.self_approved_at.isoformat() if worklog.self_approved_at is not None else None,
+        "created_at": worklog.created_at.isoformat(),
+        "updated_at": worklog.updated_at.isoformat(),
     }

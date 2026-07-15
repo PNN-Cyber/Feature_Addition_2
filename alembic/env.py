@@ -1,17 +1,24 @@
 from __future__ import annotations
 
+import os
 from logging.config import fileConfig
 
+from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
-from internship_activity_tracker.infrastructure.database import Base, resolve_database_url  # noqa: F401
-from internship_activity_tracker.infrastructure.models import (  # noqa: F401
+
+# Load .env file
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"), override=True)
+
+from internship_activity_tracker.infrastructure.database import Base, resolve_database_url  # noqa: F401, E402
+from internship_activity_tracker.infrastructure.models import (  # noqa: F401, E402
     Batch,
     MentorBatch,
     Team,
     TeamMembership,
     User,
+    WorkLog,
 )
 
 config = context.config
