@@ -10,3 +10,11 @@ repos:
     hooks:
       - id: basedpyright
         args: [src/]
+  - repo: local
+    hooks:
+      - id: vulture
+        name: vulture
+        entry: uv run vulture --min-confidence 90
+        language: system
+        types: [python]
+        pass_filenames: false
