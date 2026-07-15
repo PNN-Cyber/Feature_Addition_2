@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -91,6 +91,10 @@ class Team(Base):
         foreign_keys="[User.team_id]",
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="team", cascade="all, delete-orphan")
+    team_coordinators: Mapped[List["TeamCoordinator"]] = relationship(
+        back_populates="team",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<Team(name='{self.name}', batch_id={self.batch_id}, active={self.end_date is None})>"
@@ -152,6 +156,15 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    team_coordinators: Mapped[List["TeamCoordinator"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="[TeamCoordinator.user_id]",
+    )
+    assigned_team_coordinators: Mapped[List["TeamCoordinator"]] = relationship(
+        back_populates="assigner",
+        foreign_keys="[TeamCoordinator.assigned_by]",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -161,6 +174,32 @@ class User(Base):
 
 
 Member = User
+
+
+# ── TeamCoordinator ─────────────────────────────────────────────────────────
+
+
+class TeamCoordinator(Base):
+    """A team-scoped coordinator designation for an intern."""
+
+    __tablename__ = "team_coordinators"
+    __table_args__ = (UniqueConstraint("user_id", "team_id", name="uq_team_coordinator_user_team"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    revoked_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="team_coordinators", foreign_keys=[user_id])
+    team: Mapped["Team"] = relationship(back_populates="team_coordinators")
+    assigner: Mapped[Optional["User"]] = relationship(
+        back_populates="assigned_team_coordinators", foreign_keys=[assigned_by]
+    )
+
+    def __repr__(self) -> str:
+        return f"<TeamCoordinator(user_id={self.user_id}, team_id={self.team_id}, active={self.revoked_at is None})>"
 
 
 # ── TeamMembership ────────────────────────────────────────────────────────────
