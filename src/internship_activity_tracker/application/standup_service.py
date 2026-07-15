@@ -33,6 +33,7 @@ INTERNSHIP_DEFAULT_ALIASES = ["internship"]
 CORPUS_TRANSIENT_STATUS_CODES = {502, 503, 504}
 CORPUS_FETCH_MAX_RETRIES = 2
 CORPUS_FETCH_WORKERS = max(1, int(os.getenv("CORPUS_FETCH_WORKERS", "8")))
+STANDUP_MISS_STREAK_THRESHOLD = max(1, int(os.getenv("STANDUP_MISS_STREAK_THRESHOLD", "3")))
 
 STANDUP_SLOT_DEFINITIONS = [
     {
@@ -1696,4 +1697,156 @@ def search_taggable_interns(session: Session, query: str, limit: int = 20) -> di
             }
             for u in users
         ]
+    }
+
+
+# ── Miss streak tracking ──────────────────────────────────────────────────────
+
+
+def _compute_intern_streak_stats(
+    corpus_username: str,
+    date_keys: list[str],
+    counts_by_intern_by_date: dict[str, dict[str, int]],
+) -> dict[str, Any]:
+    """Compute miss streak and totals for a single intern over the given date range."""
+    username_counts = counts_by_intern_by_date.get(corpus_username, {})
+
+    submitted_days = 0
+    missed_days = 0
+    total_days = 0
+
+    for dk in date_keys:
+        count = username_counts.get(dk, 0)
+        total_days += 1
+        if count > 0:
+            submitted_days += 1
+        else:
+            missed_days += 1
+
+    # Current miss streak: count consecutive missed days from today backwards
+    current_streak = 0
+    for dk in reversed(date_keys):
+        count = username_counts.get(dk, 0)
+        if count == 0:
+            current_streak += 1
+        else:
+            break
+
+    # Longest miss streak in the entire range
+    longest_streak = 0
+    streak = 0
+    for dk in date_keys:
+        count = username_counts.get(dk, 0)
+        if count == 0:
+            streak += 1
+            longest_streak = max(longest_streak, streak)
+        else:
+            streak = 0
+
+    return {
+        "corpus_username": corpus_username,
+        "current_miss_streak": current_streak,
+        "longest_miss_streak": longest_streak,
+        "total_days": total_days,
+        "submitted_days": submitted_days,
+        "missed_days": missed_days,
+        "at_risk": current_streak >= STANDUP_MISS_STREAK_THRESHOLD,
+    }
+
+
+def get_standup_streaks(
+    session: Session,
+    actor: User,
+    corpus_token: str,
+    *,
+    batch_id: int | None = None,
+    snapshot: dict[str, Any] | None = None,
+    snapshot_lock: Any | None = None,
+) -> dict[str, Any]:
+    """Return miss streak stats and at-risk interns for the current batch.
+
+    The streak is computed over the batch period (start_date → today).
+    Interns whose current miss streak meets or exceeds the configurable
+    ``STANDUP_MISS_STREAK_THRESHOLD`` are flagged as at-risk.
+    """
+    selected_batch_id = _resolve_standup_batch_id(session, actor, batch_id)
+    interns = _accessible_users(session, actor, interns_only=True, batch_id=selected_batch_id)
+
+    # Determine the date range: batch start → today
+    batch = None
+    if selected_batch_id is not None:
+        batch = session.get(Batch, selected_batch_id)
+
+    today = datetime.now(IST).date()
+    if batch and batch.start_date:
+        try:
+            range_start = date.fromisoformat(batch.start_date)
+        except ValueError:
+            range_start = today - timedelta(days=29)
+    else:
+        range_start = today - timedelta(days=29)
+
+    if range_start > today:
+        range_start = today
+
+    date_keys: list[str] = []
+    cursor = range_start
+    while cursor <= today:
+        date_keys.append(_date_key(cursor))
+        cursor += timedelta(days=1)
+
+    counts_by_intern_by_date, audios_by_intern_by_date, fetch_meta_by_intern, snapshot_meta = (
+        _build_submission_snapshot(
+            session,
+            actor,
+            corpus_token,
+            date_keys,
+            snapshot=snapshot,
+            snapshot_lock=snapshot_lock,
+        )
+    )
+    partial, warnings = _summarize_snapshot_warnings(fetch_meta_by_intern)
+
+    streak_rows: list[dict[str, Any]] = []
+    at_risk_interns: list[dict[str, Any]] = []
+
+    for user in interns:
+        if not user.corpus_username:
+            continue
+        username = _normalize_username(user.corpus_username)
+        stats = _compute_intern_streak_stats(username, date_keys, counts_by_intern_by_date)
+        stats["intern_name"] = user.name
+        stats["batch_id"] = user.batch_id
+        stats["batch_name"] = user.batch.name if user.batch else ""
+        streak_rows.append(stats)
+        if stats["at_risk"]:
+            at_risk_interns.append(stats)
+
+    # Sort at-risk by streak descending (most consecutive misses first)
+    at_risk_interns.sort(key=lambda row: row["current_miss_streak"], reverse=True)
+
+    logger.info(
+        "[Standup] Streaks ready actor=%s role=%s range=%s..%s intern_count=%d at_risk=%d threshold=%d source=%s",
+        actor.corpus_username or actor.id,
+        actor.role,
+        date_keys[0] if date_keys else "",
+        date_keys[-1] if date_keys else "",
+        len(streak_rows),
+        len(at_risk_interns),
+        STANDUP_MISS_STREAK_THRESHOLD,
+        snapshot_meta["snapshot_source"],
+    )
+
+    return {
+        "range_start": date_keys[0] if date_keys else "",
+        "range_end": date_keys[-1] if date_keys else "",
+        "batch_id": selected_batch_id,
+        "batch_name": batch.name if batch else "",
+        "threshold": STANDUP_MISS_STREAK_THRESHOLD,
+        "interns": streak_rows,
+        "at_risk_interns": at_risk_interns,
+        "at_risk_count": len(at_risk_interns),
+        "partial": partial,
+        "warnings": warnings,
+        "snapshot_source": snapshot_meta["snapshot_source"],
     }

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import get_corpus_token, get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
-from app.schemas.standup import StandupResponse
+from app.schemas.standup import StandupResponse, StandupStreaksResponse
 
 # pyrefly: ignore [missing-import]
 from app.session_store import get_session
@@ -180,6 +180,83 @@ def refresh_standup_snapshot(request: Request, current_user: User = Depends(get_
     with browser_session.standup_snapshot_lock:
         browser_session.standup_snapshot.clear()
     return {"status": "ok", "invalidated": True}
+
+
+@router.get(
+    "/streaks",
+    response_model=StandupStreaksResponse,
+    summary="Standup Miss Streaks",
+    description=(
+        "Returns miss streak statistics for each intern in the selected batch. "
+        "The streak is computed over the batch period (start_date to today). "
+        "Interns whose current consecutive miss streak meets or exceeds the "
+        "configurable threshold are flagged as at-risk."
+    ),
+    response_description="Per-intern streak stats and at-risk list sorted by streak length.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def get_standup_streaks(
+    request: Request,
+    batch_id: int | None = Query(
+        default=None,
+        description="Optional batch filter. Ignored for interns.",
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    corpus_token: str = Depends(get_corpus_token),
+):
+    browser_session = get_session(request)
+    return standup_service.get_standup_streaks(
+        db,
+        current_user,
+        corpus_token,
+        batch_id=batch_id,
+        snapshot=browser_session.standup_snapshot if browser_session else None,
+        snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
+    )
+
+
+@router.get(
+    "/at-risk",
+    summary="At-Risk Interns",
+    description=(
+        "Returns only interns whose current miss streak meets or exceeds the "
+        "configurable threshold. Sorted by streak length descending (most "
+        "consecutive misses first). Useful for mentor dashboard widgets."
+    ),
+    response_description="At-risk interns with streak details.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def get_at_risk_interns(
+    request: Request,
+    batch_id: int | None = Query(
+        default=None,
+        description="Optional batch filter. Ignored for interns.",
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    corpus_token: str = Depends(get_corpus_token),
+):
+    browser_session = get_session(request)
+    full = standup_service.get_standup_streaks(
+        db,
+        current_user,
+        corpus_token,
+        batch_id=batch_id,
+        snapshot=browser_session.standup_snapshot if browser_session else None,
+        snapshot_lock=browser_session.standup_snapshot_lock if browser_session else None,
+    )
+    return {
+        "threshold": full["threshold"],
+        "at_risk_interns": full["at_risk_interns"],
+        "at_risk_count": full["at_risk_count"],
+        "range_start": full["range_start"],
+        "range_end": full["range_end"],
+        "batch_id": full["batch_id"],
+        "batch_name": full["batch_name"],
+    }
 
 
 @router.get(
