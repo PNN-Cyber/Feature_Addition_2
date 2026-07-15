@@ -23,8 +23,11 @@ from internship_activity_tracker.application.profile_service import (
     list_certifications,
     list_education,
     list_experience,
+    list_pinned_projects,
     list_skills,
     list_volunteering,
+    pin_project,
+    unpin_project,
     update_certification,
     update_education,
     update_experience,
@@ -294,6 +297,68 @@ class TestSkill:
         entry = create_skill(session, alice, {"name": "Python"})
         with pytest.raises(ForbiddenError):
             delete_skill(session, bob, entry["id"])
+
+
+# ── Pinned Projects ────────────────────────────────────────────────────────────
+
+
+class TestPinnedProject:
+    def test_pin_and_list(self, session):
+        admin = _make_user(session, "Admin", role="admin")
+        from internship_activity_tracker.application.batch_service import create_batch
+        from internship_activity_tracker.infrastructure.models import Project as ProjectModel
+
+        batch = create_batch(session, admin, name="Batch A", start_date=None, end_date=None)
+        proj = ProjectModel(
+            batch_id=batch["id"], gitlab_project_id=1, path="group/repo", deployment_url="https://example.com"
+        )
+        session.add(proj)
+        session.flush()
+
+        user = _make_user(session, "Alice")
+        pin_project(session, user, proj.id)
+
+        pinned = list_pinned_projects(session, user)
+        assert len(pinned) == 1
+        assert pinned[0]["path"] == "group/repo"
+
+    def test_pin_duplicate_raises(self, session):
+        user = _make_user(session, "Alice")
+        from internship_activity_tracker.infrastructure.models import Project as ProjectModel
+
+        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        session.add(proj)
+        session.flush()
+        pin_project(session, user, proj.id)
+        with pytest.raises(ConflictError, match="already pinned"):
+            pin_project(session, user, proj.id)
+
+    def test_unpin(self, session):
+        user = _make_user(session, "Alice")
+        from internship_activity_tracker.infrastructure.models import Project as ProjectModel
+
+        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        session.add(proj)
+        session.flush()
+        pin_project(session, user, proj.id)
+        unpin_project(session, user, proj.id)
+        assert len(list_pinned_projects(session, user)) == 0
+
+    def test_unpin_not_pinned_raises(self, session):
+        user = _make_user(session, "Alice")
+        with pytest.raises(NotFoundError, match="not pinned"):
+            unpin_project(session, user, 999)
+
+    def test_scoped_to_user(self, session):
+        alice = _make_user(session, "Alice")
+        bob = _make_user(session, "Bob")
+        from internship_activity_tracker.infrastructure.models import Project as ProjectModel
+
+        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        session.add(proj)
+        session.flush()
+        pin_project(session, alice, proj.id)
+        assert len(list_pinned_projects(session, bob)) == 0
 
 
 # ── Full Profile ──────────────────────────────────────────────────────────────

@@ -161,6 +161,7 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -659,3 +660,20 @@ class Skill(Base):
 
     def __repr__(self) -> str:
         return f"<Skill(id={self.id}, name='{self.name}', user_id={self.user_id})>"
+
+
+class PinnedProject(Base):
+    """A project pinned by an intern to display on their profile."""
+
+    __tablename__ = "pinned_projects"
+    __table_args__ = (UniqueConstraint("user_id", "project_id", name="uq_pinned_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    user: Mapped["User"] = relationship(back_populates="pinned_projects")
+    project: Mapped["Project"] = relationship()
+
+    def __repr__(self) -> str:
+        return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"

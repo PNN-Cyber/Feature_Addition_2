@@ -253,6 +253,16 @@ class SkillRecord(BaseModel):
     proficiency: Optional[str] = None
 
 
+class PinnedProjectRecord(BaseModel):
+    id: int
+    user_id: int
+    project_id: int
+    id: int
+    user_id: int
+    name: str
+    proficiency: Optional[str] = None
+
+
 # ── Full Profile ──────────────────────────────────────────────────────────────
 
 

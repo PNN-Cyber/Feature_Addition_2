@@ -16,6 +16,7 @@ from app.schemas.profile import (
     ExperienceRecord,
     ExperienceUpdatePayload,
     FullProfileRecord,
+    PinnedProjectRecord,
     SkillPayload,
     SkillRecord,
     SkillUpdatePayload,
@@ -23,6 +24,7 @@ from app.schemas.profile import (
     VolunteeringRecord,
     VolunteeringUpdatePayload,
 )
+from app.schemas.project import ProjectRecord
 from internship_activity_tracker.application import profile_service
 from internship_activity_tracker.infrastructure.models import User
 
@@ -348,6 +350,54 @@ def update_skill(
 )
 def delete_skill(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_skill(db, current_user, entry_id)
+
+
+# ── Pinned Projects ───────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/projects/pinned",
+    response_model=list[ProjectRecord],
+    summary="List Pinned Projects",
+    description="Returns all projects pinned by the authenticated user.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def list_pinned_projects(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return [ProjectRecord(**p) for p in profile_service.list_pinned_projects(db, current_user)]
+
+
+@router.post(
+    "/projects/{project_id}/pin",
+    response_model=PinnedProjectRecord,
+    status_code=201,
+    summary="Pin Project",
+    description="Pin a batch project to your profile.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def pin_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return PinnedProjectRecord(**profile_service.pin_project(db, current_user, project_id))
+
+
+@router.delete(
+    "/projects/{project_id}/pin",
+    status_code=204,
+    summary="Unpin Project",
+    description="Remove a pinned project from your profile.",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def unpin_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    profile_service.unpin_project(db, current_user, project_id)
 
 
 # ── Full Profile ──────────────────────────────────────────────────────────────

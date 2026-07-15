@@ -17,6 +17,7 @@ from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     HackathonSubmission,
     HackathonSubmissionFile,
     MentorBatch,
+    PinnedProject,
     Project,
     Skill,
     Team,

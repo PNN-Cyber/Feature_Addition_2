@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from internship_activity_tracker.application.access import can_access_batch
-from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
-from internship_activity_tracker.application.project_service import list_projects as list_batch_projects
+from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
+from internship_activity_tracker.application.serializers import project_to_dict
 from internship_activity_tracker.infrastructure.models import (
     Certification,
     Education,
     Experience,
+    PinnedProject,
     Skill,
     User,
     Volunteering,
@@ -199,6 +200,41 @@ def delete_skill(session: Session, user: User, entry_id: int) -> None:
 # ── Full Profile ──────────────────────────────────────────────────────────────
 
 
+# ── Pinned Projects ───────────────────────────────────────────────────────────
+
+
+def list_pinned_projects(session: Session, user: User, target_user_id: int | None = None) -> list[dict]:
+    uid = target_user_id if target_user_id is not None else user.id
+    rows = session.scalars(
+        select(PinnedProject)
+        .where(PinnedProject.user_id == uid)
+        .options(joinedload(PinnedProject.project))
+        .order_by(PinnedProject.id)
+    ).all()
+    return [project_to_dict(r.project) for r in rows]
+
+
+def pin_project(session: Session, user: User, project_id: int) -> dict:
+    existing = session.scalar(
+        select(PinnedProject).where(PinnedProject.user_id == user.id, PinnedProject.project_id == project_id)
+    )
+    if existing:
+        raise ConflictError("Project is already pinned.")
+    entry = PinnedProject(user_id=user.id, project_id=project_id)
+    session.add(entry)
+    session.flush()
+    return {"id": entry.id, "user_id": entry.user_id, "project_id": entry.project_id}
+
+
+def unpin_project(session: Session, user: User, project_id: int) -> None:
+    entry = session.scalar(
+        select(PinnedProject).where(PinnedProject.user_id == user.id, PinnedProject.project_id == project_id)
+    )
+    if entry is None:
+        raise NotFoundError("Project is not pinned.")
+    session.delete(entry)
+
+
 def get_full_profile(session: Session, user: User, target_user_id: int | None = None) -> dict:
     uid = target_user_id if target_user_id is not None else user.id
     if uid != user.id:
@@ -210,13 +246,11 @@ def get_full_profile(session: Session, user: User, target_user_id: int | None = 
                 raise NotFoundError("User not found.")
             if target.batch_id is None or not can_access_batch(session, user, target.batch_id):
                 raise ForbiddenError("You can only view interns in your assigned batches.")
-    target = session.get(User, uid)
-    batch_id = target.batch_id if target else user.batch_id
     return {
         "education": list_education(session, user, uid),
         "experience": list_experience(session, user, uid),
         "certifications": list_certifications(session, user, uid),
-        "projects": list_batch_projects(session, user, batch_id) if batch_id else [],
+        "projects": list_pinned_projects(session, user, uid),
         "volunteering": list_volunteering(session, user, uid),
         "skills": list_skills(session, user, uid),
     }
