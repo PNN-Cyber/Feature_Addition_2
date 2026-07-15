@@ -19,6 +19,14 @@ from internship_activity_tracker.application.hackathon_service import (
     cancel_hackathon,
     create_hackathon,
     delete_phase,
+    get_hackathon,
+    get_leaderboard,
+    list_hackathons,
+    list_submissions,
+    register_for_hackathon,
+    score_submission,
+    submit_work,
+    unregister_from_hackathon,
     update_hackathon,
     update_phase,
 )
@@ -61,6 +69,11 @@ def admin(session):
 @pytest.fixture()
 def intern(session):
     return _make_user(session, "Intern", "intern")
+
+
+@pytest.fixture()
+def intern2(session):
+    return _make_user(session, "Intern2", "intern")
 
 
 @pytest.fixture()
@@ -354,3 +367,446 @@ def test_phase_from_another_hackathon_is_not_found(session, admin):
 
     with pytest.raises(NotFoundError):
         delete_phase(session, admin, second["id"], phase["id"])
+
+
+# ── list / get ──
+
+
+def test_list_hackathons_returns_all(session, admin):
+    _create(session, admin)
+    _create(session, admin, name="Hack 2")
+
+    result = list_hackathons(session, admin)
+
+    assert result["total"] == 2
+    assert len(result["hackathons"]) == 2
+
+
+def test_list_hackathons_filter_by_status(session, admin):
+    _create(session, admin)
+    h2 = _create(session, admin, name="Active Hack")
+    update_hackathon(session, admin, hackathon_id=h2["id"], status="active")
+
+    result = list_hackathons(session, admin, status="active")
+
+    assert result["total"] == 1
+    assert result["hackathons"][0]["name"] == "Active Hack"
+
+
+def test_list_hackathons_invalid_status(session, admin):
+    with pytest.raises(ConflictError):
+        list_hackathons(session, admin, status="bogus")
+
+
+def test_list_hackathons_shows_is_registered(session, admin, intern):
+    created = _create(session, admin)
+    register_for_hackathon(session, intern, created["id"])
+
+    result = list_hackathons(session, intern)
+
+    assert result["hackathons"][0]["is_registered"] is True
+
+
+def test_get_hackathon_returns_detail(session, admin):
+    created = _create(session, admin)
+    add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description="Pitch it",
+        order=0,
+        submission_deadline=START + timedelta(days=1),
+    )
+
+    result = get_hackathon(session, admin, created["id"])
+
+    assert result["id"] == created["id"]
+    assert len(result["phases"]) == 1
+    assert result["phases"][0]["name"] == "Ideation"
+
+
+def test_get_hackathon_not_found(session, admin):
+    with pytest.raises(NotFoundError):
+        get_hackathon(session, admin, 9999)
+
+
+# ── status transitions ──
+
+
+def test_update_hackathon_rejects_invalid_transition(session, admin):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+
+    with pytest.raises(ConflictError, match="Cannot transition status from 'active' to 'draft'"):
+        update_hackathon(session, admin, hackathon_id=created["id"], status="draft")
+
+
+def test_cancel_already_cancelled_raises_error(session, admin):
+    created = _create(session, admin)
+    cancel_hackathon(session, admin, created["id"])
+
+    with pytest.raises(ConflictError, match="already cancelled"):
+        cancel_hackathon(session, admin, created["id"])
+
+
+# ── registrations ──
+
+
+def test_register_for_hackathon(session, admin, intern):
+    created = _create(session, admin)
+
+    reg = register_for_hackathon(session, intern, created["id"])
+
+    assert reg["hackathon_id"] == created["id"]
+    assert reg["user_id"] == intern.id
+    assert "registered_at" in reg
+
+
+def test_register_for_hackathon_already_registered(session, admin, intern):
+    created = _create(session, admin)
+    register_for_hackathon(session, intern, created["id"])
+
+    with pytest.raises(ConflictError, match="already registered"):
+        register_for_hackathon(session, intern, created["id"])
+
+
+def test_register_for_hackathon_completed(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    update_hackathon(session, admin, hackathon_id=created["id"], status="completed")
+
+    with pytest.raises(ConflictError, match="Cannot register"):
+        register_for_hackathon(session, intern, created["id"])
+
+
+def test_register_for_hackathon_admin_only(session, admin):
+    created = _create(session, admin)
+    with pytest.raises(ForbiddenError):
+        register_for_hackathon(session, admin, created["id"])
+
+
+def test_unregister_from_hackathon(session, admin, intern):
+    created = _create(session, admin)
+    register_for_hackathon(session, intern, created["id"])
+
+    unregister_from_hackathon(session, intern, created["id"])
+
+    # Should be able to re-register
+    register_for_hackathon(session, intern, created["id"])
+
+
+def test_unregister_not_registered(session, admin, intern):
+    created = _create(session, admin)
+
+    with pytest.raises(ConflictError, match="not registered"):
+        unregister_from_hackathon(session, intern, created["id"])
+
+
+# ── submissions ──
+
+
+def test_submit_work(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+
+    sub = submit_work(
+        session, intern, hackathon_id=created["id"], phase_id=phase["id"],
+        file_urls=["https://example.com/submit.pdf"],
+        notes="My submission",
+    )
+
+    assert sub["phase_id"] == phase["id"]
+    assert sub["user_id"] == intern.id
+    assert sub["file_urls"] == ["https://example.com/submit.pdf"]
+    assert sub["notes"] == "My submission"
+    assert sub["score"] is None
+
+
+def test_submit_work_not_registered(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=START + timedelta(days=1),
+    )
+
+    with pytest.raises(ConflictError, match="not registered"):
+        submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+
+def test_submit_work_already_submitted(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    with pytest.raises(ConflictError, match="already submitted"):
+        submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+
+def test_submit_work_inactive_hackathon(session, admin, intern):
+    created = _create(session, admin)
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=START + timedelta(days=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+
+    with pytest.raises(ConflictError, match="only submit to an active"):
+        submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+
+def test_submit_work_intern_only(session, admin, mentor):
+    created = _create(session, admin)
+    with pytest.raises(ForbiddenError):
+        submit_work(session, mentor, hackathon_id=created["id"], phase_id=999)
+
+
+def test_list_submissions_admin_sees_all(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    subs = list_submissions(session, admin, hackathon_id=created["id"], phase_id=phase["id"])
+
+    assert len(subs) == 1
+
+
+def test_list_submissions_intern_sees_own_only(session, admin, intern):
+    other_intern = _make_user(session, "OtherIntern", "intern")
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    register_for_hackathon(session, other_intern, created["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+    submit_work(session, other_intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    subs = list_submissions(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    assert len(subs) == 1
+    assert subs[0]["user_id"] == intern.id
+
+
+# ── scoring ──
+
+
+def test_score_submission(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+        max_score=100.0,
+    )
+    register_for_hackathon(session, intern, created["id"])
+    sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    result = score_submission(
+        session, admin,
+        hackathon_id=created["id"],
+        phase_id=phase["id"],
+        submission_id=sub["id"],
+        score=85.0,
+    )
+
+    assert result["score"] == 85.0
+    assert result["evaluator_id"] == admin.id
+    assert result["evaluated_at"] is not None
+
+
+def test_score_submission_exceeds_max(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+        max_score=100.0,
+    )
+    register_for_hackathon(session, intern, created["id"])
+    sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    with pytest.raises(ConflictError, match="cannot exceed"):
+        score_submission(
+            session, admin,
+            hackathon_id=created["id"],
+            phase_id=phase["id"],
+            submission_id=sub["id"],
+            score=150.0,
+        )
+
+
+def test_score_submission_not_found(session, admin):
+    created = _create(session, admin)
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=START + timedelta(days=1),
+    )
+
+    with pytest.raises(NotFoundError):
+        score_submission(
+            session, admin,
+            hackathon_id=created["id"],
+            phase_id=phase["id"],
+            submission_id=9999,
+            score=50.0,
+        )
+
+
+def test_score_submission_mentor_can_score(session, admin, mentor, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    result = score_submission(
+        session, mentor,
+        hackathon_id=created["id"],
+        phase_id=phase["id"],
+        submission_id=sub["id"],
+        score=75.0,
+    )
+
+    assert result["score"] == 75.0
+
+
+def test_score_submission_forbidden_for_intern(session, admin, intern, intern2):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    with pytest.raises(ForbiddenError):
+        score_submission(
+            session, intern2,
+            hackathon_id=created["id"],
+            phase_id=phase["id"],
+            submission_id=sub["id"],
+            score=50.0,
+        )
+
+
+# ── leaderboard ──
+
+
+def test_get_leaderboard(session, admin, intern):
+    other = _make_user(session, "Other", "intern")
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+        max_score=100.0,
+    )
+    for u in (intern, other):
+        register_for_hackathon(session, u, created["id"])
+        sub = submit_work(session, u, hackathon_id=created["id"], phase_id=phase["id"])
+        score_submission(
+            session, admin,
+            hackathon_id=created["id"],
+            phase_id=phase["id"],
+            submission_id=sub["id"],
+            score=90.0 if u == intern else 80.0,
+        )
+
+    result = get_leaderboard(session, admin, created["id"])
+
+    assert result["hackathon_id"] == created["id"]
+    assert len(result["entries"]) == 2
+    assert result["entries"][0]["rank"] == 1
+    assert result["entries"][0]["total_score"] == 90.0
+    assert result["entries"][1]["total_score"] == 80.0
+
+
+def test_get_leaderboard_empty(session, admin):
+    created = _create(session, admin)
+
+    result = get_leaderboard(session, admin, created["id"])
+
+    assert result["entries"] == []

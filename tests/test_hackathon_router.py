@@ -203,3 +203,171 @@ def test_datetime_validation_returns_422(admin_client):
     resp = admin_client.post("/api/hackathons", json=_payload(start_date="not-a-date"))
 
     assert resp.status_code == 422
+
+
+# ── list / get ──
+
+
+def test_list_hackathons_returns_list(admin_client):
+    admin_client.post("/api/hackathons", json=_payload())
+    admin_client.post("/api/hackathons", json=_payload(name="Hack 2"))
+
+    resp = admin_client.get("/api/hackathons")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 2
+    assert len(body["hackathons"]) == 2
+
+
+def test_list_hackathons_filter_by_status(admin_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
+
+    resp = admin_client.get("/api/hackathons?status=active")
+
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+
+
+def test_get_hackathon_returns_detail(admin_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.post(
+        f"/api/hackathons/{created['id']}/phases",
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-02T12:00:00"},
+    )
+
+    resp = admin_client.get(f"/api/hackathons/{created['id']}")
+
+    assert resp.status_code == 200
+    assert len(resp.json()["phases"]) == 1
+
+
+def test_get_hackathon_returns_404(admin_client):
+    resp = admin_client.get("/api/hackathons/9999")
+
+    assert resp.status_code == 404
+
+
+# ── registrations ──
+
+
+def test_register_for_hackathon(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+
+    resp = intern_client.post(f"/api/hackathons/{created['id']}/register")
+
+    assert resp.status_code == 201
+    assert resp.json()["hackathon_id"] == created["id"]
+
+
+def test_register_for_hackathon_forbidden_for_admin(session, admin_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+
+    resp = admin_client.post(f"/api/hackathons/{created['id']}/register")
+
+    assert resp.status_code == 403
+
+
+def test_register_already_registered(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+
+    resp = intern_client.post(f"/api/hackathons/{created['id']}/register")
+
+    assert resp.status_code == 409
+
+
+def test_unregister_from_hackathon(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+
+    resp = intern_client.delete(f"/api/hackathons/{created['id']}/register")
+
+    assert resp.status_code == 204
+
+
+# ── submissions ──
+
+
+def test_submit_work_returns_201(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
+    phase = admin_client.post(
+        f"/api/hackathons/{created['id']}/phases",
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+    ).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+
+    resp = intern_client.post(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
+        json={"file_urls": ["https://example.com/submit.pdf"], "notes": "Done!"},
+    )
+
+    assert resp.status_code == 201
+    assert resp.json()["file_urls"] == ["https://example.com/submit.pdf"]
+
+
+def test_list_submissions_returns_list(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
+    phase = admin_client.post(
+        f"/api/hackathons/{created['id']}/phases",
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+    ).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+    intern_client.post(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
+        json={"notes": "My work"},
+    )
+
+    resp = admin_client.get(f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions")
+
+    assert resp.status_code == 200
+    assert len(resp.json()) == 1
+
+
+def test_score_submission_returns_updated(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
+    phase = admin_client.post(
+        f"/api/hackathons/{created['id']}/phases",
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+    ).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+    sub = intern_client.post(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
+        json={"notes": "My work"},
+    ).json()
+
+    resp = admin_client.patch(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions/{sub['id']}/score",
+        json={"score": 85.0},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["score"] == 85.0
+
+
+def test_leaderboard_returns_ranked(session, admin_client, intern_client):
+    created = admin_client.post("/api/hackathons", json=_payload()).json()
+    admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
+    phase = admin_client.post(
+        f"/api/hackathons/{created['id']}/phases",
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+    ).json()
+    intern_client.post(f"/api/hackathons/{created['id']}/register")
+    sub = intern_client.post(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
+        json={"notes": "My work"},
+    ).json()
+    admin_client.patch(
+        f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions/{sub['id']}/score",
+        json={"score": 95.0},
+    )
+
+    resp = admin_client.get(f"/api/hackathons/{created['id']}/leaderboard")
+
+    assert resp.status_code == 200
+    assert len(resp.json()["entries"]) == 1
+    assert resp.json()["entries"][0]["total_score"] == 95.0

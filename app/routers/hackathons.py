@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -6,11 +6,17 @@ from app.dependencies import get_current_user, get_db
 
 # pyrefly: ignore [missing-import]
 from app.schemas.hackathon import (
+    HackathonLeaderboardResponse,
+    HackathonListResponse,
     HackathonPayload,
     HackathonPhasePayload,
     HackathonPhaseRecord,
     HackathonPhaseUpdatePayload,
     HackathonRecord,
+    HackathonRegistrationRecord,
+    HackathonScorePayload,
+    HackathonSubmissionPayload,
+    HackathonSubmissionRecord,
     HackathonUpdatePayload,
 )
 from internship_activity_tracker.application import hackathon_service
@@ -22,6 +28,35 @@ _401 = {401: {"description": "Login required."}}
 _403 = {403: {"description": "Admin access required."}}
 _404 = {404: {"description": "Hackathon not found."}}
 _409 = {409: {"description": "Validation failed."}}
+
+
+@router.get(
+    "",
+    response_model=HackathonListResponse,
+    summary="List Hackathons",
+    description="List hackathons. Optionally filter by status. Includes registration status for the current user.",
+)
+def list_hackathons(
+    status: str | None = Query(default=None, description="Filter by status (draft/active/completed/cancelled)."),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return hackathon_service.list_hackathons(db, current_user, status=status)
+
+
+@router.get(
+    "/{hackathon_id}",
+    response_model=HackathonRecord,
+    summary="Get Hackathon",
+    description="Get full hackathon detail including phases and participant count.",
+    responses={**_404},
+)
+def get_hackathon(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return hackathon_service.get_hackathon(db, current_user, hackathon_id)
 
 
 @router.post(
@@ -55,7 +90,8 @@ def create_hackathon(
     summary="Update Hackathon",
     description=(
         "Admin-only. Update hackathon details. Only the supplied fields change. "
-        "The window cannot be narrowed past an existing phase's submission_deadline."
+        "The window cannot be narrowed past an existing phase's submission_deadline. "
+        "Status transitions follow: draft→active|cancelled, active→completed|cancelled."
     ),
     responses={**_401, **_403, **_404, **_409},
 )
@@ -96,6 +132,9 @@ def cancel_hackathon(
 ):
     result = hackathon_service.cancel_hackathon(db, current_user, hackathon_id)
     return HackathonRecord(**result)
+
+
+# ── phases ──
 
 
 @router.post(
@@ -167,3 +206,135 @@ def delete_phase(
     current_user: User = Depends(get_current_user),
 ):
     hackathon_service.delete_phase(db, current_user, hackathon_id, phase_id)
+
+
+# ── registrations ──
+
+
+@router.post(
+    "/{hackathon_id}/register",
+    response_model=HackathonRegistrationRecord,
+    status_code=201,
+    summary="Register for Hackathon",
+    description="Intern-only. Register the current user for a hackathon. The hackathon must be in draft or active status.",
+    responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409},
+)
+def register_for_hackathon(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_service.register_for_hackathon(db, current_user, hackathon_id)
+    return HackathonRegistrationRecord(**result)
+
+
+@router.delete(
+    "/{hackathon_id}/register",
+    status_code=204,
+    summary="Unregister from Hackathon",
+    description="Intern-only. Remove the current user's registration from a hackathon.",
+    responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409},
+)
+def unregister_from_hackathon(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    hackathon_service.unregister_from_hackathon(db, current_user, hackathon_id)
+
+
+# ── submissions ──
+
+
+@router.post(
+    "/{hackathon_id}/phases/{phase_id}/submissions",
+    response_model=HackathonSubmissionRecord,
+    status_code=201,
+    summary="Submit Work",
+    description=(
+        "Intern-only. Submit work for a phase. You must be registered for the hackathon, "
+        "the hackathon must be active, and the phase deadline must not have passed."
+    ),
+    responses={**_401, 403: {"description": "Intern access required."}, **_404, **_409},
+)
+def submit_work(
+    hackathon_id: int,
+    phase_id: int,
+    payload: HackathonSubmissionPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_service.submit_work(
+        db,
+        current_user,
+        hackathon_id=hackathon_id,
+        phase_id=phase_id,
+        file_urls=payload.file_urls,
+        notes=payload.notes,
+    )
+    return HackathonSubmissionRecord(**result)
+
+
+@router.get(
+    "/{hackathon_id}/phases/{phase_id}/submissions",
+    response_model=list[HackathonSubmissionRecord],
+    summary="List Submissions",
+    description=(
+        "List submissions for a phase. Admins and mentors see all submissions; "
+        "interns see only their own."
+    ),
+    responses={**_401, **_404},
+)
+def list_submissions(
+    hackathon_id: int,
+    phase_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_service.list_submissions(db, current_user, hackathon_id, phase_id)
+    return [HackathonSubmissionRecord(**s) for s in result]
+
+
+@router.patch(
+    "/{hackathon_id}/phases/{phase_id}/submissions/{submission_id}/score",
+    response_model=HackathonSubmissionRecord,
+    summary="Score Submission",
+    description="Admin or mentor-only. Score a submission. The score cannot exceed the phase max_score.",
+    responses={**_401, 403: {"description": "Admin or mentor access required."}, **_404, **_409},
+)
+def score_submission(
+    hackathon_id: int,
+    phase_id: int,
+    submission_id: int,
+    payload: HackathonScorePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = hackathon_service.score_submission(
+        db,
+        current_user,
+        hackathon_id=hackathon_id,
+        phase_id=phase_id,
+        submission_id=submission_id,
+        score=payload.score,
+        notes=payload.notes,
+    )
+    return HackathonSubmissionRecord(**result)
+
+
+# ── leaderboard ──
+
+
+@router.get(
+    "/{hackathon_id}/leaderboard",
+    response_model=HackathonLeaderboardResponse,
+    summary="Get Leaderboard",
+    description="Get the ranked leaderboard for a hackathon, ordered by total score descending.",
+    responses={**_404},
+)
+def get_leaderboard(
+    hackathon_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return hackathon_service.get_leaderboard(db, current_user, hackathon_id)

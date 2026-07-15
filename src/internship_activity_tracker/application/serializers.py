@@ -4,6 +4,8 @@ from internship_activity_tracker.infrastructure.models import (
     Batch,
     Hackathon,
     HackathonPhase,
+    HackathonRegistration,
+    HackathonSubmission,
     MentorBatch,
     MentorGroup,
     Team,
@@ -124,4 +126,55 @@ def hackathon_to_dict(hackathon: Hackathon) -> dict:
         "updated_at": hackathon.updated_at,
         "phases": [hackathon_phase_to_dict(p) for p in hackathon.phases],
         "participant_count": len(hackathon.registrations),
+    }
+
+
+def hackathon_list_to_dict(hackathon: Hackathon, user_id: int) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "status": hackathon.status,
+        "phase_count": len(hackathon.phases),
+        "participant_count": len(hackathon.registrations),
+        "is_registered": any(r.user_id == user_id for r in hackathon.registrations),
+    }
+
+
+def registration_to_dict(reg: HackathonRegistration) -> dict:
+    return {
+        "id": reg.id,
+        "hackathon_id": reg.hackathon_id,
+        "user_id": reg.user_id,
+        "team_id": reg.team_id,
+        "registered_at": reg.registered_at,
+    }
+
+
+def submission_to_dict(sub: HackathonSubmission) -> dict:
+    return {
+        "id": sub.id,
+        "hackathon_id": sub.hackathon_id,
+        "phase_id": sub.phase_id,
+        "user_id": sub.user_id,
+        "team_id": sub.team_id,
+        "submitted_at": sub.submitted_at,
+        "file_urls": [f.file_url for f in (sub.files or [])],
+        "notes": sub.notes,
+        "score": sub.score,
+        "evaluator_id": sub.evaluator_id,
+        "evaluated_at": sub.evaluated_at,
+    }
+
+
+def leaderboard_entry_to_dict(rank: int, user: User, total_score: float, submissions_count: int) -> dict:
+    return {
+        "rank": rank,
+        "user_id": user.id,
+        "user_name": user.name,
+        "username": user.corpus_username,
+        "total_score": total_score,
+        "submissions_count": submissions_count,
     }
