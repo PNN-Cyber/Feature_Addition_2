@@ -26,7 +26,7 @@ Tables
 from datetime import date
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +305,32 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+    # ── ProgramHealthSnapshot ──────────────────────────────────────────────────
+
+
+class ProgramHealthSnapshot(Base):
+    """
+    Stored, queryable program-level health indicators (issue #113).
+
+    One row per (metric_key, scope_type, scope_id, period) combination,
+    so trends over multiple batches/periods can be queried rather than
+    recomputed live each time.
+    """
+
+    __tablename__ = "program_health_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    metric_key: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    scope_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    scope_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    value: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    computed_at: Mapped[str] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    def __repr__(self) -> str:
+        return (
+            f"<ProgramHealthSnapshot(metric_key='{self.metric_key}', "
+            f"scope_type='{self.scope_type}', scope_id={self.scope_id})>"
+        )
