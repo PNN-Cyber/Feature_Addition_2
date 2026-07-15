@@ -27,6 +27,7 @@ from app.routers import (
     teams,
     users,
     weekly_performance,
+    worklog_approvals,
 )
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure import database as db
@@ -63,6 +64,10 @@ _TAGS = [
     {
         "name": "Weekly Performance",
         "description": "Weekly GitLab activity reports for individual interns or an entire batch.",
+    },
+    {
+        "name": "Worklog Approval",
+        "description": "Faculty/mentor approval workflow for intern weekly worklogs.",
     },
     {"name": "Selector", "description": "Scoped batch/team/user tree used by the frontend to populate dropdowns."},
 ]
@@ -183,6 +188,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(worklog_approvals.router, prefix="/api/worklog-approvals")
 
 
 @app.get("/api/health")
