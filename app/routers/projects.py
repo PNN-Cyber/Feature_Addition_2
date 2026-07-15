@@ -46,7 +46,7 @@ def create_project(
 ):
     try:
         return ProjectRecord(
-            **project_service.create_project(db, current_user, client, payload.batch_id, payload.path, payload.url)
+            **project_service.create_project(db, current_user, client, payload.batch_id, payload.path, payload.deployment_url)
         )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc

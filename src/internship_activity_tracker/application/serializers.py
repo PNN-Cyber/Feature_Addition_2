@@ -98,7 +98,7 @@ def project_to_dict(project: Project) -> dict:
         "batch_id": project.batch_id,
         "gitlab_project_id": project.gitlab_project_id,
         "path": project.path,
-        "url": project.url,
+        "deployment_url": project.deployment_url,
         "created_at": project.created_at,
     }
 

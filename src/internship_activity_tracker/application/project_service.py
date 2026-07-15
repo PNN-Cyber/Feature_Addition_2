@@ -16,9 +16,9 @@ def _validate_url_reachable(url: str) -> None:
     try:
         resp = requests.head(url, allow_redirects=True, timeout=10)
         if resp.status_code >= 400:
-            raise BadRequestError(f"Project URL is not reachable (HTTP {resp.status_code}).")
+            raise BadRequestError(f"Deployment URL is not reachable (HTTP {resp.status_code}).")
     except requests.RequestException as exc:
-        raise BadRequestError(f"Project URL is not reachable: {exc}") from exc
+        raise BadRequestError(f"Deployment URL is not reachable: {exc}") from exc
 
 
 def _resolve_gitlab_project(client, path: str) -> tuple[int, str]:
@@ -35,12 +35,12 @@ def _resolve_gitlab_project(client, path: str) -> tuple[int, str]:
         raise BadRequestError(f"Failed to resolve GitLab project '{path}': {exc}") from exc
 
 
-def create_project(session: Session, user: User, client, batch_id: int, path: str, url: str) -> dict:
+def create_project(session: Session, user: User, client, batch_id: int, path: str, deployment_url: str) -> dict:
     require_role(user, "admin", "mentor")
     if user.role == "mentor" and not can_access_batch(session, user, batch_id):
         raise ConflictError("You do not have access to this batch.")
 
-    _validate_url_reachable(url)
+    _validate_url_reachable(deployment_url)
     gitlab_project_id, canonical_path = _resolve_gitlab_project(client, path)
 
     existing = session.scalar(
@@ -52,7 +52,7 @@ def create_project(session: Session, user: User, client, batch_id: int, path: st
     if existing:
         raise ConflictError("This project is already linked to the batch.")
 
-    project = Project(batch_id=batch_id, gitlab_project_id=gitlab_project_id, path=canonical_path, url=url)
+    project = Project(batch_id=batch_id, gitlab_project_id=gitlab_project_id, path=canonical_path, deployment_url=deployment_url)
     session.add(project)
     session.flush()
     return project_to_dict(project)

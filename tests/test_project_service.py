@@ -77,7 +77,7 @@ class TestCreateProject:
         assert result["gitlab_project_id"] == 101
         assert result["path"] == "tools/gitlab-compliance-checker"
         assert result["batch_id"] == batch["id"]
-        assert result["url"] == TEST_URL
+        assert result["deployment_url"] == TEST_URL
 
     @patch("internship_activity_tracker.application.project_service.requests.head")
     def test_mentor_creates_project_with_access(self, mock_head, session):
@@ -95,7 +95,7 @@ class TestCreateProject:
 
         assert result["gitlab_project_id"] == 202
         assert result["path"] == "group/another-repo"
-        assert result["url"] == TEST_URL
+        assert result["deployment_url"] == TEST_URL
 
     @patch("internship_activity_tracker.application.project_service.requests.head")
     def test_mentor_without_access_raises(self, mock_head, session):
@@ -184,7 +184,7 @@ class TestGetProject:
         result = get_project(session, admin, created["id"])
         assert result["gitlab_project_id"] == 101
         assert result["path"] == "tools/gitlab-compliance-checker"
-        assert result["url"] == TEST_URL
+        assert result["deployment_url"] == TEST_URL
 
     def test_not_found_raises(self, session):
         admin = _make_user(session, "Admin", "admin")

@@ -12,10 +12,10 @@ class ProjectPayload(BaseModel):
         json_schema_extra={"example": "tools/gitlab-compliance-checker"},
         min_length=1,
     )
-    url: str = Field(
+    deployment_url: str = Field(
         ...,
-        description="Live GitLab project URL.",
-        json_schema_extra={"example": "https://code.swecha.org/tools/gitlab-compliance-checker"},
+        description="Live deployment URL for the project.",
+        json_schema_extra={"example": "https://my-app.vercel.app"},
     )
     batch_id: int = Field(..., description="Batch to associate this project with.")
 
@@ -28,7 +28,7 @@ class ProjectRecord(BaseModel):
     batch_id: int
     gitlab_project_id: int
     path: str
-    url: str
+    deployment_url: str
     created_at: datetime
 
 
