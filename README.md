@@ -196,6 +196,32 @@ The container runs Alembic migrations automatically before starting the API — 
 
 The `PORT` environment variable controls the host port (default `8000`).
 
+### Full-stack local development
+
+To run the backend, frontend, and PostgreSQL together, make sure the frontend repository is cloned next to this one:
+
+```text
+workspace/
+├── internship-work-tracker-backend/
+└── Internship-Work-Tracker-Frontend/
+```
+
+Then run:
+
+```bash
+cd internship-work-tracker-backend
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:3000 |
+| API | http://localhost:8000 |
+| API docs | http://localhost:8000/docs |
+| PostgreSQL | localhost:5432 |
+
+The frontend Nginx proxies `/api` requests to the backend service, so no per-environment frontend rebuild is needed for local development.
+
 ---
 
 ## Development
