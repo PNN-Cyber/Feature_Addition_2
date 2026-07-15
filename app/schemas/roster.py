@@ -89,6 +89,8 @@ class UserRecord(BaseModel):
     global_username: str = Field(default="", json_schema_extra={"example": "alice_gh"})
     global_email: str = Field(default="", json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
+    degree_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    degree_name: str = Field(default="", json_schema_extra={"example": "B.Tech"})
     role: str = Field(..., json_schema_extra={"example": "intern"})
     team_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
@@ -163,6 +165,9 @@ class SelfProfileUpdatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    degree_id: Optional[int] = Field(
+        default=None, description="ID of your degree, from GET /api/degrees.", json_schema_extra={"example": 1}
+    )
 
 
 class SetBatchPayload(BaseModel):
@@ -284,3 +289,31 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class DegreePayload(BaseModel):
+    name: str = Field(..., description="Degree name, e.g. 'B.Tech'.", json_schema_extra={"example": "B.Tech"})
+    level: Optional[str] = Field(
+        default=None,
+        description="undergraduate / postgraduate / diploma.",
+        json_schema_extra={"example": "undergraduate"},
+    )
+
+
+class DegreeUpdatePayload(BaseModel):
+    name: Optional[str] = Field(default=None, json_schema_extra={"example": "B.Tech"})
+    level: Optional[str] = Field(default=None, json_schema_extra={"example": "undergraduate"})
+    active: Optional[bool] = Field(
+        default=None, description="Set to false to deactivate.", json_schema_extra={"example": True}
+    )
+
+
+class DegreeRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    name: str = Field(..., json_schema_extra={"example": "B.Tech"})
+    level: str = Field(default="", json_schema_extra={"example": "undergraduate"})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class DegreeListResponse(BaseModel):
+    degrees: list[DegreeRecord] = Field(default_factory=list)

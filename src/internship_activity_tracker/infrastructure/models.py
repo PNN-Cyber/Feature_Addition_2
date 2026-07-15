@@ -21,6 +21,10 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  degrees          — admin-managed reference list (B.Tech, B.Sc, BBA, ...)
+                       • not synced from any external source
+                       • active=false soft-deactivates without breaking
+                         existing users.degree_id references
 """
 
 from datetime import date
@@ -137,6 +141,7 @@ class User(Base):
     global_username: Mapped[Optional[str]] = mapped_column(String, index=True)
     global_email: Mapped[Optional[str]] = mapped_column(String, index=True)
     date_of_joining: Mapped[Optional[str]] = mapped_column(String)
+    degree_id: Mapped[Optional[int]] = mapped_column(ForeignKey("degrees.id"))
 
     # ── Role ──────────────────────────────────────────────────────────────────
     role: Mapped[str] = mapped_column(String, nullable=False, default="intern")
@@ -150,6 +155,7 @@ class User(Base):
         back_populates="members",
         foreign_keys=[team_id],
     )
+    degree: Mapped[Optional["Degree"]] = relationship()
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
 
@@ -305,3 +311,37 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Degree ────────────────────────────────────────────────────────────────────
+
+
+class Degree(Base):
+    """
+    Admin-managed reference list of degree types (B.Tech, B.Sc, BBA, ...).
+
+    Design decisions
+    ────────────────
+    • Not synced from any external source — unlike Institution (mirrors
+      Corpus), this is a new reference table sized for this tracker's own
+      need. Admin-managed only.
+    • `level` (undergraduate / postgraduate / diploma) is a finer-grained
+      classification than the coarse degree/diploma `programme_type` used
+      elsewhere for hour-target logic — the two are independent.
+    • `active=False` soft-deactivates a degree from the selection list
+      without breaking existing users.degree_id references — there is no
+      hard delete.
+    """
+
+    __tablename__ = "degrees"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    level: Mapped[Optional[str]] = mapped_column(String(20))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    def __repr__(self) -> str:
+        return f"<Degree(name='{self.name}', level='{self.level}')>"
+
+    def __str__(self) -> str:
+        return self.name
