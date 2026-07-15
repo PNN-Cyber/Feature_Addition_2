@@ -18,6 +18,7 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    experience,
     leaderboard,
     me,
     mentor_access,
@@ -115,9 +116,9 @@ if _IS_DEV:
     from fastapi.openapi.utils import get_openapi
 
     def _dev_openapi():
-        if app.openapi_schema:
-            return app.openapi_schema
-        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        if app.openapi_schema:  # pyrefly: ignore
+            return app.openapi_schema  # pyrefly: ignore
+        schema = get_openapi(title=app.title, version=app.version, routes=app.routes)  # pyrefly: ignore
         schema.setdefault("components", {}).setdefault("securitySchemes", {}).update(
             {
                 "CorpusToken": {
@@ -138,7 +139,7 @@ if _IS_DEV:
             for operation in path_item.values():
                 if isinstance(operation, dict):
                     operation.setdefault("security", [{"CorpusToken": [], "GitlabToken": []}])
-        app.openapi_schema = schema
+        app.openapi_schema = schema  # pyrefly: ignore
         return schema
 
     app.openapi = _dev_openapi  # type: ignore[method-assign]
@@ -183,6 +184,7 @@ app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
+app.include_router(experience.router, prefix="/api/experiences")
 
 
 @app.get("/api/health")
