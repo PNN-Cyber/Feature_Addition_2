@@ -390,6 +390,25 @@ class TestFullProfile:
         profile = get_full_profile(session, mentor, target_user_id=intern.id)
         assert len(profile["education"]) == 1
 
+    def test_mentor_cannot_view_unassigned_batch_intern(self, session):
+        admin = _make_user(session, "Admin", role="admin")
+        from internship_activity_tracker.application.batch_service import create_batch
+
+        batch_a = create_batch(session, admin, name="Batch A", start_date=None, end_date=None)
+        batch_b = create_batch(session, admin, name="Batch B", start_date=None, end_date=None)
+        mentor = _make_user(session, "Mentor", role="mentor")
+        from internship_activity_tracker.infrastructure.models import MentorBatch
+
+        session.add(MentorBatch(mentor_id=mentor.id, batch_id=batch_a["id"]))
+        session.flush()
+        intern = _make_user(session, "Intern")
+        intern.batch_id = batch_b["id"]
+        session.flush()
+        create_education(session, intern, {"institution_name": "Univ"})
+
+        with pytest.raises(ForbiddenError, match="assigned batches"):
+            get_full_profile(session, mentor, target_user_id=intern.id)
+
     def test_intern_cannot_view_others_profile(self, session):
         alice = _make_user(session, "Alice")
         bob = _make_user(session, "Bob")

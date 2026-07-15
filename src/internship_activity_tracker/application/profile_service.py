@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
 from internship_activity_tracker.infrastructure.models import (
     Certification,
@@ -236,6 +237,12 @@ def get_full_profile(session: Session, user: User, target_user_id: int | None = 
     if uid != user.id:
         if user.role not in ("admin", "mentor"):
             raise ForbiddenError("You can only view your own profile.")
+        if user.role == "mentor":
+            target = session.get(User, uid)
+            if target is None:
+                raise NotFoundError("User not found.")
+            if target.batch_id is None or not can_access_batch(session, user, target.batch_id):
+                raise ForbiddenError("You can only view interns in your assigned batches.")
     return {
         "education": list_education(session, user, uid),
         "experience": list_experience(session, user, uid),

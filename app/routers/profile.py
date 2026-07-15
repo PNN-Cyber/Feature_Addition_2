@@ -87,15 +87,14 @@ def update_education(
 
 @router.delete(
     "/education/{entry_id}",
+    status_code=204,
     summary="Delete Education Entry",
     description="Delete an education entry. Only the owner can delete.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_education(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_education(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Experience ────────────────────────────────────────────────────────────────
@@ -153,15 +152,14 @@ def update_experience(
 
 @router.delete(
     "/experience/{entry_id}",
+    status_code=204,
     summary="Delete Experience Entry",
     description="Delete an experience entry. Only the owner can delete.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_experience(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_experience(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Certification ─────────────────────────────────────────────────────────────
@@ -219,15 +217,14 @@ def update_certification(
 
 @router.delete(
     "/certifications/{entry_id}",
+    status_code=204,
     summary="Delete Certification Entry",
     description="Delete a certification entry. Only the owner can delete.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_certification(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_certification(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Projects ──────────────────────────────────────────────────────────────────
@@ -285,15 +282,14 @@ def update_project(
 
 @router.delete(
     "/projects/{entry_id}",
+    status_code=204,
     summary="Delete Profile Project Entry",
     description="Delete a project entry. Only the owner can delete.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_project(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_project(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Volunteering ──────────────────────────────────────────────────────────────
@@ -351,15 +347,14 @@ def update_volunteering(
 
 @router.delete(
     "/volunteering/{entry_id}",
+    status_code=204,
     summary="Delete Volunteering Entry",
     description="Delete a volunteering entry. Only the owner can delete.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_volunteering(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_volunteering(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Skills ────────────────────────────────────────────────────────────────────
@@ -413,15 +408,14 @@ def update_skill(
 
 @router.delete(
     "/skills/{entry_id}",
+    status_code=204,
     summary="Delete Skill",
     description="Remove a skill from your profile.",
-    response_description="Status ok.",
     # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def delete_skill(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_skill(db, current_user, entry_id)
-    return {"status": "ok"}
 
 
 # ── Full Profile ──────────────────────────────────────────────────────────────
