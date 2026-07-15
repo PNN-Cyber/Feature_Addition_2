@@ -653,7 +653,7 @@ async def process_batch_users_async(
             yield u
 
     results = []
-    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):
+    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):  # pyrefly: ignore [missing-attribute]
         if res is not None:
             results.append(res)
     return results

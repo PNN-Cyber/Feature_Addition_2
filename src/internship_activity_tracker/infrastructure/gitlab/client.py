@@ -98,7 +98,7 @@ class GitLabClient:
         """Bridge sync call to the background global event loop."""
         return run_on_loop(coro, timeout=timeout)
 
-    async def _ensure_rest_client(self) -> glabflow.Client:
+    async def _ensure_rest_client(self) -> glabflow.Client:  # pyrefly: ignore [missing-attribute]
         gl = self._gl
         if gl is not None and self._sem is not None:
             return gl
@@ -114,7 +114,7 @@ class GitLabClient:
             try:
                 started_at = time.monotonic()
                 ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
-                gl = glabflow.Client(
+                gl = glabflow.Client(  # pyrefly: ignore [missing-attribute]
                     base_url=self.api_base,
                     token=self.token,
                     auth_type="bearer" if self.is_oauth else "token",
@@ -166,7 +166,7 @@ class GitLabClient:
                 started_at = time.monotonic()
                 ssl_verify = os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t")
                 construct_started_at = time.monotonic()
-                gql_gl = glabflow.Client(
+                gql_gl = glabflow.Client(  # pyrefly: ignore [missing-attribute]
                     base_url=self.base_url,
                     token=self.token,
                     auth_type="bearer" if self.is_oauth else "token",
@@ -182,7 +182,7 @@ class GitLabClient:
                 await gql_gl.__aenter__()
                 enter_elapsed = time.monotonic() - enter_started_at
                 self._gql_gl = gql_gl
-                gql = GlabflowGraphQLClient(gql_gl)
+                gql = GlabflowGraphQLClient(gql_gl)  # pyrefly: ignore [not-callable]
                 gql.configure_cache(enabled=True, ttl=600, max_size=1000)
                 gql.configure_retry(max_attempts=3, base_delay=0.5, max_delay=5.0, exponential_base=2)
                 gql.configure_rate_limiting(enabled=True, min_delay=0.05, max_delay=1.0)
@@ -240,14 +240,14 @@ class GitLabClient:
         if sem is None:
             return []
 
-        @default_retry
+        @default_retry  # pyrefly: ignore [not-callable]
         async def _call() -> Any:
             async with sem:
                 return await asyncio.create_task(gl.get(path, request_timeout=request_timeout))
 
         try:
             return _decode_json(await _call())
-        except glabflow.NotFoundError:
+        except glabflow.NotFoundError:  # pyrefly: ignore [missing-attribute]
             return []
         except Exception as e:
             logger.error(f"GET {path} failed: {type(e).__name__} - {e}")
@@ -279,7 +279,7 @@ class GitLabClient:
                 else:
                     raw = await asyncio.create_task(gl.get(path))
             return _decode_json(raw)
-        except glabflow.NotFoundError:
+        except glabflow.NotFoundError:  # pyrefly: ignore [missing-attribute]
             return []
         except Exception as e:
             logger.error(f"{method} {path} failed: {type(e).__name__} - {e}")
@@ -377,7 +377,7 @@ class GitLabClient:
                         from glabflow.graphql import get_merge_request_commits
 
                         q = get_merge_request_commits()
-                        data = await gql_client.execute(
+                        data = await gql_client.execute(  # pyrefly: ignore [missing-attribute]
                             str(q),
                             {"fullPath": project_path, "iid": str(iid), "after": None, "first": 100},
                         )

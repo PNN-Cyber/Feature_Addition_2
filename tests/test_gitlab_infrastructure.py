@@ -1632,7 +1632,7 @@ class TestValidateGitlabAccessToken:
 
         monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
         monkeypatch.setattr(network.glabflow, "Client", FakeClient)
-        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)  # pyrefly: ignore [missing-attribute]
 
         result = network.get_user_from_token(
             "https://code.swecha.org",
@@ -1682,7 +1682,7 @@ class TestValidateGitlabAccessToken:
 
         monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
         monkeypatch.setattr(network.glabflow, "Client", FakeClient)
-        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)  # pyrefly: ignore [missing-attribute]
 
         result = network.get_user_from_token("https://code.swecha.org", "pat-token")
 

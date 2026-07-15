@@ -54,7 +54,7 @@ def _slot_for_time(t) -> str:
 COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "8")))
 
 
-class ProjectAccessError(ForbiddenError):
+class ProjectAccessError(ForbiddenError):  # pyrefly: ignore [invalid-inheritance]
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
 
@@ -470,7 +470,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
     fanout_start = time.time()
     results = []
-    async for result in fanout(_projects(), _fetch_project_commits, concurrency=COMMIT_FETCH_CONCURRENCY):
+    async for result in fanout(_projects(), _fetch_project_commits, concurrency=COMMIT_FETCH_CONCURRENCY):  # pyrefly: ignore [not-callable]
         results.append(result)
     fanout_elapsed = time.time() - fanout_start
 
@@ -562,7 +562,7 @@ async def _fetch_project_commits_typed(
         async def _collect_for_term(author_term: str) -> list:
             params = {**base_params, "author": author_term}
 
-            @_commit_retry
+            @_commit_retry  # pyrefly: ignore [not-callable]
             async def _collect():
                 results = []
                 async for commit in gl.commits.stream_for_project(pid, **params):
@@ -584,7 +584,7 @@ async def _fetch_project_commits_typed(
         return deduped
     else:
         # Full fetch — no author filter; caller filters locally. Safe to cache per (pid, since, until).
-        @_commit_retry
+        @_commit_retry  # pyrefly: ignore [not-callable]
         async def _collect_all():
             results = []
             async for commit in gl.commits.stream_for_project(pid, **base_params):

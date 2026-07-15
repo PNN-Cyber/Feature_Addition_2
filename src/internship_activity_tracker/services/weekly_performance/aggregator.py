@@ -426,7 +426,7 @@ async def aggregate_batch_interns_async(
         )
 
     results: list[WeeklyActivity] = []
-    async for result in glabflow.fanout(_row_source(), _process, concurrency=15):
+    async for result in glabflow.fanout(_row_source(), _process, concurrency=15):  # pyrefly: ignore [missing-attribute]
         results.append(result)
     return results
 
