@@ -371,3 +371,38 @@ def test_leaderboard_returns_ranked(session, admin_client, intern_client):
     assert resp.status_code == 200
     assert len(resp.json()["entries"]) == 1
     assert resp.json()["entries"][0]["total_score"] == 95.0
+
+
+# ── #139: listing/detail features ──
+
+
+def test_list_hackathons_paginated(session, admin_client):
+    for i in range(5):
+        admin_client.post("/api/hackathons", json=_payload(name=f"Hack {i}"))
+
+    resp = admin_client.get("/api/hackathons?page=1&per_page=2")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 5
+    assert len(body["hackathons"]) == 2
+    assert body["page"] == 1
+    assert body["per_page"] == 2
+    assert body["total_pages"] == 3
+
+
+def test_list_hackathons_filter_by_batch_id(session, admin_client):
+    admin_client.post("/api/hackathons", json=_payload())
+    admin_client.post("/api/hackathons", json=_payload(name="Batched", batch_id=1))
+
+    resp = admin_client.get("/api/hackathons?batch_id=1")
+
+    assert resp.status_code == 200
+    assert resp.json()["total"] == 1
+
+
+def test_create_hackathon_with_batch_id(session, admin_client):
+    resp = admin_client.post("/api/hackathons", json=_payload(batch_id=3))
+
+    assert resp.status_code == 201
+    assert resp.json()["batch_id"] == 3

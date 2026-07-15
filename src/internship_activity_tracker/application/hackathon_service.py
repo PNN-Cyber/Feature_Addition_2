@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import require_admin, require_role
 from internship_activity_tracker.application.exceptions import ConflictError, NotFoundError
 from internship_activity_tracker.application.serializers import (
+    hackathon_detail_to_dict,
     hackathon_list_to_dict,
     hackathon_phase_to_dict,
     hackathon_to_dict,
@@ -84,28 +85,88 @@ def _ensure_registered(session: Session, hackathon_id: int, user_id: int) -> Hac
 # ── list / get ──
 
 
+_VIRTUAL_STATUS_MAP = {
+    "upcoming": ("draft",),
+    "active": ("active",),
+    "past": ("completed", "cancelled"),
+    "completed": ("completed",),
+}
+
+_PAGE_DEFAULT = 1
+_PER_PAGE_DEFAULT = 20
+_PER_PAGE_MAX = 100
+
+
 def list_hackathons(
     session: Session,
     actor: User,
     status: str | None = None,
+    batch_id: int | None = None,
+    page: int = _PAGE_DEFAULT,
+    per_page: int = _PER_PAGE_DEFAULT,
 ) -> dict:
-    query = select(Hackathon).options(selectinload(Hackathon.phases), selectinload(Hackathon.registrations))
+    now = datetime.now(timezone.utc)
+    query = select(Hackathon).options(
+        selectinload(Hackathon.phases), selectinload(Hackathon.registrations)
+    )
     if status:
-        if status not in STATUSES:
-            raise ConflictError(f"status must be one of: {', '.join(STATUSES)}.")
-        query = query.where(Hackathon.status == status)
+        mapped = _VIRTUAL_STATUS_MAP.get(status)
+        if mapped is not None:
+            query = query.where(Hackathon.status.in_(mapped))
+            if status == "upcoming":
+                query = query.where(Hackathon.start_date > now)
+            elif status == "past":
+                query = query.where(Hackathon.end_date < now)
+        else:
+            if status not in STATUSES:
+                raise ConflictError(f"status must be one of: upcoming, active, past, completed, {', '.join(STATUSES)}.")
+            query = query.where(Hackathon.status == status)
+
+    if batch_id is not None:
+        query = query.where(Hackathon.batch_id == batch_id)
+
+    count_query = select(func.count()).select_from(Hackathon)
+    if status:
+        mapped = _VIRTUAL_STATUS_MAP.get(status)
+        if mapped is not None:
+            count_query = count_query.where(Hackathon.status.in_(mapped))
+            if status == "upcoming":
+                count_query = count_query.where(Hackathon.start_date > now)
+            elif status == "past":
+                count_query = count_query.where(Hackathon.end_date < now)
+        else:
+            count_query = count_query.where(Hackathon.status == status)
+    if batch_id is not None:
+        count_query = count_query.where(Hackathon.batch_id == batch_id)
+    total = session.scalar(count_query) or 0
+
     query = query.order_by(Hackathon.created_at.desc())
+    query = query.offset((page - 1) * per_page).limit(per_page)
     hackathons = session.scalars(query).all()
 
     return {
         "hackathons": [hackathon_list_to_dict(h, actor.id) for h in hackathons],
-        "total": len(hackathons),
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "total_pages": max(1, (total + per_page - 1) // per_page),
     }
+
+
+def _load_user_submissions(session: Session, hackathon_id: int, user_id: int) -> dict[int, HackathonSubmission]:
+    subs = session.scalars(
+        select(HackathonSubmission).where(
+            HackathonSubmission.hackathon_id == hackathon_id,
+            HackathonSubmission.user_id == user_id,
+        )
+    ).all()
+    return {s.phase_id: s for s in subs}
 
 
 def get_hackathon(session: Session, actor: User, hackathon_id: int) -> dict:
     hackathon = _load_hackathon(session, hackathon_id)
-    return hackathon_to_dict(hackathon)
+    user_subs = _load_user_submissions(session, hackathon_id, actor.id)
+    return hackathon_detail_to_dict(hackathon, actor.id, user_subs)
 
 
 # ── create / update / cancel ──
@@ -119,6 +180,7 @@ def create_hackathon(
     start_date: datetime,
     end_date: datetime,
     max_team_size: int = 1,
+    batch_id: int | None = None,
 ) -> dict:
     require_admin(actor)
     name = name.strip()
@@ -129,6 +191,7 @@ def create_hackathon(
     hackathon = Hackathon(
         name=name,
         description=description,
+        batch_id=batch_id,
         start_date=start_date,
         end_date=end_date,
         max_team_size=max_team_size,
@@ -147,6 +210,7 @@ def update_hackathon(
     hackathon_id: int,
     name: str | None = None,
     description: str | None = None,
+    batch_id: int | None = None,
     start_date: datetime | None = None,
     end_date: datetime | None = None,
     max_team_size: int | None = None,
@@ -162,6 +226,8 @@ def update_hackathon(
         hackathon.name = name
     if description is not None:
         hackathon.description = description
+    if batch_id is not None:
+        hackathon.batch_id = batch_id
     if max_team_size is not None:
         hackathon.max_team_size = max_team_size
     if status is not None:

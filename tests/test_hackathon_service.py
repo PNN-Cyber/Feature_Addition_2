@@ -819,3 +819,156 @@ def test_get_leaderboard_empty(session, admin):
     result = get_leaderboard(session, admin, created["id"])
 
     assert result["entries"] == []
+
+
+# ── #139: listing/detail features ──
+
+
+def test_list_hackathons_paginated(session, admin):
+    for i in range(5):
+        _create(session, admin, name=f"Hack {i}")
+
+    result = list_hackathons(session, admin, page=1, per_page=2)
+
+    assert result["total"] == 5
+    assert len(result["hackathons"]) == 2
+    assert result["page"] == 1
+    assert result["per_page"] == 2
+    assert result["total_pages"] == 3
+
+
+def test_list_hackathons_page_out_of_range(session, admin):
+    _create(session, admin)
+
+    result = list_hackathons(session, admin, page=10, per_page=20)
+
+    assert result["hackathons"] == []
+    assert result["total"] == 1
+
+
+def test_list_hackathons_filter_by_batch_id(session, admin):
+    _create(session, admin, name="No batch")
+    _create(session, admin, name="Batched", batch_id=1)
+
+    result = list_hackathons(session, admin, batch_id=1)
+
+    assert result["total"] == 1
+    assert result["hackathons"][0]["name"] == "Batched"
+    assert result["hackathons"][0]["batch_id"] == 1
+
+
+def test_list_hackathons_virtual_status_upcoming(session, admin):
+    far_future = datetime(2099, 6, 1, 9, 0)
+    _create(session, admin)
+    h = _create(session, admin, name="Future Hack", start_date=far_future, end_date=datetime(2099, 6, 10, 18, 0))
+
+    result = list_hackathons(session, admin, status="upcoming")
+
+    assert result["total"] == 1
+    assert result["hackathons"][0]["name"] == "Future Hack"
+
+
+def test_list_hackathons_virtual_status_past(session, admin):
+    past_start = datetime(2020, 1, 1, 9, 0)
+    past_end = datetime(2020, 1, 10, 18, 0)
+    _create(session, admin, name="Past Hack", start_date=past_start, end_date=past_end)
+
+    result = list_hackathons(session, admin, status="past")
+
+    assert result["total"] == 1
+
+
+def test_create_hackathon_with_batch_id(session, admin):
+    result = _create(session, admin, batch_id=5)
+
+    assert result["batch_id"] == 5
+
+
+def test_update_hackathon_batch_id(session, admin):
+    created = _create(session, admin)
+
+    result = update_hackathon(session, admin, hackathon_id=created["id"], batch_id=10)
+
+    assert result["batch_id"] == 10
+
+
+def test_get_hackathon_includes_is_registered(session, admin, intern):
+    created = _create(session, admin)
+    register_for_hackathon(session, intern, created["id"])
+
+    result = get_hackathon(session, intern, created["id"])
+
+    assert result["is_registered"] is True
+
+
+def test_get_hackathon_not_registered(session, admin, intern):
+    created = _create(session, admin)
+
+    result = get_hackathon(session, intern, created["id"])
+
+    assert result["is_registered"] is False
+
+
+def test_get_hackathon_phase_has_remaining_time(session, admin):
+    created = _create(session, admin)
+    add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(days=2),
+    )
+
+    result = get_hackathon(session, admin, created["id"])
+
+    assert result["phases"][0]["remaining_time"] is not None
+    assert "remaining" in result["phases"][0]["remaining_time"]
+
+
+def test_get_hackathon_phase_submission_status(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+
+    result = get_hackathon(session, intern, created["id"])
+
+    assert result["phases"][0]["submission_status"] == "submitted"
+
+
+def test_get_hackathon_phase_submission_scored(session, admin, intern):
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    phase = add_phase(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        name="Ideation",
+        description=None,
+        order=0,
+        submission_deadline=END + timedelta(hours=1),
+    )
+    register_for_hackathon(session, intern, created["id"])
+    sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
+    score_submission(
+        session, admin,
+        hackathon_id=created["id"],
+        phase_id=phase["id"],
+        submission_id=sub["id"],
+        score=90.0,
+    )
+
+    result = get_hackathon(session, intern, created["id"])
+
+    assert result["phases"][0]["submission_status"] == "scored"
