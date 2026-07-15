@@ -21,12 +21,16 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  supervisor_evaluation_ratings — per-intern supervisor evaluation ratings (#66)
+                       • one row per (intern_id, evaluator_id, parameter_key)
+                       • rating must be one of the 4-point scale values
+                       • parameter_key must be a recognised evaluation parameter
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +309,74 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── SupervisorEvaluationRating ────────────────────────────────────────────────
+
+# Valid parameter keys for supervisor evaluations (issue #66).
+# Add new keys here AND in the DB migration when a new parameter is introduced.
+VALID_PARAMETER_KEYS = [
+    "performs_dependably",
+    # Future evaluation parameters go here (e.g. "communicates_effectively")
+]
+
+# 4-point rating scale shared across all evaluation parameters.
+VALID_RATING_VALUES = ["needs_improvement", "satisfactory", "good", "excellent"]
+
+
+class SupervisorEvaluationRating(Base):
+    """
+    A mentor/supervisor's rating for a specific intern on one evaluation parameter.
+
+    Design decisions
+    ────────────────
+    • One row per (intern_id, evaluator_id, parameter_key) triplet — enforced
+      by a UNIQUE constraint so duplicate submissions update rather than insert.
+    • parameter_key is restricted to a known allowlist via a CHECK constraint so
+      the database rejects unknown keys even if application validation is bypassed.
+    • rating is restricted to the 4-point scale: needs_improvement, satisfactory,
+      good, excellent — also enforced with a DB-level CHECK constraint.
+    • notes is a free-text field for the mentor to add optional qualitative context.
+    • created_at / updated_at are auto-managed timestamps for audit purposes.
+
+    IMPORTANT — read-only data signals
+    ────────────────────────────────────
+    Data signals surfaced alongside this rating (standup completion rate, commit
+    frequency consistency, pipeline success rate, etc.) are STRICTLY read-only
+    and are computed on-the-fly from existing platform data.  They MUST NOT be
+    stored in or influence this table — the rating reflects human judgment only.
+    """
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (
+        UniqueConstraint("intern_id", "evaluator_id", "parameter_key", name="uq_evaluation_rating"),
+        CheckConstraint(
+            "parameter_key IN ('performs_dependably')",
+            name="ck_valid_parameter_key",
+        ),
+        CheckConstraint(
+            "rating IN ('needs_improvement', 'satisfactory', 'good', 'excellent')",
+            name="ck_valid_rating_value",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    evaluator_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    parameter_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    rating: Mapped[str] = mapped_column(String(32), nullable=False)
+    notes: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    intern: Mapped["User"] = relationship("User", foreign_keys=[intern_id])
+    evaluator: Mapped["User"] = relationship("User", foreign_keys=[evaluator_id])
+
+    def __repr__(self) -> str:
+        return (
+            f"<SupervisorEvaluationRating("
+            f"intern_id={self.intern_id}, evaluator_id={self.evaluator_id}, "
+            f"parameter_key='{self.parameter_key}', rating='{self.rating}')>"
+        )
