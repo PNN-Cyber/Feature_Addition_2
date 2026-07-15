@@ -157,13 +157,16 @@ def get_project_analytics(
     total_mrs_merged = 0
 
     def _process_user(bu: User) -> tuple[int, int, int, int, int]:
-        c = _count_user_commits(client, bu.gitlab_username, gitlab_project_id, since, until)
+        gu = bu.gitlab_username
+        if not gu:
+            return (0, 0, 0, 0, 0)
+        c = _count_user_commits(client, gu, gitlab_project_id, since, until)
         try:
-            _, mr_stats = get_user_mrs(client, bu.id, bu.gitlab_username, since, until, pid_list)
+            _, mr_stats = get_user_mrs(client, bu.id, gu, since, until, pid_list)
         except Exception:
             mr_stats = {}
         try:
-            _, issue_stats = get_user_issues(client, bu.id, bu.gitlab_username, since, until, pid_list)
+            _, issue_stats = get_user_issues(client, bu.id, gu, since, until, pid_list)
         except Exception:
             issue_stats = {}
         return (
