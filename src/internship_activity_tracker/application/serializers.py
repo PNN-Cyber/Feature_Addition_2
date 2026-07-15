@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from internship_activity_tracker.infrastructure.models import (
     Batch,
     MentorBatch,
     MentorGroup,
+    Milestone,
+    MilestoneTask,
     Team,
     TeamMembership,
     User,
@@ -94,3 +98,86 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
         "batch_id": assignment.batch_id,
         "batch_name": assignment.batch.name if assignment.batch else "",
     }
+
+
+def _dt_to_str(value) -> str:
+    return value.isoformat() if value else ""
+
+
+def _milestone_metrics(milestone: Milestone) -> dict:
+    total = len(milestone.tasks)
+    completed = sum(1 for task in milestone.tasks if task.status == "completed")
+    percentage = round((completed / total) * 100) if total else 0
+    complete = total > 0 and completed == total
+    today = date.today()
+    latest_completed_at = max((task.completed_at for task in milestone.tasks if task.completed_at), default=None)
+    overdue = today > milestone.due_date and not complete
+    at_risk = (
+        not complete
+        and not overdue
+        and milestone.due_date >= today
+        and milestone.due_date <= today + timedelta(days=2)
+        and percentage < 70
+    )
+    if complete and latest_completed_at:
+        deadline_status = "On Time" if latest_completed_at.date() <= milestone.due_date else "Late"
+    elif overdue:
+        deadline_status = "Overdue"
+    elif at_risk:
+        deadline_status = "At Risk"
+    else:
+        deadline_status = "On Track"
+    return {
+        "total_tasks": total,
+        "completed_tasks": completed,
+        "completion_percentage": percentage,
+        "deadline_status": deadline_status,
+        "overdue": overdue,
+        "at_risk": at_risk,
+    }
+
+
+def milestone_task_to_dict(task: MilestoneTask) -> dict:
+    deadline_status = "On Track"
+    if task.status == "completed" and task.completed_at and task.milestone:
+        deadline_status = "On Time" if task.completed_at.date() <= task.milestone.due_date else "Late"
+    elif task.milestone and task.status != "completed" and date.today() > task.milestone.due_date:
+        deadline_status = "Overdue"
+
+    return {
+        "id": task.id,
+        "milestone_id": task.milestone_id,
+        "title": task.title,
+        "description": task.description or "",
+        "assigned_to": task.assigned_to,
+        "assigned_to_name": task.assignee.name if task.assignee else "",
+        "estimated_hours": task.estimated_hours,
+        "status": task.status,
+        "completed_at": _dt_to_str(task.completed_at),
+        "deadline_status": deadline_status,
+        "created_at": _dt_to_str(task.created_at),
+        "updated_at": _dt_to_str(task.updated_at),
+    }
+
+
+def milestone_to_dict(milestone: Milestone, *, include_tasks: bool = False) -> dict:
+    metrics = _milestone_metrics(milestone)
+    data = {
+        "id": milestone.id,
+        "title": milestone.title,
+        "description": milestone.description or "",
+        "week_number": milestone.week_number,
+        "start_date": milestone.start_date.isoformat(),
+        "due_date": milestone.due_date.isoformat(),
+        "batch_id": milestone.batch_id,
+        "batch_name": milestone.batch.name if milestone.batch else "",
+        "team_id": milestone.team_id,
+        "team_name": milestone.team.name if milestone.team else "",
+        "status": milestone.status,
+        "created_at": _dt_to_str(milestone.created_at),
+        "updated_at": _dt_to_str(milestone.updated_at),
+        **metrics,
+    }
+    if include_tasks:
+        data["tasks"] = [milestone_task_to_dict(task) for task in sorted(milestone.tasks, key=lambda item: item.id)]
+    return data

@@ -23,10 +23,10 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -49,6 +49,7 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    milestones: Mapped[List["Milestone"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -91,6 +92,7 @@ class Team(Base):
         foreign_keys="[User.team_id]",
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="team", cascade="all, delete-orphan")
+    milestones: Mapped[List["Milestone"]] = relationship(back_populates="team", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Team(name='{self.name}', batch_id={self.batch_id}, active={self.end_date is None})>"
@@ -152,6 +154,9 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    milestone_tasks: Mapped[List["MilestoneTask"]] = relationship(
+        back_populates="assignee", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +310,63 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Weekly Milestones ─────────────────────────────────────────────────────────
+
+
+class Milestone(Base):
+    """A weekly or date-range milestone owned by a batch and optionally scoped to a team."""
+
+    __tablename__ = "milestones"
+    __table_args__ = (UniqueConstraint("batch_id", "team_id", "week_number", "title", name="uq_milestone_week_title"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String)
+    week_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    batch: Mapped["Batch"] = relationship(back_populates="milestones")
+    team: Mapped[Optional["Team"]] = relationship(back_populates="milestones")
+    tasks: Mapped[List["MilestoneTask"]] = relationship(back_populates="milestone", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<Milestone(title='{self.title}', batch_id={self.batch_id}, status='{self.status}')>"
+
+
+class MilestoneTask(Base):
+    """A checklist task attached to a weekly milestone and assigned to an intern."""
+
+    __tablename__ = "milestone_tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    milestone_id: Mapped[int] = mapped_column(
+        ForeignKey("milestones.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String)
+    assigned_to: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    estimated_hours: Mapped[Optional[int]] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    milestone: Mapped["Milestone"] = relationship(back_populates="tasks")
+    assignee: Mapped["User"] = relationship(back_populates="milestone_tasks")
+
+    def __repr__(self) -> str:
+        return f"<MilestoneTask(title='{self.title}', milestone_id={self.milestone_id}, status='{self.status}')>"

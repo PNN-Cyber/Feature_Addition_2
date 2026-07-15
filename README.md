@@ -27,6 +27,7 @@ A FastAPI backend that tracks intern activity and performance by integrating wit
 - **Real-time batch analytics stream** — SSE stream that pushes per-intern GitLab metrics as they are fetched (profile, commits, or combined).
 - **Standup tracking** — daily/weekly standup status and analytics pulled from the Corpus API, with per-session caching and manual refresh.
 - **Weekly performance reports** — aggregate a single intern's or a full batch's GitLab activity for any date range.
+- **Weekly milestones** — mentors/admins create weekly milestones, assign checklist tasks to interns, and track completion, overdue, at-risk, and deadline metrics.
 - **Leaderboard** — rank teams by GitLab activity for mentor/admin dashboards.
 - **CSV import** — bulk-import interns from a CSV file into any batch.
 
@@ -79,6 +80,8 @@ teams           — teams within a batch; globally unique names
 users           — intern / mentor / admin accounts
 team_memberships — full join/leave history (rows are never deleted)
 mentor_batches  — many-to-many: which batches a mentor can access
+milestones      — weekly/date-range goals for a batch or team
+milestone_tasks — checklist items assigned to interns
 ```
 
 **User roles**
@@ -135,8 +138,67 @@ Interactive docs are available at `/docs` (Swagger UI) when the server is runnin
 | `GET /api/standup/users/{username}/audios` | Standup | Standup audio recordings for a user |
 | `POST /api/weekly-performance/single` | Weekly Performance | Weekly activity for the logged-in intern |
 | `POST /api/weekly-performance/batch` | Weekly Performance | Weekly activity for a list of interns (mentor/admin) |
+| `GET/POST /api/milestones/` | Milestones | List / create weekly milestones |
+| `GET/PUT/DELETE /api/milestones/{id}` | Milestones | Get / update / delete milestone |
+| `PATCH /api/milestones/{id}/close` | Milestones | Close a milestone |
+| `GET/POST /api/milestones/{id}/tasks` | Milestones | List / create checklist tasks |
+| `PUT/DELETE /api/tasks/{id}` | Milestones | Update / delete checklist task |
+| `PATCH /api/tasks/{id}/status` | Milestones | Change task status (`pending`, `in_progress`, `completed`) |
+| `GET /api/dashboard/milestones` | Milestones | Milestone totals, weekly progress, and intern performance summary |
 | `GET /api/selector` | Selector | Scoped tree of batches/teams/users for UI dropdowns |
 | `GET /api/health` | — | Health check (requires auth) |
+
+### Weekly Milestones
+
+Milestones are managed by mentors and admins. Mentors can manage milestones only for batches assigned to them; admins can manage all batches. Interns can view visible milestones and update the status of tasks assigned to them.
+
+Milestone validation prevents empty titles, invalid milestone/task statuses, due dates before start dates, team/batch mismatches, task assignment outside the milestone scope, and duplicate milestone titles for the same batch/team/week.
+
+Progress metrics are calculated automatically:
+
+| Metric | Rule |
+|---|---|
+| `completion_percentage` | `completed_tasks / total_tasks * 100`, rounded to whole percentages |
+| `On Time` | All tasks completed and latest completion is on/before milestone due date |
+| `Late` | All tasks completed but latest completion is after the due date |
+| `Overdue` | Today is after `due_date` and the milestone is not fully complete |
+| `At Risk` | Due date is within 2 days and completion is below 70% |
+| `On Track` | None of the risk/deadline conditions apply |
+
+Example dashboard response:
+
+```json
+{
+  "total_milestones": 4,
+  "open_milestones": 3,
+  "closed_milestones": 1,
+  "overdue_milestones": 1,
+  "completion_percentage": 80,
+  "weekly_progress": [
+    {
+      "week_number": 1,
+      "start_date": "2026-07-06",
+      "due_date": "2026-07-12",
+      "completed_tasks": 4,
+      "total_tasks": 5,
+      "completion_percentage": 80
+    }
+  ],
+  "intern_performance": [
+    {
+      "intern_id": 5,
+      "intern_name": "Alice Intern",
+      "completed_tasks": 4,
+      "total_tasks": 5,
+      "completion_percentage": 80,
+      "deadline_status": "On Track",
+      "overdue": false
+    }
+  ]
+}
+```
+
+Screenshots are not included because this repository contains the backend API only.
 
 ---
 
