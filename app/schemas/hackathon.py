@@ -176,3 +176,53 @@ class HackathonLocationRecord(BaseModel):
     address: Optional[str] = None
     longitude: float
     latitude: float
+
+
+class HackathonSeriesPayload(BaseModel):
+    name: str = Field(..., description="Series name.", json_schema_extra={"example": "Weekly Sprints"})
+    description: Optional[str] = None
+    batch_id: Optional[int] = Field(default=None, description="Optional batch association.")
+    frequency: str = Field(
+        default="custom",
+        description="daily / weekly / monthly / custom. Use 'custom' with explicit dates via custom_dates.",
+        pattern=r"^(daily|weekly|monthly|custom)$",
+    )
+    interval: int = Field(default=1, ge=1, description="Every N units (ignored when frequency=custom).")
+    custom_dates: Optional[list[str]] = Field(
+        default=None,
+        description="Explicit ISO datetime strings for custom frequency. Ignored for regular frequencies.",
+        json_schema_extra={"example": ["2026-08-01T09:00:00", "2026-08-05T09:00:00"]},
+    )
+    start_date: datetime = Field(..., description="First occurrence (for regular) or range start.")
+    end_date: datetime = Field(..., description="Last occurrence (for regular) or range end.")
+    duration_hours: int = Field(default=24, ge=1, description="Duration of each generated hackathon in hours.")
+    max_team_size: int = Field(default=1, ge=1)
+
+
+class HackathonSeriesRecord(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    batch_id: Optional[int] = None
+    frequency: str
+    interval: int
+    custom_dates: Optional[list[str]] = None
+    start_date: datetime
+    end_date: datetime
+    duration_hours: int
+    max_team_size: int
+    created_by: int
+    created_at: datetime
+    hackathons: list = []
+
+
+class HackathonSeriesListRecord(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    batch_id: Optional[int] = None
+    frequency: str
+    interval: int
+    start_date: datetime
+    end_date: datetime
+    hackathon_count: int = 0
