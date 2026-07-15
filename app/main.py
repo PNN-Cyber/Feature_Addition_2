@@ -23,6 +23,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    profile,
     projects,
     selector,
     standup,
@@ -200,6 +201,7 @@ app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(projects.router, prefix="/api/projects")
+app.include_router(profile.router, prefix="/api/profile")
 
 
 @app.get("/api/health")
