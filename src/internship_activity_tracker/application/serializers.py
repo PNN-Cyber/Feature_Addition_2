@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from internship_activity_tracker.infrastructure.models import (
     Batch,
     Hackathon,
@@ -100,8 +102,22 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
     }
 
 
-def hackathon_phase_to_dict(phase: HackathonPhase) -> dict:
-    return {
+def _remaining_time(deadline: datetime) -> str | None:
+    now = datetime.now(timezone.utc)
+    if deadline <= now:
+        return "overdue"
+    delta = deadline - now
+    days = delta.days
+    hours = delta.seconds // 3600
+    if days > 0:
+        return f"{days}d {hours}h remaining"
+    return f"{hours}h remaining"
+
+
+def hackathon_phase_to_dict(
+    phase: HackathonPhase, *, user_submissions: dict[int, HackathonSubmission] | None = None
+) -> dict:
+    result = {
         "id": phase.id,
         "hackathon_id": phase.hackathon_id,
         "name": phase.name,
@@ -110,6 +126,30 @@ def hackathon_phase_to_dict(phase: HackathonPhase) -> dict:
         "submission_deadline": phase.submission_deadline,
         "max_score": phase.max_score,
     }
+    return result
+
+
+def hackathon_phase_to_dict_detailed(
+    phase: HackathonPhase,
+    user_id: int,
+    user_submissions: dict[int, HackathonSubmission],
+) -> dict:
+    sub = user_submissions.get(phase.id)
+    submission_status = "none"
+    if sub is not None:
+        submission_status = "scored" if sub.score is not None else "submitted"
+
+    return {
+        "id": phase.id,
+        "hackathon_id": phase.hackathon_id,
+        "name": phase.name,
+        "description": phase.description,
+        "order": phase.order,
+        "submission_deadline": phase.submission_deadline,
+        "max_score": phase.max_score,
+        "remaining_time": _remaining_time(phase.submission_deadline),
+        "submission_status": submission_status,
+    }
 
 
 def hackathon_to_dict(hackathon: Hackathon) -> dict:
@@ -117,6 +157,7 @@ def hackathon_to_dict(hackathon: Hackathon) -> dict:
         "id": hackathon.id,
         "name": hackathon.name,
         "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
         "start_date": hackathon.start_date,
         "end_date": hackathon.end_date,
         "max_team_size": hackathon.max_team_size,
@@ -129,11 +170,35 @@ def hackathon_to_dict(hackathon: Hackathon) -> dict:
     }
 
 
+def hackathon_detail_to_dict(
+    hackathon: Hackathon,
+    user_id: int,
+    user_submissions: dict[int, HackathonSubmission],
+) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "max_team_size": hackathon.max_team_size,
+        "status": hackathon.status,
+        "created_by": hackathon.created_by,
+        "created_at": hackathon.created_at,
+        "updated_at": hackathon.updated_at,
+        "phases": [hackathon_phase_to_dict_detailed(p, user_id, user_submissions) for p in hackathon.phases],
+        "participant_count": len(hackathon.registrations),
+        "is_registered": any(r.user_id == user_id for r in hackathon.registrations),
+    }
+
+
 def hackathon_list_to_dict(hackathon: Hackathon, user_id: int) -> dict:
     return {
         "id": hackathon.id,
         "name": hackathon.name,
         "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
         "start_date": hackathon.start_date,
         "end_date": hackathon.end_date,
         "status": hackathon.status,
