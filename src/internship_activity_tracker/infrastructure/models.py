@@ -27,7 +27,7 @@ from datetime import date, datetime, timezone
 from typing import List, Optional
 
 from geoalchemy2 import Geography
-from sqlalchemy import ARRAY, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -157,7 +157,6 @@ class User(Base):
     education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    profile_projects: Mapped[List["ProfileProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     volunteering_entries: Mapped[List["Volunteering"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
@@ -623,28 +622,6 @@ class Certification(Base):
 
     def __repr__(self) -> str:
         return f"<Certification(id={self.id}, name='{self.name}', user_id={self.user_id})>"
-
-
-class ProfileProject(Base):
-    """Portfolio project entry on an intern's profile."""
-
-    __tablename__ = "profile_projects"
-
-    id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text)
-    tech_stack: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String))
-    project_url: Mapped[Optional[str]] = mapped_column(String(500))
-    repo_url: Mapped[Optional[str]] = mapped_column(String(500))
-    gitlab_project_path: Mapped[Optional[str]] = mapped_column(String(255))
-    start_date: Mapped[Optional[date]] = mapped_column(Date)
-    end_date: Mapped[Optional[date]] = mapped_column(Date)
-
-    user: Mapped["User"] = relationship(back_populates="profile_projects")
-
-    def __repr__(self) -> str:
-        return f"<ProfileProject(id={self.id}, title='{self.title}', user_id={self.user_id})>"
 
 
 class Volunteering(Base):

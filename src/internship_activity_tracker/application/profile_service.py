@@ -5,11 +5,11 @@ from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
+from internship_activity_tracker.application.project_service import list_projects as list_batch_projects
 from internship_activity_tracker.infrastructure.models import (
     Certification,
     Education,
     Experience,
-    ProfileProject,
     Skill,
     User,
     Volunteering,
@@ -120,39 +120,6 @@ def delete_certification(session: Session, user: User, entry_id: int) -> None:
     session.delete(entry)
 
 
-# ── ProfileProject ────────────────────────────────────────────────────────────
-
-
-def list_projects(session: Session, user: User, target_user_id: int | None = None) -> list[dict]:
-    uid = target_user_id if target_user_id is not None else user.id
-    rows = session.scalars(
-        select(ProfileProject)
-        .where(ProfileProject.user_id == uid)
-        .order_by(ProfileProject.start_date.desc().nullslast())
-    ).all()
-    return [_project_to_dict(r) for r in rows]
-
-
-def create_project(session: Session, user: User, payload: dict) -> dict:
-    entry = ProfileProject(user_id=user.id, **payload)
-    session.add(entry)
-    session.flush()
-    return _project_to_dict(entry)
-
-
-def update_project(session: Session, user: User, entry_id: int, payload: dict) -> dict:
-    entry = _ensure_owns_entry(session, user, ProfileProject, entry_id)
-    for key, value in payload.items():
-        setattr(entry, key, value)
-    session.flush()
-    return _project_to_dict(entry)
-
-
-def delete_project(session: Session, user: User, entry_id: int) -> None:
-    entry = _ensure_owns_entry(session, user, ProfileProject, entry_id)
-    session.delete(entry)
-
-
 # ── Volunteering ──────────────────────────────────────────────────────────────
 
 
@@ -243,11 +210,13 @@ def get_full_profile(session: Session, user: User, target_user_id: int | None = 
                 raise NotFoundError("User not found.")
             if target.batch_id is None or not can_access_batch(session, user, target.batch_id):
                 raise ForbiddenError("You can only view interns in your assigned batches.")
+    target = session.get(User, uid)
+    batch_id = target.batch_id if target else user.batch_id
     return {
         "education": list_education(session, user, uid),
         "experience": list_experience(session, user, uid),
         "certifications": list_certifications(session, user, uid),
-        "projects": list_projects(session, user, uid),
+        "projects": list_batch_projects(session, user, batch_id) if batch_id else [],
         "volunteering": list_volunteering(session, user, uid),
         "skills": list_skills(session, user, uid),
     }
@@ -294,21 +263,6 @@ def _certification_to_dict(entry: Certification) -> dict:
         "expiration_date": entry.expiration_date,
         "credential_id": entry.credential_id,
         "credential_url": entry.credential_url,
-    }
-
-
-def _project_to_dict(entry: ProfileProject) -> dict:
-    return {
-        "id": entry.id,
-        "user_id": entry.user_id,
-        "title": entry.title,
-        "description": entry.description,
-        "tech_stack": entry.tech_stack,
-        "project_url": entry.project_url,
-        "repo_url": entry.repo_url,
-        "gitlab_project_path": entry.gitlab_project_path,
-        "start_date": entry.start_date,
-        "end_date": entry.end_date,
     }
 
 

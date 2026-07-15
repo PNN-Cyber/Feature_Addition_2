@@ -12,26 +12,22 @@ from internship_activity_tracker.application.profile_service import (
     create_certification,
     create_education,
     create_experience,
-    create_project,
     create_skill,
     create_volunteering,
     delete_certification,
     delete_education,
     delete_experience,
-    delete_project,
     delete_skill,
     delete_volunteering,
     get_full_profile,
     list_certifications,
     list_education,
     list_experience,
-    list_projects,
     list_skills,
     list_volunteering,
     update_certification,
     update_education,
     update_experience,
-    update_project,
     update_skill,
     update_volunteering,
 )
@@ -208,47 +204,6 @@ class TestCertification:
             update_certification(session, bob, entry["id"], {"name": "Hacked"})
 
 
-# ── ProfileProject ────────────────────────────────────────────────────────────
-
-
-class TestProfileProject:
-    def test_create(self, session):
-        user = _make_user(session, "Alice")
-        entry = create_project(
-            session,
-            user,
-            {"title": "My Project", "tech_stack": ["Python", "FastAPI"], "repo_url": "https://github.com/a"},
-        )
-        assert entry["title"] == "My Project"
-        assert entry["tech_stack"] == ["Python", "FastAPI"]
-
-    def test_list_ordered_by_start_date(self, session):
-        user = _make_user(session, "Alice")
-        create_project(session, user, {"title": "P1", "start_date": date(2022, 1, 1)})
-        create_project(session, user, {"title": "P2", "start_date": date(2023, 1, 1)})
-        entries = list_projects(session, user)
-        assert entries[0]["title"] == "P2"
-
-    def test_update(self, session):
-        user = _make_user(session, "Alice")
-        entry = create_project(session, user, {"title": "Old"})
-        updated = update_project(session, user, entry["id"], {"title": "New", "tech_stack": ["Go"]})
-        assert updated["title"] == "New"
-        assert updated["tech_stack"] == ["Go"]
-
-    def test_delete_scoped_to_owner(self, session):
-        alice = _make_user(session, "Alice")
-        bob = _make_user(session, "Bob")
-        entry = create_project(session, alice, {"title": "P"})
-        with pytest.raises(ForbiddenError):
-            delete_project(session, bob, entry["id"])
-
-    def test_gitlab_project_path(self, session):
-        user = _make_user(session, "Alice")
-        entry = create_project(session, user, {"title": "GL Project", "gitlab_project_path": "tools/repo"})
-        assert entry["gitlab_project_path"] == "tools/repo"
-
-
 # ── Volunteering ──────────────────────────────────────────────────────────────
 
 
@@ -350,7 +305,6 @@ class TestFullProfile:
         create_education(session, user, {"institution_name": "Univ"})
         create_experience(session, user, {"title": "Job", "organization": "Org"})
         create_certification(session, user, {"name": "Cert", "issuing_organization": "Issuer"})
-        create_project(session, user, {"title": "Proj"})
         create_volunteering(session, user, {"organization": "NGO"})
         create_skill(session, user, {"name": "Python"})
 
@@ -358,7 +312,7 @@ class TestFullProfile:
         assert len(profile["education"]) == 1
         assert len(profile["experience"]) == 1
         assert len(profile["certifications"]) == 1
-        assert len(profile["projects"]) == 1
+        assert len(profile["projects"]) == 0
         assert len(profile["volunteering"]) == 1
         assert len(profile["skills"]) == 1
 

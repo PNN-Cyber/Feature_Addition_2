@@ -1,4 +1,4 @@
-"""add LinkedIn-style profile section tables (education, experience, certifications, profile_projects, volunteering, skills)
+"""add LinkedIn-style profile section tables (education, experience, certifications, volunteering, skills)
 
 Revision ID: 20261101_000002
 Revises: 20261101_000001
@@ -63,22 +63,6 @@ def upgrade() -> None:
     op.create_index(op.f("ix_certifications_user_id"), "certifications", ["user_id"], unique=False)
 
     op.create_table(
-        "profile_projects",
-        sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
-        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("title", sa.String(255), nullable=False),
-        sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("tech_stack", sa.ARRAY(sa.String()), nullable=True),
-        sa.Column("project_url", sa.String(500), nullable=True),
-        sa.Column("repo_url", sa.String(500), nullable=True),
-        sa.Column("gitlab_project_path", sa.String(255), nullable=True),
-        sa.Column("start_date", sa.Date(), nullable=True),
-        sa.Column("end_date", sa.Date(), nullable=True),
-    )
-    op.create_index(op.f("ix_profile_projects_id"), "profile_projects", ["id"], unique=False)
-    op.create_index(op.f("ix_profile_projects_user_id"), "profile_projects", ["user_id"], unique=False)
-
-    op.create_table(
         "volunteering",
         sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
@@ -107,7 +91,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("skills")
     op.drop_table("volunteering")
-    op.drop_table("profile_projects")
     op.drop_table("certifications")
     op.drop_table("experience")
     op.drop_table("education")

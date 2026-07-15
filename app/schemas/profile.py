@@ -5,6 +5,8 @@ from typing import Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.project import ProjectRecord
+
 # ── Education ─────────────────────────────────────────────────────────────────
 
 
@@ -171,74 +173,6 @@ class CertificationRecord(BaseModel):
     credential_url: Optional[str] = None
 
 
-# ── ProfileProject ────────────────────────────────────────────────────────────
-
-
-class ProfileProjectPayload(BaseModel):
-    title: str = Field(
-        ..., max_length=255, description="Project title.", json_schema_extra={"example": "Internship Tracker"}
-    )
-    description: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "A full-stack internship tracking app."}
-    )
-    tech_stack: Optional[list[str]] = Field(default=None, json_schema_extra={"example": ["Python", "FastAPI", "React"]})
-    project_url: Optional[str] = Field(
-        default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"}
-    )
-    repo_url: Optional[str] = Field(
-        default=None, max_length=500, json_schema_extra={"example": "https://code.swecha.org/namespace/repo"}
-    )
-    gitlab_project_path: Optional[str] = Field(
-        default=None, max_length=255, json_schema_extra={"example": "namespace/repo"}
-    )
-    start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-01-01"})
-    end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-03-01"})
-
-    @model_validator(mode="after")
-    def _check_dates(self):
-        if self.start_date and self.end_date and self.start_date > self.end_date:
-            raise ValueError("start_date must not be after end_date.")
-        return self
-
-
-class ProfileProjectUpdatePayload(BaseModel):
-    title: Optional[str] = Field(default=None, max_length=255, json_schema_extra={"example": "Internship Tracker"})
-    description: Optional[str] = Field(
-        default=None, json_schema_extra={"example": "A full-stack internship tracking app."}
-    )
-    tech_stack: Optional[list[str]] = Field(default=None, json_schema_extra={"example": ["Python", "FastAPI", "React"]})
-    project_url: Optional[str] = Field(
-        default=None, max_length=500, json_schema_extra={"example": "https://example.com/project"}
-    )
-    repo_url: Optional[str] = Field(
-        default=None, max_length=500, json_schema_extra={"example": "https://code.swecha.org/namespace/repo"}
-    )
-    gitlab_project_path: Optional[str] = Field(
-        default=None, max_length=255, json_schema_extra={"example": "namespace/repo"}
-    )
-    start_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-01-01"})
-    end_date: Optional[date] = Field(default=None, json_schema_extra={"example": "2025-03-01"})
-
-    @model_validator(mode="after")
-    def _check_dates(self):
-        if self.start_date and self.end_date and self.start_date > self.end_date:
-            raise ValueError("start_date must not be after end_date.")
-        return self
-
-
-class ProfileProjectRecord(BaseModel):
-    id: int
-    user_id: int
-    title: str
-    description: Optional[str] = None
-    tech_stack: Optional[list[str]] = None
-    project_url: Optional[str] = None
-    repo_url: Optional[str] = None
-    gitlab_project_path: Optional[str] = None
-    start_date: Optional[date] = None
-    end_date: Optional[date] = None
-
-
 # ── Volunteering ──────────────────────────────────────────────────────────────
 
 
@@ -326,6 +260,6 @@ class FullProfileRecord(BaseModel):
     education: list[EducationRecord] = Field(default_factory=list)
     experience: list[ExperienceRecord] = Field(default_factory=list)
     certifications: list[CertificationRecord] = Field(default_factory=list)
-    projects: list[ProfileProjectRecord] = Field(default_factory=list)
+    projects: list[ProjectRecord] = Field(default_factory=list)
     volunteering: list[VolunteeringRecord] = Field(default_factory=list)
     skills: list[SkillRecord] = Field(default_factory=list)

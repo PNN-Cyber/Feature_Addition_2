@@ -16,9 +16,6 @@ from app.schemas.profile import (
     ExperienceRecord,
     ExperienceUpdatePayload,
     FullProfileRecord,
-    ProfileProjectPayload,
-    ProfileProjectRecord,
-    ProfileProjectUpdatePayload,
     SkillPayload,
     SkillRecord,
     SkillUpdatePayload,
@@ -225,71 +222,6 @@ def update_certification(
 )
 def delete_certification(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     profile_service.delete_certification(db, current_user, entry_id)
-
-
-# ── Projects ──────────────────────────────────────────────────────────────────
-
-
-@router.get(
-    "/projects",
-    response_model=list[ProfileProjectRecord],
-    summary="List Profile Projects",
-    description="Returns all project entries for the authenticated user.",
-    response_description="List of project entries.",
-    # pyrefly: ignore [bad-argument-type]
-    responses=_401,
-)
-def list_projects(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return [ProfileProjectRecord(**p) for p in profile_service.list_projects(db, current_user)]
-
-
-@router.post(
-    "/projects",
-    response_model=ProfileProjectRecord,
-    summary="Create Profile Project Entry",
-    description="Add a new project entry to your profile.",
-    response_description="The created project entry.",
-    # pyrefly: ignore [bad-argument-type]
-    responses=_401,
-)
-def create_project(
-    payload: ProfileProjectPayload, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-):
-    return ProfileProjectRecord(
-        **profile_service.create_project(db, current_user, payload.model_dump(exclude_unset=True))
-    )
-
-
-@router.patch(
-    "/projects/{entry_id}",
-    response_model=ProfileProjectRecord,
-    summary="Update Profile Project Entry",
-    description="Update an existing project entry. Only the owner can edit.",
-    response_description="The updated project entry.",
-    # pyrefly: ignore [bad-argument-type]
-    responses=_401,
-)
-def update_project(
-    entry_id: int,
-    payload: ProfileProjectUpdatePayload,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return ProfileProjectRecord(
-        **profile_service.update_project(db, current_user, entry_id, payload.model_dump(exclude_unset=True))
-    )
-
-
-@router.delete(
-    "/projects/{entry_id}",
-    status_code=204,
-    summary="Delete Profile Project Entry",
-    description="Delete a project entry. Only the owner can delete.",
-    # pyrefly: ignore [bad-argument-type]
-    responses=_401,
-)
-def delete_project(entry_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    profile_service.delete_project(db, current_user, entry_id)
 
 
 # ── Volunteering ──────────────────────────────────────────────────────────────
