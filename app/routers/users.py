@@ -114,6 +114,7 @@ async def import_users(
                 "global_username": row.get("global_username"),
                 "global_email": row.get("global_email"),
                 "date_of_joining": row.get("date_of_joining"),
+                "degree_id": row.get("degree_id"),
             }
             user_service.create_user(db, current_user, payload)
             imported += 1

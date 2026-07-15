@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -12,8 +13,9 @@ from sqlalchemy.orm import Session
 from internship_activity_tracker.application.exceptions import AppError, ConflictError, UnauthorizedError
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.domain.auth import corpus_service
+from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.gitlab.network import get_user_from_token
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Institution, User
 
 DEFAULT_GITLAB_URL = os.getenv("GITLAB_URL", "https://code.swecha.org").rstrip("/")
 
@@ -32,7 +34,47 @@ def _corpus_is_admin(me: dict[str, Any]) -> bool:
     return False
 
 
-def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
+def _institution_value(data: dict[str, Any], key: str) -> str | None:
+    value = data.get(key)
+    return str(value).strip() if value is not None and str(value).strip() else None
+
+
+def _cache_institution(
+    session: Session, institution_id: str | None, me: dict[str, Any], corpus_token: str | None
+) -> None:
+    if not institution_id:
+        return
+    if session.get(Institution, institution_id) is not None:
+        return
+
+    institution_data = me.get("_institution") if isinstance(me.get("_institution"), dict) else None
+    if institution_data is None and corpus_token:
+        try:
+            client = CorpusClient()
+            institution_data = client.fetch_institution(institution_id, token=corpus_token)
+        except Exception:
+            institution_data = {}
+    if institution_data is None:
+        institution_data = {}
+
+    fallback_name = _institution_value(me, "institution_name")
+    institution = Institution(
+        id=institution_id,
+        university_name=_institution_value(institution_data, "university_name"),
+        college_name=_institution_value(institution_data, "college_name") or fallback_name,
+        academic_stream=_institution_value(institution_data, "academic_stream"),
+        district=_institution_value(institution_data, "district"),
+        address=_institution_value(institution_data, "address"),
+        code=_institution_value(institution_data, "code"),
+        college_type=_institution_value(institution_data, "college_type"),
+        management_type=_institution_value(institution_data, "management_type"),
+        medium=_institution_value(institution_data, "medium"),
+        synced_at=datetime.utcnow(),
+    )
+    session.add(institution)
+
+
+def sync_user_from_corpus(session: Session, me: dict[str, Any], corpus_token: str | None = None) -> User:
     username = str(me.get("username") or "").strip()
     if not username:
         raise UnauthorizedError("Corpus profile did not include a username.")
@@ -43,6 +85,7 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
     email = str(me.get("email") or "").strip() or None
     institution_id = str(me.get("institution_id") or "").strip() or None
     institution_name = str(me.get("institution_name") or "").strip() or None
+    _cache_institution(session, institution_id, me, corpus_token)
 
     if user is None:
         user = User(
@@ -71,7 +114,7 @@ def authenticate_corpus(session: Session, phone: str, password: str) -> tuple[di
     payload = corpus_service.authenticate(phone, password)
     token = str(payload["access_token"])
     profile = corpus_service.fetch_profile(token)
-    user = sync_user_from_corpus(session, profile)
+    user = sync_user_from_corpus(session, profile, corpus_token=token)
     return payload, user
 
 
