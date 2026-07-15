@@ -93,6 +93,18 @@ def _get_ist_hour(timestamp: str) -> int | None:
         return None
 
 
+def _to_ist_timestamp(timestamp: str) -> str | None:
+    if not timestamp:
+        return None
+    try:
+        dt = dateutil.parser.isoparse(timestamp)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(IST).isoformat()
+    except Exception:
+        return timestamp
+
+
 # ── Date-range bucketing helpers ───────────────────────────────────────────────
 
 
@@ -100,10 +112,11 @@ def _bucket_mrs(
     raw_mrs: list[dict],
     start_date_str: str,
     end_date_str: str,
-) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]]]:
+) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]], dict[str, set[str]]]:
     counts: dict[str, int] = defaultdict(int)
     active_hours: dict[str, set[int]] = defaultdict(set)
     events: dict[str, dict[int, list[EventDetail]]] = defaultdict(lambda: defaultdict(list))
+    timestamps: dict[str, set[str]] = defaultdict(set)
 
     for mr in raw_mrs:
         act_ts = mr.get("merged_at") or mr.get("closed_at") or mr.get("updated_at", "")
@@ -114,6 +127,9 @@ def _bucket_mrs(
             continue
         if mr.get("state") == "merged":
             counts[date_str] += 1
+        normalized_ts = _to_ist_timestamp(act_ts)
+        if normalized_ts:
+            timestamps[date_str].add(normalized_ts)
         hour = _get_ist_hour(act_ts)
         if hour is not None:
             active_hours[date_str].add(hour)
@@ -127,17 +143,18 @@ def _bucket_mrs(
                 }
             )
 
-    return dict(counts), dict(active_hours), dict(events)
+    return dict(counts), dict(active_hours), dict(events), {date: set(values) for date, values in timestamps.items()}
 
 
 def _bucket_issues(
     raw_issues: list[dict],
     start_date_str: str,
     end_date_str: str,
-) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]]]:
+) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]], dict[str, set[str]]]:
     counts: dict[str, int] = defaultdict(int)
     active_hours: dict[str, set[int]] = defaultdict(set)
     events: dict[str, dict[int, list[EventDetail]]] = defaultdict(lambda: defaultdict(list))
+    timestamps: dict[str, set[str]] = defaultdict(set)
 
     for issue in raw_issues:
         act_ts = issue.get("closed_at") or issue.get("created_at", "")
@@ -147,6 +164,9 @@ def _bucket_issues(
         if not (start_date_str <= date_str <= end_date_str):
             continue
         counts[date_str] += 1
+        normalized_ts = _to_ist_timestamp(act_ts)
+        if normalized_ts:
+            timestamps[date_str].add(normalized_ts)
         hour = _get_ist_hour(act_ts)
         if hour is not None:
             active_hours[date_str].add(hour)
@@ -160,23 +180,27 @@ def _bucket_issues(
                 }
             )
 
-    return dict(counts), dict(active_hours), dict(events)
+    return dict(counts), dict(active_hours), dict(events), {date: set(values) for date, values in timestamps.items()}
 
 
 def _bucket_commits(
     all_commits: list[dict],
     start_date_str: str,
     end_date_str: str,
-) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]]]:
+) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]], dict[str, set[str]]]:
     counts: dict[str, int] = defaultdict(int)
     active_hours: dict[str, set[int]] = defaultdict(set)
     events: dict[str, dict[int, list[EventDetail]]] = defaultdict(lambda: defaultdict(list))
+    timestamps: dict[str, set[str]] = defaultdict(set)
 
     for commit in all_commits or []:
         commit_date = commit.get("date", "")
         if not (commit_date and commit_date != "N/A" and start_date_str <= commit_date <= end_date_str):
             continue
         counts[commit_date] += 1
+        normalized_ts = _to_ist_timestamp(str(commit.get("created_at") or ""))
+        if normalized_ts:
+            timestamps[commit_date].add(normalized_ts)
         time_str = commit.get("time", "")
         if time_str and ":" in time_str:
             try:
@@ -194,7 +218,7 @@ def _bucket_commits(
             except Exception:
                 pass
 
-    return dict(counts), dict(active_hours), dict(events)
+    return dict(counts), dict(active_hours), dict(events), {date: set(values) for date, values in timestamps.items()}
 
 
 # ── Core async aggregator ──────────────────────────────────────────────────────
@@ -302,9 +326,11 @@ async def aggregate_intern_data_async(
     start_date_str = start_date.isoformat()
     end_date_str = end_date.isoformat()
 
-    mr_counts, mr_hours, mr_events = _bucket_mrs(raw_mrs, start_date_str, end_date_str)
-    issue_counts, issue_hours, issue_events = _bucket_issues(raw_issues, start_date_str, end_date_str)
-    commit_counts, commit_hours, commit_events = _bucket_commits(all_commits or [], start_date_str, end_date_str)
+    mr_counts, mr_hours, mr_events, mr_timestamps = _bucket_mrs(raw_mrs, start_date_str, end_date_str)
+    issue_counts, issue_hours, issue_events, issue_timestamps = _bucket_issues(raw_issues, start_date_str, end_date_str)
+    commit_counts, commit_hours, commit_events, commit_timestamps = _bucket_commits(
+        all_commits or [], start_date_str, end_date_str
+    )
 
     all_dates: set[str] = set()
     all_dates.update(daily_times.keys())
@@ -330,7 +356,10 @@ async def aggregate_intern_data_async(
             combined_events[hr].extend(ev_list)
 
         cats = daily_categorized.get(date_str, {})
-        day_timestamps = [ts for ts in activity_timestamps if ts.startswith(date_str)]
+        day_timestamps = {ts for ts in activity_timestamps if _parse_ist_date(ts) == date_str}
+        day_timestamps.update(mr_timestamps.get(date_str, set()))
+        day_timestamps.update(issue_timestamps.get(date_str, set()))
+        day_timestamps.update(commit_timestamps.get(date_str, set()))
 
         gitlab_data: GitLabDailyData = {
             "mrs": mr_counts.get(date_str, 0),
@@ -342,7 +371,7 @@ async def aggregate_intern_data_async(
             "issues_open_time": cats.get("issues_open", 0),
             "issues_closed_time": cats.get("issues_closed", 0),
             "active_hours": sorted(combined_hours),
-            "activity_timestamps": day_timestamps,
+            "activity_timestamps": sorted(day_timestamps),
             "events_by_hour": dict(combined_events),
         }
         daily_data[date_str] = DailyData(gitlab=gitlab_data, corpus={"audio_urls": []})

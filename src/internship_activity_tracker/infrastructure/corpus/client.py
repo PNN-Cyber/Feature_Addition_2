@@ -336,6 +336,8 @@ class CorpusClient:
         self,
         user_identifier: str,
         media_type: str = "audio",
+        *,
+        bypass_cache: bool = False,
     ) -> list[dict[str, Any]]:
         """Fetch contributions for a user filtered by media type.
 
@@ -357,7 +359,7 @@ class CorpusClient:
         normalized_user = user_identifier.strip().lower()
         normalized_media = media_type.strip().lower()
         cache_key = f"{self.base_url}|{normalized_user}|{normalized_media}"
-        cached = _cache_get(_CONTRIBUTIONS_CACHE, cache_key, _CONTRIBUTIONS_CACHE_TTL_SECONDS)
+        cached = None if bypass_cache else _cache_get(_CONTRIBUTIONS_CACHE, cache_key, _CONTRIBUTIONS_CACHE_TTL_SECONDS)
         if cached is not None:
             logger.debug(
                 "[Corpus] Contributions (%s) cache hit user=%s count=%d",

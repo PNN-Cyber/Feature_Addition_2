@@ -129,6 +129,27 @@ class TestAggregateDailyTimeCategorized:
         assert categorized["2024-06-01"]["issues_closed"] == 1800
         assert i_formal.get(200) == 1800
 
+    def test_timelog_dates_and_timestamps_are_bucketed_in_ist(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.timelogs import (
+            aggregate_daily_time_categorized,
+        )
+
+        timelogs = [
+            {
+                "time_spent": 1200,
+                "spent_at": "2024-05-31T20:00:00Z",
+                "issue_id": None,
+                "merge_request_id": None,
+                "project_id": 1,
+            }
+        ]
+
+        totals, categorized, _, _, timestamps = aggregate_daily_time_categorized(timelogs, [], [])
+
+        assert totals == {"2024-06-01": 1200}
+        assert categorized["2024-06-01"]["other"] == 1200
+        assert timestamps == ["2024-06-01T01:30:00+05:30"]
+
 
 class TestBuildDailyTimeFromTimeStats:
     """Verify supplement behavior with time_stats."""
@@ -229,6 +250,72 @@ class TestFetchUserTimelogsFromProjectsAsync:
 
 
 class TestTimelogFallbackCallers:
+    def test_aggregator_includes_commit_timestamps_as_activity(self, monkeypatch) -> None:
+        import asyncio
+        from datetime import date
+
+        from internship_activity_tracker.services.weekly_performance import aggregator
+
+        aggregator._activity_cache.clear()
+
+        async def fake_profile(*args, **kwargs):
+            return (
+                {"id": 42, "username": "jdoe", "name": "John Doe"},
+                {"all": [{"id": 1, "name_with_namespace": "group/project"}]},
+                [],
+            )
+
+        async def fake_mrs(*args, **kwargs):
+            return [], {}
+
+        async def fake_issues(*args, **kwargs):
+            return [], {}
+
+        async def fake_timelogs(*args, **kwargs):
+            return []
+
+        async def fake_mr_commits(*args, **kwargs):
+            return [], {"total": 0, "morning_commits": 0, "afternoon_commits": 0}
+
+        async def fake_commits(*args, **kwargs):
+            return [
+                {
+                    "project_name": "group/project",
+                    "message": "feat: valid work",
+                    "date": "2024-06-01",
+                    "time": "10:15:00",
+                    "slot": "Morning",
+                    "author_name": "John Doe",
+                    "short_id": "abc123",
+                    "web_url": "https://gitlab.example.com/group/project/-/commit/abc123",
+                    "created_at": "2024-06-01T04:45:00Z",
+                }
+            ], {"total": 1, "morning_commits": 1, "afternoon_commits": 0}
+
+        monkeypatch.setattr(aggregator.users, "get_user_profile_combined_async", fake_profile)
+        monkeypatch.setattr(aggregator.merge_requests, "get_user_mrs_async", fake_mrs)
+        monkeypatch.setattr(aggregator.issues, "get_user_issues_async", fake_issues)
+        monkeypatch.setattr(aggregator, "fetch_user_timelogs_graphql", fake_timelogs)
+        monkeypatch.setattr(aggregator.commits, "get_user_commits_from_mrs_async", fake_mr_commits)
+        monkeypatch.setattr(aggregator.commits, "get_user_commits_async", fake_commits)
+
+        result = asyncio.run(
+            aggregator.aggregate_intern_data_async(
+                gl_client=object(),
+                gitlab_username="jdoe",
+                corpus_uid="corp-1",
+                intern_name="John Doe",
+                start_date=date(2024, 6, 1),
+                end_date=date(2024, 6, 1),
+            )
+        )
+
+        gitlab_day = result.daily_data["2024-06-01"]["gitlab"]
+
+        assert gitlab_day["commits"] == 1
+        assert gitlab_day["active_hours"] == [10]
+        assert gitlab_day["activity_timestamps"] == ["2024-06-01T10:15:00+05:30"]
+
     def test_aggregator_skips_rest_when_graphql_returns_empty(self, monkeypatch) -> None:
         """Empty GraphQL timelog list means the user logged no time — REST should NOT be called."""
         import asyncio
