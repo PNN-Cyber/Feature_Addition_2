@@ -24,6 +24,7 @@ from app.routers import (
     mentor_groups,
     selector,
     standup,
+    supervisor_evaluations,
     teams,
     users,
     weekly_performance,
@@ -180,6 +181,7 @@ app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
+app.include_router(supervisor_evaluations.router, prefix="/api/supervisor-evaluations")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
