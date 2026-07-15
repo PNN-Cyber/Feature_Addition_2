@@ -3,32 +3,30 @@ ORM models for the Internship Activity Tracker.
 
 Tables
 ──────
-  batches              — internship cohorts  (e.g. "Summer 2025")
-  teams                — teams within a batch  (globally unique names)
-                           • start_date / end_date track team lifetime
-                           • end_date auto-set when the last member leaves
-  users                — intern / mentor / admin accounts
-  team_memberships     — full history: which user was in which team and when
-                           • joined_at / left_at track exact membership duration
-                           • left_at = NULL  →  currently active in this team
-                           • rows are NEVER deleted — history is permanent
-  mentor_batches       — many-to-many: which batches a mentor can access
-                           • rows are KEPT even if user role changes back to intern
-  mentor_groups        — named intern collections created by mentors
-                           • one group belongs to exactly one batch
-                           • at least 1 member required; auto-deleted when last member leaves
-                           • names are unique per (mentor, batch) pair
+  batches          — internship cohorts  (e.g. "Summer 2025")
+  teams            — teams within a batch  (globally unique names)
+                       • start_date / end_date track team lifetime
+                       • end_date auto-set when the last member leaves
+  users            — intern / mentor / admin accounts
+  team_memberships — full history: which user was in which team and when
+                       • joined_at / left_at track exact membership duration
+                       • left_at = NULL  →  currently active in this team
+                       • rows are NEVER deleted — history is permanent
+  mentor_batches   — many-to-many: which batches a mentor can access
+                       • rows are KEPT even if user role changes back to intern
+  mentor_groups    — named intern collections created by mentors
+                       • one group belongs to exactly one batch
+                       • at least 1 member required; auto-deleted when last member leaves
+                       • names are unique per (mentor, batch) pair
   mentor_group_members — many-to-many: which interns are in a mentor group
-                           • unique (group_id, user_id)
-                           • cascade-deleted when the group or user is deleted
-  projects             — GitLab project references linked to a batch
-                           • stores only gitlab_project_id + path; frontend hydrates details
-                           • unique per (batch_id, gitlab_project_id) pair
+                       • unique (group_id, user_id)
+                       • cascade-deleted when the group or user is deleted
 """
 
 from datetime import date, datetime, timezone
 from typing import List, Optional
 
+from geoalchemy2 import Geography
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -52,7 +50,6 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
-    projects: Mapped[List["Project"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -329,7 +326,9 @@ class Hackathon(Base):
     start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     end_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
-    status: Mapped[str] = mapped_column(String, nullable=False, default="draft", index=True)
+    status: Mapped[str] = mapped_column(
+        String, nullable=False, default="draft", index=True
+    )  # draft / active / completed / cancelled
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, onupdate=lambda: datetime.now(timezone.utc))
@@ -343,7 +342,13 @@ class Hackathon(Base):
     submissions: Mapped[List["HackathonSubmission"]] = relationship(
         back_populates="hackathon", cascade="all, delete-orphan"
     )
+    location: Mapped[Optional["HackathonLocation"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan", uselist=False
+    )
     series: Mapped[Optional["HackathonSeries"]] = relationship(back_populates="hackathons")
+    project_links: Mapped[List["HackathonProject"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<Hackathon(name='{self.name}', status='{self.status}')>"
@@ -449,6 +454,25 @@ class HackathonSubmissionFile(Base):
         return f"<HackathonSubmissionFile(submission_id={self.submission_id}, file_url='{self.file_url}')>"
 
 
+class HackathonLocation(Base):
+    """Physical location of a hackathon — venue, address, and coordinates."""
+
+    __tablename__ = "hackathon_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    venue_name: Mapped[str] = mapped_column(String, nullable=False)
+    address: Mapped[Optional[str]] = mapped_column(Text)
+    coordinates: Mapped[Optional[str]] = mapped_column(Geography(geometry_type="POINT", srid=4326))
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="location")
+
+    def __repr__(self) -> str:
+        return f"<HackathonLocation(hackathon_id={self.hackathon_id}, venue='{self.venue_name}')>"
+
+
 class HackathonSeries(Base):
     """A recurring series of hackathons (e.g. weekly sprints, monthly challenges)."""
 
@@ -458,7 +482,7 @@ class HackathonSeries(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
-    frequency: Mapped[str] = mapped_column(String, nullable=False)
+    frequency: Mapped[str] = mapped_column(String, nullable=False)  # daily / weekly / monthly / custom
     interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     custom_dates: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True, comment="JSON array of ISO datetime strings for custom frequency."
@@ -477,7 +501,31 @@ class HackathonSeries(Base):
         return f"<HackathonSeries(name='{self.name}', frequency='{self.frequency}')>"
 
 
-# ── Project ────────────────────────────────────────────────────────────────────
+class HackathonProject(Base):
+    """A GitLab project linked to a hackathon submission, with validated team members."""
+
+    __tablename__ = "hackathon_projects"
+    __table_args__ = (UniqueConstraint("submission_id", "gitlab_project_id", name="uq_hackathon_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    submission_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("hackathon_submissions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    project_path: Mapped[str] = mapped_column(String, nullable=False)
+    team_members: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, comment="JSON array of GitLab usernames validated as project members."
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    hackathon: Mapped["Hackathon"] = relationship("Hackathon")
+    submission: Mapped[Optional["HackathonSubmission"]] = relationship("HackathonSubmission")
+
+    def __repr__(self) -> str:
+        return f"<HackathonProject(hackathon_id={self.hackathon_id}, project='{self.project_path}')>"
 
 
 class Project(Base):

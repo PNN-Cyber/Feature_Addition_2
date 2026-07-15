@@ -981,6 +981,92 @@ def test_get_hackathon_phase_submission_scored(session, admin, intern):
     assert result["phases"][0]["submission_status"] == "scored"
 
 
+# ── #144: locations ──
+
+
+def test_upsert_location_creates(session, admin):
+    from internship_activity_tracker.application.hackathon_location_service import upsert_location
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    result = upsert_location(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        venue_name="Venue A",
+        longitude=80.0,
+        latitude=13.0,
+        address="123 Main St",
+    )
+
+    assert result["venue_name"] == "Venue A"
+    assert result["longitude"] == 80.0
+    assert result["latitude"] == 13.0
+    assert result["address"] == "123 Main St"
+
+
+def test_upsert_location_updates(session, admin):
+    from internship_activity_tracker.application.hackathon_location_service import upsert_location
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    upsert_location(session, admin, hackathon_id=created["id"], venue_name="Old", longitude=10.0, latitude=20.0)
+
+    result = upsert_location(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        venue_name="New Venue",
+        longitude=30.0,
+        latitude=40.0,
+    )
+
+    assert result["venue_name"] == "New Venue"
+    assert result["longitude"] == 30.0
+    assert result["latitude"] == 40.0
+
+
+def test_upsert_location_admin_only(session, admin, intern):
+    from internship_activity_tracker.application.hackathon_location_service import upsert_location
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    with pytest.raises(ForbiddenError):
+        upsert_location(session, intern, hackathon_id=created["id"], venue_name="Nope", longitude=0, latitude=0)
+
+
+def test_get_location(session, admin):
+    from internship_activity_tracker.application.hackathon_location_service import get_location, upsert_location
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    upsert_location(session, admin, hackathon_id=created["id"], venue_name="Venue", longitude=80.0, latitude=13.0)
+
+    result = get_location(session, admin, created["id"])
+
+    assert result["venue_name"] == "Venue"
+
+
+def test_get_location_not_found(session, admin):
+    from internship_activity_tracker.application.hackathon_location_service import get_location
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    with pytest.raises(NotFoundError):
+        get_location(session, admin, created["id"])
+
+
+def test_delete_location(session, admin):
+    from internship_activity_tracker.application.hackathon_location_service import (
+        delete_location,
+        upsert_location,
+    )
+
+    created = create_hackathon(session, admin, name="Test Hack", description=None, start_date=START, end_date=END)
+    upsert_location(session, admin, hackathon_id=created["id"], venue_name="Venue", longitude=0, latitude=0)
+    delete_location(session, admin, created["id"])
+
+    from internship_activity_tracker.application.hackathon_location_service import get_location
+
+    with pytest.raises(NotFoundError):
+        get_location(session, admin, created["id"])
+
+
 # ── #140: registration/submission refinements ──
 
 

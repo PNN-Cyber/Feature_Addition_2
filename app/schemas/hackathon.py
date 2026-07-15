@@ -160,6 +160,24 @@ class HackathonAnalyticsResponse(BaseModel):
     phases: list[HackathonPhaseAnalytics]
 
 
+class HackathonLocationPayload(BaseModel):
+    venue_name: str = Field(
+        ..., description="Venue name.", json_schema_extra={"example": "Building 42, Conference Hall A"}
+    )
+    address: Optional[str] = Field(default=None, description="Full address.")
+    longitude: float = Field(..., ge=-180, le=180, description="Longitude.")
+    latitude: float = Field(..., ge=-90, le=90, description="Latitude.")
+
+
+class HackathonLocationRecord(BaseModel):
+    id: int
+    hackathon_id: int
+    venue_name: str
+    address: Optional[str] = None
+    longitude: float
+    latitude: float
+
+
 class HackathonSeriesPayload(BaseModel):
     name: str = Field(..., description="Series name.", json_schema_extra={"example": "Weekly Sprints"})
     description: Optional[str] = None
@@ -208,3 +226,27 @@ class HackathonSeriesListRecord(BaseModel):
     start_date: datetime
     end_date: datetime
     hackathon_count: int = 0
+
+
+class HackathonProjectPayload(BaseModel):
+    project_path: str = Field(
+        ...,
+        description="GitLab project path (e.g. 'group/repo-name').",
+        json_schema_extra={"example": "tools/internship-work-tracker"},
+    )
+    team_members: list[str] = Field(
+        ...,
+        description="GitLab usernames of team members. Must be project members.",
+        json_schema_extra={"example": ["alice", "bob"]},
+    )
+    submission_id: Optional[int] = Field(default=None, description="Optional submission to link to.")
+
+
+class HackathonProjectRecord(BaseModel):
+    id: int
+    hackathon_id: int
+    submission_id: Optional[int] = None
+    gitlab_project_id: int
+    project_path: str
+    team_members: list[str] = []
+    created_at: datetime
