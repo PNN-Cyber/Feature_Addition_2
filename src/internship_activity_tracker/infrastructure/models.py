@@ -23,10 +23,11 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -152,6 +153,24 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    supervisor_evaluation: Mapped[Optional["SupervisorEvaluation"]] = relationship(
+        "SupervisorEvaluation",
+        back_populates="user",
+        foreign_keys="SupervisorEvaluation.user_id",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+    submitted_supervisor_evaluations: Mapped[List["SupervisorEvaluation"]] = relationship(
+        "SupervisorEvaluation",
+        back_populates="evaluator",
+        foreign_keys="SupervisorEvaluation.evaluated_by",
+    )
+    worklogs: Mapped[List["WorkLog"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    corroboration_flags: Mapped[List["CorroborationFlag"]] = relationship(
+        "CorroborationFlag",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -305,3 +324,99 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+class SupervisorEvaluation(Base):
+    """One supervisor/mentor behavioral evaluation per intern."""
+
+    __tablename__ = "supervisor_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    evaluated_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    overall_performance: Mapped[Optional[str]] = mapped_column(String(20))
+    additional_comments: Mapped[Optional[str]] = mapped_column(Text)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id], back_populates="supervisor_evaluation")
+    evaluator: Mapped["User"] = relationship(
+        "User", foreign_keys=[evaluated_by], back_populates="submitted_supervisor_evaluations"
+    )
+    ratings: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluation(user_id={self.user_id}, evaluated_by={self.evaluated_by})>"
+
+
+class SupervisorEvaluationRating(Base):
+    """Rating for one behavioral parameter in a supervisor evaluation."""
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (UniqueConstraint("evaluation_id", "parameter_key", name="uq_supervisor_eval_parameter"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("supervisor_evaluations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    evaluation: Mapped["SupervisorEvaluation"] = relationship(back_populates="ratings")
+
+    def __repr__(self) -> str:
+        return f"<SupervisorEvaluationRating(evaluation_id={self.evaluation_id}, parameter='{self.parameter_key}')>"
+
+
+# ── WorkLog ───────────────────────────────────────────────────────────────────
+
+
+class WorkLog(Base):
+    """
+    Daily work-log entries recorded by interns.
+    """
+
+    __tablename__ = "worklogs"
+    __table_args__ = (UniqueConstraint("user_id", "log_date", name="uq_worklog_user_date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    log_date: Mapped[date] = mapped_column(Date, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    hours_spent: Mapped[Optional[Decimal]] = mapped_column(Numeric(4, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="draft")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="worklogs")
+
+    def __repr__(self) -> str:
+        return f"<WorkLog(user_id={self.user_id}, date={self.log_date}, status='{self.status}')>"
+
+
+class CorroborationFlag(Base):
+    """
+    Corroboration flags generated by automated backend quality/consistency checks.
+    """
+
+    __tablename__ = "corroboration_flags"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    check_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    related_parameter_key: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    resolved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    resolution_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    details: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+    user: Mapped["User"] = relationship(back_populates="corroboration_flags")
+
+    def __repr__(self) -> str:
+        return f"<CorroborationFlag(user_id={self.user_id}, check_type='{self.check_type}', resolved={self.resolved})>"
