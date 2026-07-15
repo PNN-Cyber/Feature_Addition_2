@@ -21,6 +21,11 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  office_locations — admin-managed reference list of physical offices/hubs
+                       • is_remote=true represents "Work From Home" as a
+                         location value rather than leaving it null
+                       • active=false soft-deactivates without breaking
+                         existing users.work_location_id references
 """
 
 from datetime import date
@@ -137,6 +142,7 @@ class User(Base):
     global_username: Mapped[Optional[str]] = mapped_column(String, index=True)
     global_email: Mapped[Optional[str]] = mapped_column(String, index=True)
     date_of_joining: Mapped[Optional[str]] = mapped_column(String)
+    work_location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("office_locations.id"))
 
     # ── Role ──────────────────────────────────────────────────────────────────
     role: Mapped[str] = mapped_column(String, nullable=False, default="intern")
@@ -150,6 +156,7 @@ class User(Base):
         back_populates="members",
         foreign_keys=[team_id],
     )
+    work_location: Mapped[Optional["OfficeLocation"]] = relationship()
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
 
@@ -305,3 +312,37 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── OfficeLocation ───────────────────────────────────────────────────────────
+
+
+class OfficeLocation(Base):
+    """
+    Admin-managed reference list of physical offices/hubs an intern can work from.
+
+    Design decisions
+    ────────────────
+    • Not synced from any external source — admin-managed only.
+    • is_remote=True represents "Work From Home" as a location value rather
+      than leaving work_location_id null for remote interns.
+    • active=False soft-deactivates a location from the selection list
+      without breaking existing users.work_location_id references — there
+      is no hard delete.
+    """
+
+    __tablename__ = "office_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    address: Mapped[Optional[str]] = mapped_column(String(500))
+    city: Mapped[Optional[str]] = mapped_column(String(100))
+    state: Mapped[Optional[str]] = mapped_column(String(100))
+    is_remote: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    def __repr__(self) -> str:
+        return f"<OfficeLocation(name='{self.name}', is_remote={self.is_remote})>"
+
+    def __str__(self) -> str:
+        return self.name

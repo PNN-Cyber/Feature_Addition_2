@@ -89,6 +89,8 @@ class UserRecord(BaseModel):
     global_username: str = Field(default="", json_schema_extra={"example": "alice_gh"})
     global_email: str = Field(default="", json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: str = Field(default="", json_schema_extra={"example": "2025-06-01"})
+    work_location_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
+    work_location_name: str = Field(default="", json_schema_extra={"example": "Swecha HQ - Hyderabad"})
     role: str = Field(..., json_schema_extra={"example": "intern"})
     team_id: Optional[int] = Field(default=None, json_schema_extra={"example": 5})
     team_name: str = Field(default="", json_schema_extra={"example": "Team Alpha"})
@@ -142,6 +144,7 @@ class UserUpdatePayload(BaseModel):
     global_username: Optional[str] = Field(default=None, json_schema_extra={"example": "alice_gh"})
     global_email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@gmail.com"})
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    work_location_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     role: Optional[str] = Field(
         default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
@@ -163,6 +166,11 @@ class SelfProfileUpdatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    work_location_id: Optional[int] = Field(
+        default=None,
+        description="ID of your work location, from GET /api/office-locations.",
+        json_schema_extra={"example": 1},
+    )
 
 
 class SetBatchPayload(BaseModel):
@@ -284,3 +292,38 @@ class MentorGroupBulkImportResponse(BaseModel):
         default_factory=list,
         description="Rows that were skipped with reasons (wrong role, wrong batch, etc.).",
     )
+
+
+class OfficeLocationPayload(BaseModel):
+    name: str = Field(..., description="Location name.", json_schema_extra={"example": "Swecha HQ - Hyderabad"})
+    address: Optional[str] = Field(default=None, json_schema_extra={"example": "123 Tech Park Road"})
+    city: Optional[str] = Field(default=None, json_schema_extra={"example": "Hyderabad"})
+    state: Optional[str] = Field(default=None, json_schema_extra={"example": "Telangana"})
+    is_remote: bool = Field(
+        default=False, description="True for a Work-From-Home entry.", json_schema_extra={"example": False}
+    )
+
+
+class OfficeLocationUpdatePayload(BaseModel):
+    name: Optional[str] = Field(default=None, json_schema_extra={"example": "Swecha HQ - Hyderabad"})
+    address: Optional[str] = Field(default=None, json_schema_extra={"example": "123 Tech Park Road"})
+    city: Optional[str] = Field(default=None, json_schema_extra={"example": "Hyderabad"})
+    state: Optional[str] = Field(default=None, json_schema_extra={"example": "Telangana"})
+    is_remote: Optional[bool] = Field(default=None, json_schema_extra={"example": False})
+    active: Optional[bool] = Field(
+        default=None, description="Set to false to deactivate.", json_schema_extra={"example": True}
+    )
+
+
+class OfficeLocationRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 1})
+    name: str = Field(..., json_schema_extra={"example": "Swecha HQ - Hyderabad"})
+    address: str = Field(default="", json_schema_extra={"example": "123 Tech Park Road"})
+    city: str = Field(default="", json_schema_extra={"example": "Hyderabad"})
+    state: str = Field(default="", json_schema_extra={"example": "Telangana"})
+    is_remote: bool = Field(default=False, json_schema_extra={"example": False})
+    active: bool = Field(default=True, json_schema_extra={"example": True})
+
+
+class OfficeLocationListResponse(BaseModel):
+    office_locations: list[OfficeLocationRecord] = Field(default_factory=list)

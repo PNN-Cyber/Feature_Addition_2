@@ -6,7 +6,14 @@ from sqlalchemy.orm import Session, selectinload
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, OfficeLocation, TeamMembership, User
+
+
+def _resolve_work_location_id(session: Session, location_id: int) -> int:
+    location = session.get(OfficeLocation, location_id)
+    if location is None or not location.active:
+        raise NotFoundError("Office location not found.")
+    return location.id
 
 
 def _get_user(session: Session, user_id: int) -> User:
@@ -83,6 +90,8 @@ def update_self_profile(session: Session, actor: User, payload: dict) -> dict:
         )
         if existing is not None:
             raise ConflictError("That GitLab username is already linked to another user.")
+    if payload.get("work_location_id") is not None:
+        actor.work_location_id = _resolve_work_location_id(session, payload["work_location_id"])
     session.flush()
     return user_to_dict(actor)
 
@@ -120,6 +129,11 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
         if role not in {"intern", "mentor", "admin"}:
             raise ConflictError("Invalid role.")
         user.role = role
+    if "work_location_id" in payload:
+        new_work_location_id = payload.get("work_location_id")
+        user.work_location_id = (
+            _resolve_work_location_id(session, new_work_location_id) if new_work_location_id is not None else None
+        )
     if user.gitlab_username:
         existing = session.scalar(select(User).where(User.gitlab_username == user.gitlab_username, User.id != user.id))
         if existing is not None:

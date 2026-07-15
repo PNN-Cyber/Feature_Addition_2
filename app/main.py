@@ -22,6 +22,7 @@ from app.routers import (
     me,
     mentor_access,
     mentor_groups,
+    office_locations,
     selector,
     standup,
     teams,
@@ -51,6 +52,10 @@ _TAGS = [
     },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
+    {
+        "name": "Office Locations",
+        "description": "Admin-managed reference list of physical offices/hubs (and remote/WFH) for profile completion.",
+    },
     {
         "name": "Compliance",
         "description": "Per-user GitLab compliance reports — commits, MRs, issues, and quality metric checks.",
@@ -176,6 +181,7 @@ app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
+app.include_router(office_locations.router, prefix="/api/office-locations")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(selector.router, prefix="/api/selector")
