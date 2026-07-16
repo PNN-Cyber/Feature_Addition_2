@@ -31,6 +31,31 @@ class BatchListResponse(BaseModel):
     batches: list[BatchRecord]
 
 
+class InternCompletionFields(BaseModel):
+    gitlab_username: bool = Field(..., json_schema_extra={"example": False})
+    global_username: bool = Field(..., json_schema_extra={"example": True})
+    global_email: bool = Field(..., json_schema_extra={"example": True})
+    date_of_joining: bool = Field(..., json_schema_extra={"example": True})
+
+
+class InternCompletionRecord(BaseModel):
+    id: int = Field(..., json_schema_extra={"example": 12})
+    name: str = Field(..., json_schema_extra={"example": "Alice"})
+    corpus_username: str = Field(..., json_schema_extra={"example": "alice123"})
+    completion_percent: float = Field(..., json_schema_extra={"example": 75.0})
+    is_complete: bool = Field(..., json_schema_extra={"example": False})
+    fields: InternCompletionFields
+    missing_gitlab_username: bool = Field(..., json_schema_extra={"example": True})
+
+
+class BatchCompletionResponse(BaseModel):
+    batch_id: int = Field(..., json_schema_extra={"example": 1})
+    batch_name: str = Field(..., json_schema_extra={"example": "Summer 2025"})
+    total_interns: int = Field(..., json_schema_extra={"example": 40})
+    fully_onboarded: int = Field(..., json_schema_extra={"example": 32})
+    interns: list[InternCompletionRecord]
+
+
 class BatchToggleTeamChangePayload(BaseModel):
     enabled: bool = Field(
         ...,
