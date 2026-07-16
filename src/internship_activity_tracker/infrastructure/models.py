@@ -549,7 +549,7 @@ class Project(Base):
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
     gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
     path: Mapped[str] = mapped_column(String, nullable=False)
-    deployment_url: Mapped[str] = mapped_column(String, nullable=False)
+    deployment_url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
