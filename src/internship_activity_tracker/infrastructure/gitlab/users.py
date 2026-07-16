@@ -157,14 +157,14 @@ async def get_user_profile_combined_async(client, username: str) -> tuple[dict |
         # pyrefly: ignore [bad-argument-type]
         cp = user_f.field("contributedProjects", args={"first": 100})
         cp_nodes = cp.field("nodes")
-        for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
+        for field_name in ("id", "name", "nameWithNamespace", "pathWithNamespace", "webUrl"):
             cp_nodes.field(field_name)
         cp_nodes.field("namespace", fields=["path"])
         # pyrefly: ignore [bad-argument-type]
         pm = user_f.field("projectMemberships", args={"first": 100})
         pm_nodes = pm.field("nodes")
         pm_project = pm_nodes.field("project")
-        for field_name in ("id", "name", "nameWithNamespace", "webUrl"):
+        for field_name in ("id", "name", "nameWithNamespace", "pathWithNamespace", "webUrl"):
             pm_project.field(field_name)
         pm_project.field("namespace", fields=["path"])
         # pyrefly: ignore [bad-argument-type]
@@ -189,6 +189,7 @@ async def get_user_profile_combined_async(client, username: str) -> tuple[dict |
                 "id": parse_gid(p_node.get("id")),
                 "name": p_node.get("name"),
                 "name_with_namespace": p_node.get("nameWithNamespace"),
+                "path_with_namespace": p_node.get("pathWithNamespace"),
                 "web_url": p_node.get("webUrl"),
                 "namespace": {
                     "path": ns.get("path"),

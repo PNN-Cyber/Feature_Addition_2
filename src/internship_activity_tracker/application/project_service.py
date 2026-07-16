@@ -35,9 +35,12 @@ def _resolve_gitlab_project(client, path: str) -> tuple[int, str]:
         raise BadRequestError(f"Failed to resolve GitLab project '{path}': {exc}") from exc
 
 
-def create_project(session: Session, user: User, client, batch_id: int, path: str, deployment_url: str) -> dict:
+def create_project(
+    session: Session, user: User, client, batch_id: int, path: str, deployment_url: str | None = None
+) -> dict:
 
-    _validate_url_reachable(deployment_url)
+    if deployment_url:
+        _validate_url_reachable(deployment_url)
     gitlab_project_id, canonical_path = _resolve_gitlab_project(client, path)
 
     existing = session.scalar(
@@ -69,6 +72,17 @@ def get_project(session: Session, user: User, project_id: int) -> dict:
     project = session.get(Project, project_id)
     if project is None:
         raise NotFoundError("Project not found.")
+    return project_to_dict(project)
+
+
+def update_project(session: Session, user: User, project_id: int, *, deployment_url: str | None = None) -> dict:
+    project = session.get(Project, project_id)
+    if project is None:
+        raise NotFoundError("Project not found.")
+    if deployment_url is not None:
+        _validate_url_reachable(deployment_url)
+        project.deployment_url = deployment_url
+    session.flush()
     return project_to_dict(project)
 
 
