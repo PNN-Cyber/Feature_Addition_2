@@ -1,7 +1,7 @@
 """add faculty role and assigned-faculty relationship
 
 Revision ID: 20261027_000001
-Revises: 20261026_000001
+revision = "20261027_000003"
 Create Date: 2026-10-27 00:00:00
 """
 
