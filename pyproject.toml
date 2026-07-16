@@ -151,6 +151,7 @@ pythonVersion = "3.13"
 extraPaths = ["src"]
 
 [tool.pyrefly]
+import_root = ["src", "app"]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
