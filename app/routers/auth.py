@@ -76,8 +76,8 @@ def corpus_login(body: CorpusLoginRequest, request: Request, response: Response,
             "corpus_username": user.corpus_username,
             "name": user.name,
             "email": user.email or "",
-            "institution_id": user.institution_id or "",
-            "institution_name": user.institution_name or "",
+            "institution_id": user.institution_id,
+            "institution_name": user.institution.college_name if user.institution else "",
         },
     )
 
