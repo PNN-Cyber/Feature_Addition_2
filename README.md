@@ -196,6 +196,72 @@ The container runs Alembic migrations automatically before starting the API — 
 
 The `PORT` environment variable controls the host port (default `8000`).
 
+### Full-stack local development
+
+The backend repository includes the frontend as a Git submodule. Clone with submodules:
+
+```bash
+git clone --recurse-submodules git@ssh.code.swecha.org:tools/internship-work-tracker/internship-work-tracker-backend.git
+cd internship-work-tracker-backend
+```
+
+If you already cloned without submodules:
+
+```bash
+git submodule update --init --recursive
+```
+
+Then run:
+
+```bash
+cp .env.example .env   # only needed once
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:3000 |
+| API | http://localhost:8000 |
+| API docs | http://localhost:8000/docs |
+| PostgreSQL | localhost:5432 |
+
+The frontend Nginx proxies `/api` requests to the backend service.
+
+---
+
+## Deployment on Coolify
+
+The backend is deployed as a single Coolify resource that builds both the backend API and the frontend Nginx container from source. The frontend source is included as a Git submodule.
+
+### Coolify resource setup
+
+1. Create a new **Docker Compose** resource in Coolify.
+2. Point it at the backend repository: `tools/internship-work-tracker/internship-work-tracker-backend`.
+3. Make sure Coolify clones submodules (usually enabled by default; otherwise add `GIT_SUBMODULE_STRATEGY: recursive` to the resource env).
+4. Set the compose file to: `docker-compose.coolify.yml`.
+5. Configure the required environment variables:
+
+| Variable | Example (dev) |
+|---|---|
+| `DATABASE_URL` | `postgresql+psycopg://user:pass@postgres:5432/intern_tracker` |
+| `FRONTEND_URL` | `https://dev-app.example.com` |
+| `BACKEND_API_URL` | `https://dev-api.example.com` |
+| `POSTGRES_DB` | `intern_tracker` |
+| `POSTGRES_USER` | `postgres` |
+| `POSTGRES_PASSWORD` | `***` |
+
+6. Add any other required backend env vars from `.env.example` (GitLab OAuth, Corpus, etc.).
+
+### Continuous deployment via GitLab webhook
+
+1. In Coolify, open the resource and copy the **Deploy Webhook URL**.
+2. In the backend GitLab project, go to **Settings → Webhooks**:
+   - URL: Coolify deploy webhook URL
+   - Trigger: **Push events**
+   - Branches: `develop`, `main`
+
+Pushing to the backend repo triggers a redeploy of the single Coolify resource. The frontend submodule is updated automatically because the submodule reference points to the latest frontend commit for the target branch.
+
 ---
 
 ## Development
