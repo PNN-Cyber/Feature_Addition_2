@@ -68,6 +68,9 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
 
 
 def authenticate_corpus(session: Session, phone: str, password: str) -> tuple[dict[str, Any], User]:
+    if len(phone) == 10 and phone.isdigit():
+        phone = f"+91{phone}"
+    
     payload = corpus_service.authenticate(phone, password)
     token = str(payload["access_token"])
     profile = corpus_service.fetch_profile(token)
