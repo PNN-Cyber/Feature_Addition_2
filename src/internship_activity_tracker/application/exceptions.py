@@ -23,3 +23,8 @@ class NotFoundError(AppError):
 class ConflictError(AppError):
     def __init__(self, message: str = "Conflict"):
         super().__init__(message, status_code=409)
+
+
+class GitLabInstanceUnavailableException(AppError):  # noqa: N818 - public domain exception name required by the API.
+    def __init__(self, message: str = "GitLab instance is unavailable"):
+        super().__init__(message, status_code=503)
