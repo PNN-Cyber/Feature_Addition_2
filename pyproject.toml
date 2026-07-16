@@ -151,7 +151,9 @@ pythonVersion = "3.13"
 extraPaths = ["src"]
 
 [tool.pyrefly]
+extra_paths = ["src", "app"]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
+search-path = [".", "src"]
