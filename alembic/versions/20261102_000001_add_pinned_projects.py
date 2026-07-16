@@ -22,9 +22,7 @@ def upgrade() -> None:
         "pinned_projects",
         sa.Column("id", sa.Integer(), primary_key=True, nullable=False),
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
-        sa.Column(
-            "project_id", sa.Integer(), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
-        ),
+        sa.Column("project_id", sa.Integer(), sa.ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
     )
     op.create_index(op.f("ix_pinned_projects_user_id"), "pinned_projects", ["user_id"], unique=False)
     op.create_index(op.f("ix_pinned_projects_project_id"), "pinned_projects", ["project_id"], unique=False)
