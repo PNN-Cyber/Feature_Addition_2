@@ -1,15 +1,14 @@
-# app/routers/hackathons.py
-
+from datetime import datetime
 from typing import List, Optional
-from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.dependencies import get_current_user
+from app.schemas.user import User
 from internship_activity_tracker.infrastructure.database import get_session
 from internship_activity_tracker.infrastructure.models import Hackathon, HackathonSubmission, HackathonTeam
-from app.schemas.hackathon import HackathonCreate, HackathonResponse, HackathonUpdate
 
 router = APIRouter(prefix="/api/hackathons", tags=["hackathons"])
 
@@ -47,7 +46,7 @@ class HackathonResponse(HackathonBase):
 @router.get("/", response_model=List[HackathonResponse])
 async def list_hackathons(
     status: Optional[str] = Query(None, pattern="^(upcoming|ongoing|completed)$"),
-    search: Optional[str] = None,  # ← ADD THIS LINE
+    search: Optional[str] = None,
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
     skip: int = Query(0, ge=0),
@@ -81,7 +80,6 @@ async def list_hackathons(
         hackathons = [h for h in hackathons if h.start_date <= to_date]
 
     # Pagination
-    # total = len(hackathons)
     hackathons = hackathons[skip : skip + limit]
 
     # Build response with counts
@@ -113,7 +111,9 @@ async def list_hackathons(
 
 @router.get("/{hackathon_id}", response_model=HackathonResponse)
 async def get_hackathon(
-    hackathon_id: int, session: Session = Depends(get_session), user: User = Depends(get_current_user)
+    hackathon_id: int,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
 ):
     """Get a single hackathon with details."""
     hackathon = session.query(Hackathon).filter(Hackathon.id == hackathon_id).first()
@@ -144,7 +144,9 @@ async def get_hackathon(
 
 @router.post("/", response_model=HackathonResponse)
 async def create_hackathon(
-    hackathon: HackathonCreate, session: Session = Depends(get_session), user: User = Depends(get_current_user)
+    hackathon: HackathonCreate,
+    session: Session = Depends(get_session),
+    user: User = Depends(get_current_user),
 ):
     """Create a new hackathon (admin only)."""
     if user.role != "admin":
