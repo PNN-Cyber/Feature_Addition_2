@@ -1,4 +1,7 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
@@ -70,6 +73,31 @@ def get_project(
 ):
     try:
         return ProjectRecord(**project_service.get_project(db, current_user, project_id))
+    except AppError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+class UpdateProjectPayload(BaseModel):
+    deployment_url: Optional[str] = Field(default=None, description="Live deployment URL for the project.")
+
+
+@router.patch(
+    "/{project_id}",
+    response_model=ProjectRecord,
+    summary="Update Project Reference",
+    description="Update a GitLab project reference (e.g. add a deployment URL).",
+    responses={**_401, **_404},
+)
+def update_project(
+    project_id: int,
+    payload: UpdateProjectPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        return ProjectRecord(
+            **project_service.update_project(db, current_user, project_id, deployment_url=payload.deployment_url)
+        )
     except AppError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 

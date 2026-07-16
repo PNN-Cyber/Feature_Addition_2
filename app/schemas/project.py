@@ -3,7 +3,6 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-
 # ── Requests ─────────────────────────────────────────────────────────────────
 
 
@@ -20,6 +19,7 @@ class ProjectPayload(BaseModel):
         json_schema_extra={"example": "https://my-app.vercel.app"},
     )
     batch_id: int = Field(..., description="Batch to associate this project with.")
+
 
 # ── Responses ────────────────────────────────────────────────────────────────
 
