@@ -19,6 +19,7 @@ from app.routers import (
     compliance,
     corpus,
     hackathons,
+    institutions,
     leaderboard,
     me,
     mentor_access,
@@ -202,6 +203,7 @@ app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(projects.router, prefix="/api/projects")
 app.include_router(profile.router, prefix="/api/profile")
+app.include_router(institutions.router, prefix="/api/institutions")
 
 
 @app.get("/api/health")

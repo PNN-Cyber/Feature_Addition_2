@@ -1,4 +1,5 @@
 import os
+import uuid
 
 import pytest
 from sqlalchemy import create_engine
@@ -6,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from internship_activity_tracker.application.auth_service import sync_user_from_corpus
 from internship_activity_tracker.application.batch_service import create_batch, set_team_change_enabled
-from internship_activity_tracker.application.exceptions import ForbiddenError
+from internship_activity_tracker.application.exceptions import ForbiddenError, NotFoundError
 from internship_activity_tracker.application.team_service import (
     create_my_team,
     create_team,
@@ -15,9 +16,9 @@ from internship_activity_tracker.application.team_service import (
     leave_team,
     list_teams,
 )
-from internship_activity_tracker.application.user_service import set_self_batch
+from internship_activity_tracker.application.user_service import create_user, set_self_batch, update_user_profile
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Institution, TeamMembership, User
 
 
 @pytest.fixture()
@@ -58,6 +59,59 @@ def test_corpus_sync_promotes_admin(session):
         },
     )
     assert user.role == "admin"
+
+
+def test_corpus_sync_links_only_imported_institution(session):
+    institution = Institution(
+        id=uuid.uuid4(),
+        university_name="OSMANIA UNIVERSITY",
+        college_name="example college",
+    )
+    session.add(institution)
+    session.flush()
+
+    user = sync_user_from_corpus(
+        session,
+        {
+            "username": "linked-user",
+            "full_name": "Linked User",
+            "institution_id": str(institution.id),
+        },
+    )
+
+    assert user.institution_id == institution.id
+    assert user.institution_name == "example college"
+
+
+def test_user_institution_is_validated_and_name_is_derived(session):
+    admin = User(name="Admin", corpus_username="institution-admin", role="admin")
+    institution = Institution(
+        id=uuid.uuid4(),
+        university_name="OSMANIA UNIVERSITY",
+        college_name="example college",
+    )
+    session.add_all([admin, institution])
+    session.flush()
+
+    created = create_user(
+        session,
+        admin,
+        {
+            "name": "Intern",
+            "corpus_username": "institution-intern",
+            "institution_id": institution.id,
+        },
+    )
+    assert created["institution_id"] == str(institution.id)
+    assert created["institution_name"] == "example college"
+
+    with pytest.raises(NotFoundError):
+        update_user_profile(
+            session,
+            admin,
+            created["id"],
+            {"institution_id": uuid.uuid4()},
+        )
 
 
 def test_intern_can_choose_batch_and_move_between_teams(session):

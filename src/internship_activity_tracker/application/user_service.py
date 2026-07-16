@@ -1,18 +1,38 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from internship_activity_tracker.application.access import require_admin
 from internship_activity_tracker.application.exceptions import ConflictError, ForbiddenError, NotFoundError
 from internship_activity_tracker.application.serializers import membership_to_dict, user_to_dict
-from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
+from internship_activity_tracker.infrastructure.models import Batch, Institution, TeamMembership, User
+
+
+def _resolve_institution(session: Session, institution_id: UUID | str | None) -> Institution | None:
+    if institution_id is None or str(institution_id).strip() == "":
+        return None
+    try:
+        parsed_id = institution_id if isinstance(institution_id, UUID) else UUID(str(institution_id).strip())
+    except ValueError as exc:
+        raise NotFoundError("Institution not found.") from exc
+    institution = session.get(Institution, parsed_id)
+    if institution is None:
+        raise NotFoundError("Institution not found.")
+    return institution
 
 
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.institution),
+            selectinload(User.memberships),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -23,7 +43,12 @@ def _get_user(session: Session, user_id: int) -> User:
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.institution),
+            selectinload(User.mentor_batches),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +61,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team)).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.institution))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -95,10 +124,12 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
         if not name:
             raise ConflictError("Name cannot be empty.")
         user.name = name
+    if "institution_id" in payload:
+        institution = _resolve_institution(session, payload["institution_id"])
+        user.institution = institution
+        user.institution_name = institution.college_name if institution else None
     for field in (
         "email",
-        "institution_id",
-        "institution_name",
         "gitlab_username",
         "global_username",
         "global_email",
@@ -166,12 +197,14 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
     existing = get_user_by_corpus_username(session, username)
     if existing is not None:
         raise ConflictError("A user with that corpus username already exists.")
+    institution = _resolve_institution(session, payload.get("institution_id"))
+
     user = User(
         name=str(payload["name"]).strip(),
         corpus_username=username,
         email=(str(payload.get("email") or "").strip() or None),
-        institution_id=(str(payload.get("institution_id") or "").strip() or None),
-        institution_name=(str(payload.get("institution_name") or "").strip() or None),
+        institution=institution,
+        institution_name=institution.college_name if institution else None,
         gitlab_username=(str(payload.get("gitlab_username") or "").strip() or None),
         global_username=(str(payload.get("global_username") or "").strip() or None),
         global_email=(str(payload.get("global_email") or "").strip() or None),
@@ -187,7 +220,7 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
 def get_user_by_username(session: Session, username: str) -> dict | None:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.institution))
         .where(or_(User.gitlab_username == username, User.corpus_username == username))
     )
     return user_to_dict(user) if user else None
@@ -199,7 +232,7 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
         return {}
     rows = session.scalars(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.institution))
         .where(User.gitlab_username.in_(usernames))
     ).all()
     return {u.gitlab_username: user_to_dict(u) for u in rows if u.gitlab_username}

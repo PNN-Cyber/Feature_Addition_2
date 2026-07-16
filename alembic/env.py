@@ -9,6 +9,7 @@ from internship_activity_tracker.infrastructure.database import Base, resolve_da
 from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     Batch,
     Certification,
+    Course,
     Education,
     Experience,
     Hackathon,
@@ -16,6 +17,7 @@ from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     HackathonRegistration,
     HackathonSubmission,
     HackathonSubmissionFile,
+    Institution,
     MentorBatch,
     PinnedProject,
     Project,

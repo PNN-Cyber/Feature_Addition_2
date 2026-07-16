@@ -37,7 +37,7 @@ from internship_activity_tracker.application.hackathon_service import (
     update_phase,
 )
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Batch, HackathonPhase, User
 
 
 @pytest.fixture()
@@ -56,8 +56,8 @@ def session():
 
 # ── helpers ──
 
-START = datetime(2026, 8, 1, 9, 0)
-END = datetime(2026, 8, 10, 18, 0)
+START = datetime.now().replace(microsecond=0) + timedelta(days=30)
+END = START + timedelta(days=10)
 
 
 def _make_user(session, name, role):
@@ -65,6 +65,13 @@ def _make_user(session, name, role):
     session.add(u)
     session.flush()
     return u
+
+
+def _make_batch(session, name="Batch"):
+    batch = Batch(name=name)
+    session.add(batch)
+    session.flush()
+    return batch
 
 
 @pytest.fixture()
@@ -522,7 +529,7 @@ def test_submit_work(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
 
@@ -569,7 +576,7 @@ def test_submit_work_already_submitted(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -611,7 +618,7 @@ def test_list_submissions_admin_sees_all(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -632,7 +639,7 @@ def test_list_submissions_intern_sees_own_only(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     register_for_hackathon(session, other_intern, created["id"])
@@ -658,7 +665,7 @@ def test_score_submission(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
         max_score=100.0,
     )
     register_for_hackathon(session, intern, created["id"])
@@ -688,7 +695,7 @@ def test_score_submission_exceeds_max(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
         max_score=100.0,
     )
     register_for_hackathon(session, intern, created["id"])
@@ -738,7 +745,7 @@ def test_score_submission_mentor_can_score(session, admin, mentor, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -765,7 +772,7 @@ def test_score_submission_forbidden_for_intern(session, admin, intern, intern2):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -795,7 +802,7 @@ def test_get_leaderboard(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
         max_score=100.0,
     )
     for u in (intern, other):
@@ -853,19 +860,19 @@ def test_list_hackathons_page_out_of_range(session, admin):
 
 
 def test_list_hackathons_filter_by_batch_id(session, admin):
+    batch = _make_batch(session)
     _create(session, admin, name="No batch")
-    _create(session, admin, name="Batched", batch_id=1)
+    _create(session, admin, name="Batched", batch_id=batch.id)
 
-    result = list_hackathons(session, admin, batch_id=1)
+    result = list_hackathons(session, admin, batch_id=batch.id)
 
     assert result["total"] == 1
     assert result["hackathons"][0]["name"] == "Batched"
-    assert result["hackathons"][0]["batch_id"] == 1
+    assert result["hackathons"][0]["batch_id"] == batch.id
 
 
 def test_list_hackathons_virtual_status_upcoming(session, admin):
     far_future = datetime(2099, 6, 1, 9, 0)
-    _create(session, admin)
     _create(session, admin, name="Future Hack", start_date=far_future, end_date=datetime(2099, 6, 10, 18, 0))
 
     result = list_hackathons(session, admin, status="upcoming")
@@ -877,7 +884,9 @@ def test_list_hackathons_virtual_status_upcoming(session, admin):
 def test_list_hackathons_virtual_status_past(session, admin):
     past_start = datetime(2020, 1, 1, 9, 0)
     past_end = datetime(2020, 1, 10, 18, 0)
-    _create(session, admin, name="Past Hack", start_date=past_start, end_date=past_end)
+    created = _create(session, admin, name="Past Hack", start_date=past_start, end_date=past_end)
+    update_hackathon(session, admin, created["id"], status="active")
+    update_hackathon(session, admin, created["id"], status="completed")
 
     result = list_hackathons(session, admin, status="past")
 
@@ -885,17 +894,19 @@ def test_list_hackathons_virtual_status_past(session, admin):
 
 
 def test_create_hackathon_with_batch_id(session, admin):
-    result = _create(session, admin, batch_id=5)
+    batch = _make_batch(session)
+    result = _create(session, admin, batch_id=batch.id)
 
-    assert result["batch_id"] == 5
+    assert result["batch_id"] == batch.id
 
 
 def test_update_hackathon_batch_id(session, admin):
+    batch = _make_batch(session)
     created = _create(session, admin)
 
-    result = update_hackathon(session, admin, hackathon_id=created["id"], batch_id=10)
+    result = update_hackathon(session, admin, hackathon_id=created["id"], batch_id=batch.id)
 
-    assert result["batch_id"] == 10
+    assert result["batch_id"] == batch.id
 
 
 def test_get_hackathon_includes_is_registered(session, admin, intern):
@@ -924,7 +935,7 @@ def test_get_hackathon_phase_has_remaining_time(session, admin):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(days=2),
+        submission_deadline=END - timedelta(days=2),
     )
 
     result = get_hackathon(session, admin, created["id"])
@@ -943,7 +954,7 @@ def test_get_hackathon_phase_submission_status(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -963,7 +974,7 @@ def test_get_hackathon_phase_submission_scored(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     sub = submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -1112,9 +1123,12 @@ def test_submit_work_after_deadline_returns_400(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=START - timedelta(days=1),
+        submission_deadline=START + timedelta(days=1),
     )
     register_for_hackathon(session, intern, created["id"])
+    stored_phase = session.get(HackathonPhase, phase["id"])
+    stored_phase.submission_deadline = datetime.now() - timedelta(hours=1)
+    session.flush()
 
     with pytest.raises(BadRequestError, match="deadline"):
         submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])
@@ -1130,7 +1144,7 @@ def test_list_my_submissions(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     p2 = add_phase(
         session,
@@ -1139,7 +1153,7 @@ def test_list_my_submissions(session, admin, intern):
         name="Build",
         description=None,
         order=1,
-        submission_deadline=END + timedelta(hours=2),
+        submission_deadline=END - timedelta(hours=2),
     )
     register_for_hackathon(session, intern, created["id"])
     submit_work(session, intern, hackathon_id=created["id"], phase_id=p1["id"])
@@ -1162,7 +1176,7 @@ def test_list_my_submissions_excludes_others(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=END + timedelta(hours=1),
+        submission_deadline=END - timedelta(hours=1),
     )
     register_for_hackathon(session, intern, created["id"])
     register_for_hackathon(session, other, created["id"])

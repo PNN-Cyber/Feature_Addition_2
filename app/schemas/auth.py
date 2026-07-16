@@ -1,4 +1,5 @@
 from typing import Optional
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -15,7 +16,9 @@ class CorpusProfile(BaseModel):
     corpus_username: str = Field(..., json_schema_extra={"example": "alice123"})
     name: str = Field(..., json_schema_extra={"example": "Alice"})
     email: str = Field(default="", json_schema_extra={"example": "alice@example.com"})
-    institution_id: str = Field(default="", json_schema_extra={"example": "INST001"})
+    institution_id: UUID | None = Field(
+        default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"}
+    )
     institution_name: str = Field(default="", json_schema_extra={"example": "ICFAI University"})
 
 

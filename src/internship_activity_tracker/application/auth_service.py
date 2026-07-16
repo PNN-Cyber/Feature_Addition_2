@@ -4,6 +4,7 @@ import os
 import secrets
 from typing import Any
 from urllib.parse import urlencode
+from uuid import UUID
 
 import requests
 from sqlalchemy import select
@@ -13,7 +14,7 @@ from internship_activity_tracker.application.exceptions import AppError, Conflic
 from internship_activity_tracker.application.serializers import user_to_dict
 from internship_activity_tracker.domain.auth import corpus_service
 from internship_activity_tracker.infrastructure.gitlab.network import get_user_from_token
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Institution, User
 
 DEFAULT_GITLAB_URL = os.getenv("GITLAB_URL", "https://code.swecha.org").rstrip("/")
 
@@ -41,15 +42,24 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
     should_promote_admin = _corpus_is_admin(me)
     full_name = str(me.get("full_name") or me.get("name") or username).strip()
     email = str(me.get("email") or "").strip() or None
-    institution_id = str(me.get("institution_id") or "").strip() or None
-    institution_name = str(me.get("institution_name") or "").strip() or None
+    raw_institution_id = str(me.get("institution_id") or "").strip() or None
+    institution_id: UUID | None = None
+    if raw_institution_id:
+        try:
+            institution_id = UUID(raw_institution_id)
+        except ValueError:
+            institution_id = None
+    institution = session.get(Institution, institution_id) if institution_id else None
+    if institution is None:
+        institution_id = None
+    institution_name = institution.college_name if institution else None
 
     if user is None:
         user = User(
             name=full_name,
             corpus_username=username,
             email=email,
-            institution_id=institution_id,
+            institution=institution,
             institution_name=institution_name,
             role="admin" if should_promote_admin else "intern",
         )
@@ -59,7 +69,7 @@ def sync_user_from_corpus(session: Session, me: dict[str, Any]) -> User:
 
     user.name = full_name
     user.email = email
-    user.institution_id = institution_id
+    user.institution = institution
     user.institution_name = institution_name
     if should_promote_admin:
         user.role = "admin"

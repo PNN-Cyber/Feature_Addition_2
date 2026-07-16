@@ -23,14 +23,18 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
+import uuid as uuid_pkg
 from datetime import date, datetime, timezone
 from typing import List, Optional
+from uuid import UUID
 
+import sqlalchemy as sa
 from geoalchemy2 import Geography
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
+from .institution_enums import CollegeType, District, ManagementType, Medium, Mode
 
 # ── Batch ─────────────────────────────────────────────────────────────────────
 
@@ -131,7 +135,9 @@ class User(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     corpus_username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
-    institution_id: Mapped[Optional[str]] = mapped_column(String, index=True)
+    institution_id: Mapped[Optional[UUID]] = mapped_column(
+        sa.UUID(as_uuid=True), ForeignKey("institution.id"), index=True
+    )
     institution_name: Mapped[Optional[str]] = mapped_column(String)
 
     # ── User-provided ─────────────────────────────────────────────────────────
@@ -148,6 +154,7 @@ class User(Base):
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
+    institution: Mapped[Optional["Institution"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
@@ -677,3 +684,68 @@ class PinnedProject(Base):
 
     def __repr__(self) -> str:
         return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"
+
+
+# ── Institution ────────────────────────────────────────────────────────────────
+
+
+class Institution(Base):
+    __tablename__ = "institution"
+
+    id: Mapped[UUID] = mapped_column(sa.UUID(as_uuid=True), primary_key=True, default=uuid_pkg.uuid4)
+    university_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    college_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    academic_stream: Mapped[Optional[str]] = mapped_column(String(100))
+    district: Mapped[Optional[District]] = mapped_column(
+        sa.Enum(District, values_callable=lambda obj: [e.value for e in obj]), nullable=True
+    )
+    address: Mapped[Optional[str]] = mapped_column(String(500))
+    code: Mapped[Optional[int]] = mapped_column(Integer)
+    college_type: Mapped[Optional[CollegeType]] = mapped_column(
+        sa.Enum(CollegeType, values_callable=lambda obj: [e.value for e in obj]), nullable=True
+    )
+    management_type: Mapped[Optional[ManagementType]] = mapped_column(
+        sa.Enum(ManagementType, values_callable=lambda obj: [e.value for e in obj]), nullable=True
+    )
+    medium: Mapped[Optional[Medium]] = mapped_column(
+        sa.Enum(Medium, values_callable=lambda obj: [e.value for e in obj]), nullable=True
+    )
+
+    users: Mapped[List["User"]] = relationship(back_populates="institution")
+    courses: Mapped[List["Course"]] = relationship(back_populates="institution", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<Institution(university='{self.university_name}', college='{self.college_name}')>"
+
+
+class Course(Base):
+    __tablename__ = "course"
+
+    id: Mapped[UUID] = mapped_column(sa.UUID(as_uuid=True), primary_key=True, default=uuid_pkg.uuid4)
+    institution_id: Mapped[UUID] = mapped_column(ForeignKey("institution.id"), nullable=False)
+    course_name: Mapped[Optional[str]] = mapped_column(String(200))
+    option_a_bucket: Mapped[Optional[str]] = mapped_column(String(200))
+    option_b_bucket: Mapped[Optional[str]] = mapped_column(String(200))
+    option_c_bucket: Mapped[Optional[str]] = mapped_column(String(200))
+    option_d_bucket: Mapped[Optional[str]] = mapped_column(String(200))
+    cbcs: Mapped[Optional[bool]] = mapped_column(Boolean)
+    revised_intake: Mapped[Optional[int]] = mapped_column(Integer)
+    mode: Mapped[Optional[Mode]] = mapped_column(
+        sa.Enum(Mode, values_callable=lambda obj: [e.value for e in obj]), nullable=True
+    )
+
+    institution: Mapped["Institution"] = relationship(back_populates="courses")
+
+    @property
+    def name(self) -> str:
+        parts = []
+        for part in [
+            self.course_name,
+            self.option_a_bucket,
+            self.option_b_bucket,
+            self.option_c_bucket,
+            self.option_d_bucket,
+        ]:
+            if part:
+                parts.append(part)
+        return " ".join(parts) if parts else ""

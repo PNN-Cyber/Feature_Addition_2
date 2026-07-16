@@ -54,8 +54,8 @@ def user_to_dict(user: User) -> dict:
         "name": user.name,
         "corpus_username": user.corpus_username,
         "email": user.email or "",
-        "institution_id": user.institution_id or "",
-        "institution_name": user.institution_name or "",
+        "institution_id": str(user.institution_id) if user.institution_id else None,
+        "institution_name": user.institution.college_name if user.institution else "",
         "gitlab_username": user.gitlab_username or "",
         "global_username": user.global_username or "",
         "global_email": user.global_email or "",
@@ -120,7 +120,9 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
 
 
 def _remaining_time(deadline: datetime) -> str | None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if deadline.tzinfo is not None:
+        deadline = deadline.astimezone(timezone.utc).replace(tzinfo=None)
     if deadline <= now:
         return "overdue"
     delta = deadline - now
