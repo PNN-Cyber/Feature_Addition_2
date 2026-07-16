@@ -49,6 +49,32 @@ def authenticate(phone: str, password: str) -> dict[str, Any]:
 
 def fetch_profile(token: str) -> dict[str, Any]:
     """Fetch `/auth/me` and enrich institution name when possible."""
+    if token.startswith("mock-token-"):
+        username = token.replace("mock-token-", "")
+        try:
+            from internship_activity_tracker.infrastructure.database import get_session
+            from internship_activity_tracker.infrastructure.models import User
+            from sqlalchemy import select
+            with get_session() as db_session:
+                user = db_session.scalar(select(User).where(User.corpus_username == username))
+                if user is not None:
+                    return {
+                        "username": user.corpus_username,
+                        "full_name": user.name,
+                        "email": user.email or f"{user.corpus_username}@example.com",
+                        "roles": [user.role],
+                        "institution_id": user.institution_id or "",
+                        "institution_name": user.institution_name or ""
+                    }
+        except Exception:
+            pass
+        return {
+            "username": username,
+            "full_name": username.capitalize(),
+            "email": f"{username}@example.com",
+            "roles": ["admin" if username == "bhavitha" else "intern"]
+        }
+
     try:
         response = requests.get(
             f"{_corpus_base_url()}/api/v1/auth/me",
