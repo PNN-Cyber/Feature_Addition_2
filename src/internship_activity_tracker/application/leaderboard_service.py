@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from internship_activity_tracker.application import team_service, user_service
+from internship_activity_tracker.application.access import can_access_batch
+from internship_activity_tracker.application.exceptions import ForbiddenError
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
+
+PEER_VISIBILITY_ENABLED = False
 
 
 def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
@@ -156,3 +160,71 @@ def analyze_teams(
 
     team_results.sort(key=lambda row: row["totals"]["team_score"], reverse=True)
     return team_results
+
+
+def analyze_team_members(
+    session,
+    client,
+    team_id: int,
+    actor,
+    *,
+    since: str | None = None,
+    until: str | None = None,
+    allowed_usernames: list[str] | None = None,
+) -> list[dict]:
+    team = team_service._get_team(session, team_id)
+
+    is_admin = actor.role == "admin"
+    is_mentor = actor.role == "mentor"
+    is_intern = actor.role == "intern"
+
+    if is_admin:
+        pass
+    elif is_mentor:
+        if not can_access_batch(session, actor, team.batch_id):
+            raise ForbiddenError("You do not have access to this team's batch.")
+    elif is_intern:
+        if PEER_VISIBILITY_ENABLED and actor.team_id == team.id:
+            pass
+        else:
+            raise ForbiddenError("Intern peer visibility is disabled or you are not a member of this team.")
+    else:
+        raise ForbiddenError("You do not have permission to access this resource.")
+
+    allowed = set(allowed_usernames) if allowed_usernames is not None else None
+    usernames = [
+        member.gitlab_username for member in team.members if member.gitlab_username and member.gitlab_username.strip()
+    ]
+    if allowed is not None:
+        usernames = [username for username in usernames if username in allowed]
+
+    if not usernames:
+        return []
+
+    user_map = user_service.get_users_by_usernames(session, usernames)
+    overrides: dict = {}
+    for username in usernames:
+        user = user_map.get(username)
+        if user:
+            global_email = (user.get("global_email") or "").strip() or None
+            global_username = (user.get("global_username") or "").strip() or None
+            if global_email or global_username:
+                overrides[username] = {
+                    "override_email": global_email,
+                    "override_username": global_username,
+                }
+
+    try:
+        raw_results = batch_engine.process_batch_users(
+            client,
+            usernames,
+            since=since,
+            until=until,
+            overrides=overrides or None,
+        )
+    except Exception as exc:
+        raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+
+    member_rows = [_build_member_row(result) for result in raw_results if result]
+    member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+    return member_rows
