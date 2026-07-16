@@ -44,7 +44,7 @@ def list_projects(
     response_model=ProjectRecord,
     summary="Create Project Reference",
     description="Create a GitLab project reference. Resolves the provided path via GitLab API and links it to a batch.",
-    responses={**_401, **_403, 409: {"description": "Duplicate or batch access conflict."}},
+    responses={**_401, 409: {"description": "Duplicate or batch access conflict."}},
 )
 def create_project(
     payload: ProjectPayload,
