@@ -362,7 +362,6 @@ class MentorGroupMember(Base):
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
 
 
-
 # ── Hackathon ──────────────────────────────────────────────────────────────────
 
 
@@ -723,4 +722,3 @@ class PinnedProject(Base):
 
     def __repr__(self) -> str:
         return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"
-
