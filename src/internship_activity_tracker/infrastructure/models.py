@@ -156,12 +156,49 @@ class User(Base):
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
 <<<<<<< HEAD
+<<<<<<< HEAD
     education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+=======
+    faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        remote_side=[id],
+        foreign_keys=[faculty_id],
+        back_populates="assigned_interns",
     )
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        back_populates="faculty",
+        foreign_keys=[faculty_id],
+    )
+
+    education_entries: Mapped[List["Education"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    experiences: Mapped[List["Experience"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    certifications: Mapped[List["Certification"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+>>>>>>> 9935304 (Fix merge conflict markers in models.py)
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    skills: Mapped[List["Skill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+<<<<<<< HEAD
     skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 =======
@@ -170,6 +207,8 @@ class User(Base):
     )
     assigned_interns: Mapped[List["User"]] = relationship("User", back_populates="faculty", foreign_keys=[faculty_id])
 >>>>>>> 30c5c50 (feat: complete implementation for issue 54)
+=======
+>>>>>>> 9935304 (Fix merge conflict markers in models.py)
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
