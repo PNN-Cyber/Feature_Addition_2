@@ -1,0 +1,9 @@
+Internship Activity Tracker helps interns and mentors follow internship work,
+GitLab activity, standups, and weekly progress in the Swecha ecosystem.
+
+Features:
+
+* Track internship activity from mobile devices.
+* Review GitLab progress, merge requests, issues, and commits.
+* Support mentor review workflows.
+* Keep distribution aligned with free software release practices.

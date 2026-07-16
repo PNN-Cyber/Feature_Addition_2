@@ -8,6 +8,8 @@ __pycache__/
 *.egg
 dist/
 build/
+*.apk
+*.aab
 
 # Virtual environment
 .venv/
@@ -38,6 +40,9 @@ total_coverage.txt
 # Secrets & config (never commit)
 .env
 .streamlit/secrets.toml
+*.jks
+*.keystore
+signing/
 
 # Logs
 *.log
@@ -55,3 +60,4 @@ scripts/debug/*
 messages.pot
 .gitlab-ci-local/
 builds/
+fdroid-work/

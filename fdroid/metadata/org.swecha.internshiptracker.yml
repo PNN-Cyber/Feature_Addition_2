@@ -1,0 +1,29 @@
+Categories:
+  - Productivity
+License: AGPL-3.0-or-later
+AuthorName: Swecha
+WebSite: https://swecha.org
+SourceCode: https://code.swecha.org/<group>/<android-app-repo>
+IssueTracker: https://code.swecha.org/<group>/<android-app-repo>/-/issues
+Changelog: https://code.swecha.org/<group>/<android-app-repo>/-/releases
+
+AutoName: Internship Activity Tracker
+Summary: Track internship activity and mentor review workflows
+Description: |-
+  Internship Activity Tracker helps interns and mentors follow internship work,
+  GitLab activity, standups, and weekly progress in the Swecha ecosystem.
+
+  Features:
+
+  * Track internship activity from mobile devices.
+  * Review GitLab progress, merge requests, issues, and commits.
+  * Support mentor review workflows.
+  * Keep distribution aligned with free software release practices.
+
+RepoType: git
+Repo: https://code.swecha.org/<group>/<android-app-repo>.git
+
+AutoUpdateMode: None
+UpdateCheckMode: None
+CurrentVersion: 0.1.0
+CurrentVersionCode: 1

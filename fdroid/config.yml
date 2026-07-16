@@ -1,0 +1,13 @@
+repo_url: https://fdroid.fsmi.org/fdroid/repo
+repo_name: FSM-I F-Droid Repository
+repo_description: |-
+  Free software Android applications distributed by FSM-I and the Swecha ecosystem.
+archive_name: FSM-I F-Droid Archive
+archive_description: |-
+  Archived FSM-I Android application releases.
+repo_icon: fdroid-icon.png
+archive_icon: fdroid-icon.png
+make_current_version_link: true
+current_version_name_source: APK
+accepted_formats:
+  - apk
