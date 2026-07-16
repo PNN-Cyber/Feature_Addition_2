@@ -77,6 +77,7 @@ query GetUserProjects($username: String!) {
         id
         name
         nameWithNamespace
+        pathWithNamespace
         webUrl
         namespace { path }
       }
@@ -87,6 +88,7 @@ query GetUserProjects($username: String!) {
           id
           name
           nameWithNamespace
+          pathWithNamespace
           webUrl
           namespace { path }
         }
