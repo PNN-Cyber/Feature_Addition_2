@@ -218,11 +218,12 @@ def test_team_members_leaderboard_intern_default_forbidden(session, api_client):
     session.flush()
 
     app.dependency_overrides[get_current_user] = lambda: intern
+    import internship_activity_tracker.application.leaderboard_service as ls
 
-    # Default state is PEER_VISIBILITY_ENABLED = False
-    response = api_client.get(f"/api/leaderboard/teams/{team.id}/members")
-    assert response.status_code == 403
-    assert "peer visibility is disabled" in response.json()["detail"]
+    with patch.object(ls, "PEER_VISIBILITY_ENABLED", False):
+        response = api_client.get(f"/api/leaderboard/teams/{team.id}/members")
+        assert response.status_code == 403
+        assert "peer visibility is disabled" in response.json()["detail"]
 
 
 def test_team_members_leaderboard_intern_visibility_when_enabled(session, api_client):

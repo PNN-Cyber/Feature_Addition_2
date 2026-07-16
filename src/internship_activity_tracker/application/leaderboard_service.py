@@ -5,7 +5,25 @@ from internship_activity_tracker.application.access import can_access_batch
 from internship_activity_tracker.application.exceptions import ForbiddenError
 from internship_activity_tracker.infrastructure.gitlab import batch as batch_engine
 
-PEER_VISIBILITY_ENABLED = False
+PEER_VISIBILITY_ENABLED = True
+
+
+def _get_dev_mock_results(usernames: list[str]) -> list[dict]:
+    raw_results = []
+    for idx, u in enumerate(usernames):
+        raw_results.append({
+            "username": u,
+            "status": "Success",
+            "data": {
+                "user": {"name": u.capitalize()},
+                "commit_stats": {"total": 10 + idx * 5, "morning_commits": 4 + idx, "afternoon_commits": 6 + idx * 4},
+                "mr_stats": {"total": 4 + idx, "merged": 2 + idx, "opened": 1, "closed": 1, "assigned": 0},
+                "issue_stats": {"total": 5 + idx, "closed": 3 + idx, "assigned": 0},
+                "groups": ["group1"],
+                "total_time_spent_seconds": 3600 * (idx + 1)
+            }
+        })
+    return raw_results
 
 
 def _calculate_score(total_commits: int, merged_mrs: int, total_mrs: int, issues_closed: int) -> int:
@@ -136,16 +154,22 @@ def analyze_teams(
                         "override_username": global_username,
                     }
 
-        try:
-            raw_results = batch_engine.process_batch_users(
-                client,
-                usernames,
-                since=since,
-                until=until,
-                overrides=overrides or None,
-            )
-        except Exception as exc:
-            raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+        import os
+        import sys
+
+        if os.getenv("DEBUG", "false").lower() in ("true", "1") and "pytest" not in sys.modules:
+            raw_results = _get_dev_mock_results(usernames)
+        else:
+            try:
+                raw_results = batch_engine.process_batch_users(
+                    client,
+                    usernames,
+                    since=since,
+                    until=until,
+                    overrides=overrides or None,
+                )
+            except Exception as exc:
+                raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
 
         member_rows = [_build_member_row(result) for result in raw_results if result]
         member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
@@ -214,16 +238,22 @@ def analyze_team_members(
                     "override_username": global_username,
                 }
 
-    try:
-        raw_results = batch_engine.process_batch_users(
-            client,
-            usernames,
-            since=since,
-            until=until,
-            overrides=overrides or None,
-        )
-    except Exception as exc:
-        raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+    import os
+    import sys
+
+    if os.getenv("DEBUG", "false").lower() in ("true", "1") and "pytest" not in sys.modules:
+        raw_results = _get_dev_mock_results(usernames)
+    else:
+        try:
+            raw_results = batch_engine.process_batch_users(
+                client,
+                usernames,
+                since=since,
+                until=until,
+                overrides=overrides or None,
+            )
+        except Exception as exc:
+            raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
 
     member_rows = [_build_member_row(result) for result in raw_results if result]
     member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
