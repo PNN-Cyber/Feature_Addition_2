@@ -90,6 +90,7 @@ async def get_user_projects_graphql(client, username: str) -> dict:
             "id": parse_gid(node.get("id")),
             "name": node.get("name"),
             "name_with_namespace": node.get("nameWithNamespace"),
+            "path_with_namespace": node.get("pathWithNamespace"),
             "web_url": node.get("webUrl"),
             "namespace": {
                 "path": ns.get("path"),
