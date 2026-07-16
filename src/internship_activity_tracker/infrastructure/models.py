@@ -26,18 +26,19 @@ Tables
 from datetime import date, datetime, timezone
 from typing import List, Optional
 
+from geoalchemy2 import Geography
 from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
 )
-from geoalchemy2 import Geography
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -373,6 +374,8 @@ class ReviewReciprocityStat(Base):
             f"week={self.week_start_date}, "
             f"ratio={self.reciprocity_ratio})>"
         )
+
+
 # ── Hackathon ──────────────────────────────────────────────────────────────────
 
 
