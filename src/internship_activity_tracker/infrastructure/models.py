@@ -27,7 +27,18 @@ from datetime import date, datetime, timezone
 from typing import List, Optional
 
 from geoalchemy2 import Geography
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -307,6 +318,62 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+class ReviewReciprocityStat(Base):
+    """
+    Weekly review reciprocity statistics for an intern.
+    """
+
+    __tablename__ = "review_reciprocity_stats"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "week_start_date",
+            name="uq_review_reciprocity_week",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    week_start_date: Mapped[date] = mapped_column(Date, nullable=False)
+
+    reviews_given: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    reviews_received: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    reciprocity_ratio: Mapped[float | None] = mapped_column(
+        Numeric(5, 2),
+        nullable=True,
+    )
+
+    computed_at: Mapped[date] = mapped_column(DateTime, nullable=False)
+
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self) -> str:
+        return (
+            f"<ReviewReciprocityStat(user_id={self.user_id}, "
+            f"week={self.week_start_date}, "
+            f"ratio={self.reciprocity_ratio})>"
+        )
 
 
 # ── Hackathon ──────────────────────────────────────────────────────────────────
