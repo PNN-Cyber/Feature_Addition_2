@@ -7,17 +7,29 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/intern_tracker
-    extra_hosts:
-      - "api.corpus.swecha.org:157.180.79.24"
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://frontend:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      BACKEND_API_URL: "${BACKEND_API_URL:-http://api:8000}"
+    depends_on:
+      - api
 
   postgres:
-    image: postgres:17-alpine
+    image: postgis/postgis:18-3.6-alpine
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-intern_tracker}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}

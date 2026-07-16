@@ -8,10 +8,22 @@ from alembic import context
 from internship_activity_tracker.infrastructure.database import Base, resolve_database_url  # noqa: F401
 from internship_activity_tracker.infrastructure.models import (  # noqa: F401
     Batch,
+    Certification,
+    Education,
+    Experience,
+    Hackathon,
+    HackathonPhase,
+    HackathonRegistration,
+    HackathonSubmission,
+    HackathonSubmissionFile,
     MentorBatch,
+    PinnedProject,
+    Project,
+    Skill,
     Team,
     TeamMembership,
     User,
+    Volunteering,
 )
 
 config = context.config

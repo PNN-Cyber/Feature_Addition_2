@@ -48,6 +48,9 @@ reports/*
 !reports/.gitkeep
 
 # Scripts debug
+# Playwright MCP
+.playwright-mcp/
+
 scripts/debug/*
 messages.pot
 .gitlab-ci-local/
