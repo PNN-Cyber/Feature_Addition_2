@@ -18,11 +18,13 @@ from app.routers import (
     batches,
     compliance,
     corpus,
+    hackathons,
     leaderboard,
     me,
     mentor_access,
     mentor_groups,
     radar,
+    projects,
     selector,
     standup,
     teams,
@@ -180,12 +182,14 @@ app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
 app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
+app.include_router(hackathons.router, prefix="/api/hackathons")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")
 app.include_router(radar.router, prefix="/api/radar")
+app.include_router(projects.router, prefix="/api/projects")
 
 
 @app.get("/api/health")
