@@ -154,6 +154,14 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -550,3 +558,122 @@ class Project(Base):
 
     def __repr__(self) -> str:
         return f"<Project(id={self.gitlab_project_id}, path='{self.path}', batch_id={self.batch_id})>"
+
+
+# ── Profile Sections (LinkedIn-style) ─────────────────────────────────────────
+
+
+class Education(Base):
+    """Education entry on an intern's profile."""
+
+    __tablename__ = "education"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    institution_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    degree: Mapped[Optional[str]] = mapped_column(String(255))
+    field_of_study: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    grade: Mapped[Optional[str]] = mapped_column(String(50))
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="education_entries")
+
+    def __repr__(self) -> str:
+        return f"<Education(id={self.id}, institution='{self.institution_name}', user_id={self.user_id})>"
+
+
+class Experience(Base):
+    """Experience entry on an intern's profile."""
+
+    __tablename__ = "experience"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    employment_type: Mapped[Optional[str]] = mapped_column(String(50))
+    location: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="experiences")
+
+    def __repr__(self) -> str:
+        return f"<Experience(id={self.id}, title='{self.title}', organization='{self.organization}')>"
+
+
+class Certification(Base):
+    """Certification entry on an intern's profile."""
+
+    __tablename__ = "certifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    issuing_organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    issue_date: Mapped[Optional[date]] = mapped_column(Date)
+    expiration_date: Mapped[Optional[date]] = mapped_column(Date)
+    credential_id: Mapped[Optional[str]] = mapped_column(String(255))
+    credential_url: Mapped[Optional[str]] = mapped_column(String(500))
+
+    user: Mapped["User"] = relationship(back_populates="certifications")
+
+    def __repr__(self) -> str:
+        return f"<Certification(id={self.id}, name='{self.name}', user_id={self.user_id})>"
+
+
+class Volunteering(Base):
+    """Volunteering entry on an intern's profile."""
+
+    __tablename__ = "volunteering"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[Optional[str]] = mapped_column(String(255))
+    cause: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="volunteering_entries")
+
+    def __repr__(self) -> str:
+        return f"<Volunteering(id={self.id}, organization='{self.organization}', user_id={self.user_id})>"
+
+
+class Skill(Base):
+    """Skill tag on an intern's profile."""
+
+    __tablename__ = "skills"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[Optional[str]] = mapped_column(String(20))
+
+    user: Mapped["User"] = relationship(back_populates="skills")
+
+    def __repr__(self) -> str:
+        return f"<Skill(id={self.id}, name='{self.name}', user_id={self.user_id})>"
+
+
+class PinnedProject(Base):
+    """A project pinned by an intern to display on their profile."""
+
+    __tablename__ = "pinned_projects"
+    __table_args__ = (UniqueConstraint("user_id", "project_id", name="uq_pinned_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    user: Mapped["User"] = relationship(back_populates="pinned_projects")
+    project: Mapped["Project"] = relationship()
+
+    def __repr__(self) -> str:
+        return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"
