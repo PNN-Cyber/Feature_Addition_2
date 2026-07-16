@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from internship_activity_tracker.application.exceptions import AppError, NotFoundError
@@ -24,9 +24,7 @@ def scan_login(session: Session, scanner: User, corpus_username: str) -> Attenda
 
     today = _get_today()
 
-    existing = session.scalar(
-        select(Attendance).where(Attendance.user_id == target.id, Attendance.date == today)
-    )
+    existing = session.scalar(select(Attendance).where(Attendance.user_id == target.id, Attendance.date == today))
 
     if existing is None:
         record = Attendance(
@@ -57,9 +55,7 @@ def scan_logout(session: Session, scanner: User, corpus_username: str) -> Attend
 
     today = _get_today()
 
-    existing = session.scalar(
-        select(Attendance).where(Attendance.user_id == target.id, Attendance.date == today)
-    )
+    existing = session.scalar(select(Attendance).where(Attendance.user_id == target.id, Attendance.date == today))
 
     if existing is None:
         raise AppError(f"{target.name} has not logged in today. Cannot record logout without prior login.")
@@ -74,14 +70,10 @@ def scan_logout(session: Session, scanner: User, corpus_username: str) -> Attend
 
 
 def get_attendance_for_user(session: Session, user_id: int) -> list[Attendance]:
-    rows = session.scalars(
-        select(Attendance).where(Attendance.user_id == user_id).order_by(Attendance.date.desc())
-    )
+    rows = session.scalars(select(Attendance).where(Attendance.user_id == user_id).order_by(Attendance.date.desc()))
     return list(rows)
 
 
 def get_attendance_for_date(session: Session, target_date: date) -> list[Attendance]:
-    rows = session.scalars(
-        select(Attendance).where(Attendance.date == target_date).order_by(Attendance.user_id)
-    )
+    rows = session.scalars(select(Attendance).where(Attendance.date == target_date).order_by(Attendance.user_id))
     return list(rows)

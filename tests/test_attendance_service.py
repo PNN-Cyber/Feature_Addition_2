@@ -1,8 +1,7 @@
 from datetime import date
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import select
 
 from internship_activity_tracker.application.attendance_service import (
     get_attendance_for_date,
@@ -161,10 +160,12 @@ class TestGetAttendance:
 
     def test_multiple_users_same_date(self):
         session = MagicMock()
-        session.scalars.return_value = self._mock_scalars([
-            _mock_attendance(user_id=1),
-            _mock_attendance(user_id=2),
-        ])
+        session.scalars.return_value = self._mock_scalars(
+            [
+                _mock_attendance(user_id=1),
+                _mock_attendance(user_id=2),
+            ]
+        )
 
         result = get_attendance_for_date(session, date.today())
 

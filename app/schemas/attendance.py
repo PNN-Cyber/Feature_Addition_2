@@ -8,9 +8,7 @@ class ScanRequest(BaseModel):
     corpus_username: str = Field(
         ..., description="Corpus username encoded in the QR code.", json_schema_extra={"example": "alice123"}
     )
-    event: str = Field(
-        ..., description="Event type: 'login' or 'logout'.", json_schema_extra={"example": "login"}
-    )
+    event: str = Field(..., description="Event type: 'login' or 'logout'.", json_schema_extra={"example": "login"})
 
 
 class AttendanceRecord(BaseModel):

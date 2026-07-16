@@ -85,9 +85,10 @@ def scan_qr(
     db: Session = Depends(get_db),
     scanner: User = Depends(require_mentor_or_admin),
 ):
+    from sqlalchemy import select
+
     from internship_activity_tracker.infrastructure.models import User as DbUser
 
-    from sqlalchemy import select
     target = db.scalar(select(DbUser).where(DbUser.corpus_username == body.corpus_username))
     if target is None:
         raise HTTPException(status_code=404, detail=f"User '{body.corpus_username}' not found.")
@@ -118,10 +119,8 @@ def scan_qr(
     "/attendance/records",
     response_model=list[AttendanceRecord],
     summary="Get Attendance Records",
-    description=(
-        "Returns attendance records. "
-        "Admins see all; mentors see their batch; interns see only their own."
-    ),
+    description=("Returns attendance records. Admins see all; mentors see their batch; interns see only their own."),
+    # pyrefly: ignore [bad-argument-type]
     responses=_401,
 )
 def get_attendance_records(
@@ -130,7 +129,6 @@ def get_attendance_records(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from internship_activity_tracker.application.serializers import user_to_dict
 
     if current_user.role == "intern" and user_id is not None and user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Interns can only view their own attendance.")
