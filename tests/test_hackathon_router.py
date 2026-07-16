@@ -23,7 +23,7 @@ from app.dependencies import get_current_user, get_db
 from app.main import app
 from internship_activity_tracker.application import hackathon_service
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User, Batch
+from internship_activity_tracker.infrastructure.models import Batch, User
 
 START = "2026-08-01T09:00:00"
 END = "2026-08-10T18:00:00"
