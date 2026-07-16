@@ -330,6 +330,36 @@ def test_resolve_standup_category_ids_raises_when_missing(monkeypatch: pytest.Mo
         c.resolve_standup_category_ids()
 
 
+def test_fetch_institution(monkeypatch: pytest.MonkeyPatch) -> None:
+    from internship_activity_tracker.infrastructure.corpus import client as corpus_client
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"id": "inst-1", "college_name": "Swecha College"}
+
+    calls = {}
+
+    def fake_get(url, headers=None, timeout=None, params=None):
+        calls["url"] = url
+        calls["headers"] = headers
+        calls["timeout"] = timeout
+        calls["params"] = params
+        return FakeResponse()
+
+    monkeypatch.setattr(corpus_client.requests, "get", fake_get)
+
+    c = corpus_client.CorpusClient("https://example.com")
+    result = c.fetch_institution("inst-1", token="token")
+
+    assert result == {"id": "inst-1", "college_name": "Swecha College"}
+    assert calls["url"] == "https://example.com/api/v1/institutions/inst-1"
+    assert calls["headers"] == {"Authorization": "Bearer token", "Accept": "application/json"}
+    assert calls["timeout"] == corpus_client.DEFAULT_TIMEOUT
+
+
 def test_finalize_upload_auto_injects_standup_categories(api_client: TestClient) -> None:
     with patch("app.routers.corpus.CorpusClient") as MockClient:
         instance = MockClient.return_value

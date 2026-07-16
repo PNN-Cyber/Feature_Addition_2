@@ -16,8 +16,10 @@ from app.dependencies import get_current_user, get_gitlab_identity  # pyrefly: i
 from app.routers import (
     auth,
     batches,
+    branches,
     compliance,
     corpus,
+    degrees,
     hackathons,
     leaderboard,
     me,
@@ -27,6 +29,7 @@ from app.routers import (
     projects,
     selector,
     standup,
+    supervisor_evaluations,
     teams,
     users,
     weekly_performance,
@@ -66,6 +69,7 @@ _TAGS = [
         "description": "Manage internship cohorts (batches). Includes the live SSE analytics stream for batch-level GitLab data.",
     },
     {"name": "Teams", "description": "Create and manage teams within batches, and control team membership."},
+    {"name": "Degrees", "description": "Degree reference values used by profile completion."},
     {"name": "Users", "description": "User management — create, update, delete, and bulk-import interns and mentors."},
     {
         "name": "Compliance",
@@ -190,6 +194,8 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(corpus.router, prefix="/api/corpus")
 app.include_router(me.router, prefix="/api/me")
 app.include_router(batches.router, prefix="/api/batches")
+app.include_router(degrees.router, prefix="/api/degrees")
+app.include_router(branches.router, prefix="/api/branches")
 app.include_router(teams.router, prefix="/api/teams")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(mentor_access.router, prefix="/api/mentor-access")
@@ -197,6 +203,7 @@ app.include_router(mentor_groups.router, prefix="/api/mentor-groups")
 app.include_router(hackathons.router, prefix="/api/hackathons")
 app.include_router(selector.router, prefix="/api/selector")
 app.include_router(standup.router, prefix="/api/standup")
+app.include_router(supervisor_evaluations.router, prefix="/api/supervisor-evaluations")
 app.include_router(compliance.router, prefix="/api/compliance")
 app.include_router(leaderboard.router, prefix="/api/leaderboard")
 app.include_router(weekly_performance.router, prefix="/api/weekly-performance")

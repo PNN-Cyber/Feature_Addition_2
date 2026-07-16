@@ -101,6 +101,66 @@ class Team(Base):
         return f"{self.name} ({self.batch.name if self.batch else 'No Batch'})"
 
 
+# ── Institution ───────────────────────────────────────────────────────────────
+
+
+class Institution(Base):
+    """A Corpus institution cached locally."""
+
+    __tablename__ = "institutions"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    university_name: Mapped[Optional[str]] = mapped_column(String)
+    college_name: Mapped[Optional[str]] = mapped_column(String)
+    academic_stream: Mapped[Optional[str]] = mapped_column(String)
+    district: Mapped[Optional[str]] = mapped_column(String)
+    address: Mapped[Optional[str]] = mapped_column(String)
+    code: Mapped[Optional[str]] = mapped_column(String)
+    college_type: Mapped[Optional[str]] = mapped_column(String)
+    management_type: Mapped[Optional[str]] = mapped_column(String)
+    medium: Mapped[Optional[str]] = mapped_column(String)
+    synced_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ── Degree ────────────────────────────────────────────────────────────────────
+
+
+class Degree(Base):
+    """Reference table for degree programs."""
+
+    __tablename__ = "degrees"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    level: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    branches: Mapped[List["Branch"]] = relationship(back_populates="degree", cascade="all, delete-orphan")
+
+    def __repr__(self) -> str:
+        return f"<Degree(name='{self.name}', level='{self.level}')>"
+
+
+# ── Branch ────────────────────────────────────────────────────────────────────
+
+
+class Branch(Base):
+    """Reference table for branch/specialization under a degree."""
+
+    __tablename__ = "branches"
+    __table_args__ = (UniqueConstraint("degree_id", "name", name="uq_branches_degree_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    degree_id: Mapped[int] = mapped_column(ForeignKey("degrees.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+    degree: Mapped["Degree"] = relationship(back_populates="branches")
+
+    def __repr__(self) -> str:
+        return f"<Branch(name='{self.name}', degree_id={self.degree_id})>"
+
+
 # ── User ──────────────────────────────────────────────────────────────────────
 
 
@@ -131,7 +191,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     corpus_username: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
-    institution_id: Mapped[Optional[str]] = mapped_column(String, index=True)
+    institution_id: Mapped[Optional[str]] = mapped_column(String, ForeignKey("institutions.id"), index=True)
     institution_name: Mapped[Optional[str]] = mapped_column(String)
 
     # ── User-provided ─────────────────────────────────────────────────────────
@@ -139,6 +199,8 @@ class User(Base):
     global_username: Mapped[Optional[str]] = mapped_column(String, index=True)
     global_email: Mapped[Optional[str]] = mapped_column(String, index=True)
     date_of_joining: Mapped[Optional[str]] = mapped_column(String)
+    degree_id: Mapped[Optional[int]] = mapped_column(ForeignKey("degrees.id"), nullable=True)
+    branch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("branches.id"), nullable=True)
 
     # ── Role ──────────────────────────────────────────────────────────────────
     role: Mapped[str] = mapped_column(String, nullable=False, default="intern")
@@ -148,6 +210,9 @@ class User(Base):
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
+    institution: Mapped[Optional["Institution"]] = relationship("Institution")
+    degree: Mapped[Optional["Degree"]] = relationship("Degree")
+    branch: Mapped[Optional["Branch"]] = relationship("Branch")
     team: Mapped[Optional["Team"]] = relationship(
         back_populates="members",
         foreign_keys=[team_id],
@@ -162,6 +227,12 @@ class User(Base):
     )
     skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    supervisor_evaluation: Mapped[Optional["SupervisorEvaluation"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        foreign_keys="SupervisorEvaluation.user_id",
+        uselist=False,
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -677,3 +748,45 @@ class PinnedProject(Base):
 
     def __repr__(self) -> str:
         return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"
+
+
+# ── SupervisorEvaluation ──────────────────────────────────────────────────────
+
+
+class SupervisorEvaluation(Base):
+    """One supervisor evaluation per intern."""
+
+    __tablename__ = "supervisor_evaluations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    evaluated_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    overall_performance: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    additional_comments: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="supervisor_evaluation", foreign_keys=[user_id])
+    evaluator: Mapped["User"] = relationship("User", foreign_keys=[evaluated_by])
+    ratings: Mapped[List["SupervisorEvaluationRating"]] = relationship(
+        back_populates="evaluation", cascade="all, delete-orphan"
+    )
+
+
+class SupervisorEvaluationRating(Base):
+    """A rating for one supervisor evaluation parameter."""
+
+    __tablename__ = "supervisor_evaluation_ratings"
+    __table_args__ = (
+        UniqueConstraint("evaluation_id", "parameter_key", name="uq_supervisor_evaluation_rating_parameter"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evaluation_id: Mapped[int] = mapped_column(
+        ForeignKey("supervisor_evaluations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parameter_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    rating: Mapped[str] = mapped_column(String(20), nullable=False)
+
+    evaluation: Mapped["SupervisorEvaluation"] = relationship(back_populates="ratings")

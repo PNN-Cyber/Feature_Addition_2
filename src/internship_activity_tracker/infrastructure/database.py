@@ -9,11 +9,16 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from functools import lru_cache
+from pathlib import Path
 from typing import Generator
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
+# Load environment variables from .env in the project root
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 
 def resolve_database_url() -> str:
