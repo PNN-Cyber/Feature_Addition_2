@@ -15,10 +15,12 @@ DEFAULT_TIMEOUT = 15
 _UUID_CACHE: dict[str, str] = {}
 _UUID_CACHE_LOCK = Lock()
 _CATEGORY_CACHE_TTL_SECONDS = 15 * 60
+_LANGUAGE_CACHE_TTL_SECONDS = 15 * 60
 _CONTRIBUTIONS_CACHE_TTL_SECONDS = 10 * 60
 _RECORDS_CACHE_TTL_SECONDS = 10 * 60
 _SHARED_CACHE_LOCK = Lock()
 _CATEGORY_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_LANGUAGE_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _CONTRIBUTIONS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _RECORDS_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 
@@ -482,6 +484,31 @@ class CorpusClient:
         categories = [item for item in data if isinstance(item, dict)]
         _cache_set(_CATEGORY_CACHE, cache_key, list(categories))
         return categories
+
+    def fetch_languages(self) -> list[dict[str, Any]]:
+        """Fetch the Corpus language registry."""
+        if not self.token:
+            raise Exception("Authentication required. Please login first.")
+
+        cache_key = self.base_url
+        cached = _cache_get(_LANGUAGE_CACHE, cache_key, _LANGUAGE_CACHE_TTL_SECONDS)
+        if cached is not None:
+            logger.debug("[Corpus] Languages cache hit count=%d", len(cached))
+            return list(cached)
+
+        url = f"{self.base_url}/api/v1/languages"
+        headers = {"Authorization": f"Bearer {self.token}"}
+        logger.info("[Corpus] GET %s", url)
+        response = requests.get(url, headers=headers, timeout=DEFAULT_TIMEOUT)
+        response.raise_for_status()
+
+        data = response.json()
+        if not isinstance(data, list):
+            raise Exception("Corpus languages response must be a list.")
+
+        languages = [item for item in data if isinstance(item, dict)]
+        _cache_set(_LANGUAGE_CACHE, cache_key, list(languages))
+        return languages
 
     def get_me(self, token: str | None = None) -> dict[str, Any]:
         """Fetch the currently authenticated user's Corpus profile.
