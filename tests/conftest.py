@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 try:
+    # pyrefly: ignore [missing-module-attribute]
     from dotenv import load_dotenv
 
     load_dotenv(Path(__file__).parent.parent / ".env", override=False)
@@ -39,6 +40,7 @@ _DB_DEPENDENT_MODULES = {
     "test_prune_service.py",
     "test_seed_service.py",
     "test_taggable_interns.py",
+    "test_supervisor_evaluation_service.py",
     "test_team_service.py",
 }
 
