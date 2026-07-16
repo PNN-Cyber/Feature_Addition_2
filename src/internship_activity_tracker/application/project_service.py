@@ -36,9 +36,6 @@ def _resolve_gitlab_project(client, path: str) -> tuple[int, str]:
 
 
 def create_project(session: Session, user: User, client, batch_id: int, path: str, deployment_url: str) -> dict:
-    require_role(user, "admin", "mentor")
-    if user.role == "mentor" and not can_access_batch(session, user, batch_id):
-        raise ConflictError("You do not have access to this batch.")
 
     _validate_url_reachable(deployment_url)
     gitlab_project_id, canonical_path = _resolve_gitlab_project(client, path)
