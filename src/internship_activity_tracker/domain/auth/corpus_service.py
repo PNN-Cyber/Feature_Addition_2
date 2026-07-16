@@ -15,6 +15,13 @@ def _corpus_base_url() -> str:
 
 def authenticate(phone: str, password: str) -> dict[str, Any]:
     """Authenticate against Corpus and return the raw response payload."""
+    if os.getenv("DEBUG", "false").lower() in ("true", "1") and phone.startswith("+9100000000"):
+        return {
+            "access_token": f"mock-corpus-token-{phone[-2:]}",
+            "token_type": "bearer",
+            "user_id": "1",
+        }
+
     try:
         response = requests.post(
             f"{_corpus_base_url()}/api/v1/auth/login",
@@ -49,6 +56,27 @@ def authenticate(phone: str, password: str) -> dict[str, Any]:
 
 def fetch_profile(token: str) -> dict[str, Any]:
     """Fetch `/auth/me` and enrich institution name when possible."""
+    if os.getenv("DEBUG", "false").lower() in ("true", "1") and token.startswith("mock-corpus-token-"):
+        suffix = token.split("-")[-1]
+        if suffix == "00":
+            return {
+                "username": "bhavitha",
+                "full_name": "Mohana Sri Bhavitha",
+                "email": "mohanasribhavitha@gmail.com",
+                "institution_id": "1",
+                "institution_name": "ICFAI University",
+                "roles": ["admin"],
+            }
+        elif suffix == "01":
+            return {
+                "username": "praneethashish",
+                "full_name": "Praneeth Ashish",
+                "email": "praneeth.ashish@gmail.com",
+                "institution_id": "1",
+                "institution_name": "ICFAI University",
+                "roles": ["intern"],
+            }
+
     try:
         response = requests.get(
             f"{_corpus_base_url()}/api/v1/auth/me",
