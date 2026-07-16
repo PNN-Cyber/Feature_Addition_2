@@ -120,6 +120,8 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
 
 
 def _remaining_time(deadline: datetime) -> str | None:
+    if deadline.tzinfo is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
     now = datetime.now(timezone.utc)
     if deadline <= now:
         return "overdue"

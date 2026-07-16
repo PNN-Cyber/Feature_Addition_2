@@ -23,7 +23,7 @@ from app.dependencies import get_current_user, get_db
 from app.main import app
 from internship_activity_tracker.application import hackathon_service
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import User, Batch
 
 START = "2026-08-01T09:00:00"
 END = "2026-08-10T18:00:00"
@@ -43,13 +43,23 @@ def session():
     engine.dispose()
 
 
+class OverrideTestClient(TestClient):
+    def __init__(self, app, session, user, *args, **kwargs):
+        self.session = session
+        self.user = user
+        super().__init__(app, *args, **kwargs)
+
+    def request(self, *args, **kwargs):
+        app.dependency_overrides[get_db] = lambda: self.session
+        app.dependency_overrides[get_current_user] = lambda: self.user
+        return super().request(*args, **kwargs)
+
+
 def _client(session, role: str) -> TestClient:
     user = User(name=role.title(), corpus_username=role, role=role)
     session.add(user)
     session.flush()
-    app.dependency_overrides[get_db] = lambda: session
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return OverrideTestClient(app, session, user)
 
 
 @pytest.fixture()
@@ -392,6 +402,10 @@ def test_list_hackathons_paginated(session, admin_client):
 
 
 def test_list_hackathons_filter_by_batch_id(session, admin_client):
+    batch = Batch(id=1, name="Batch 1")
+    session.add(batch)
+    session.flush()
+
     admin_client.post("/api/hackathons", json=_payload())
     admin_client.post("/api/hackathons", json=_payload(name="Batched", batch_id=1))
 
@@ -402,6 +416,10 @@ def test_list_hackathons_filter_by_batch_id(session, admin_client):
 
 
 def test_create_hackathon_with_batch_id(session, admin_client):
+    batch = Batch(id=3, name="Batch 3")
+    session.add(batch)
+    session.flush()
+
     resp = admin_client.post("/api/hackathons", json=_payload(batch_id=3))
 
     assert resp.status_code == 201
