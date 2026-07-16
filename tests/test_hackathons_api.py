@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 # Import app
 try:
-    from app.main import app
+    from main import app
 except ImportError as e:
     print(f"⚠️ Could not import app: {e}")
     print(f"Python path: {sys.path}")
