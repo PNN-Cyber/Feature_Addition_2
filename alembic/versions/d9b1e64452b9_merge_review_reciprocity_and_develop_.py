@@ -5,6 +5,7 @@ down_revision = ("092644fb3579", "20261101_000001")
 branch_labels = None
 depends_on = None
 
+
 def upgrade() -> None:
     pass
 
