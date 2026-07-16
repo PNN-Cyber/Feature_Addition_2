@@ -7,11 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_current_user
+from dependencies import get_current_user
 from internship_activity_tracker.infrastructure.models import User
 from src.internship_activity_tracker.infrastructure.database import get_session
 from src.internship_activity_tracker.infrastructure.models import Hackathon, HackathonSubmission, HackathonTeam
-
 router = APIRouter(prefix="/api/hackathons", tags=["hackathons"])
 
 # ── Schemas ──────────────────────────────────────────────────────────────────
