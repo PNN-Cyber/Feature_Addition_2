@@ -1,9 +1,21 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
+from geoalchemy2 import WKBElement
+from shapely import wkb
+
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Hackathon,
+    HackathonLocation,
+    HackathonPhase,
+    HackathonProject,
+    HackathonRegistration,
+    HackathonSubmission,
     MentorBatch,
     MentorGroup,
+    Project,
     SupervisorEvaluation,
     Team,
     TeamMembership,
@@ -86,6 +98,17 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
     }
 
 
+def project_to_dict(project: Project) -> dict:
+    return {
+        "id": project.id,
+        "batch_id": project.batch_id,
+        "gitlab_project_id": project.gitlab_project_id,
+        "path": project.path,
+        "deployment_url": project.deployment_url,
+        "created_at": project.created_at,
+    }
+
+
 def mentor_access_to_dict(assignment: MentorBatch) -> dict:
     return {
         "id": assignment.id,
@@ -118,4 +141,188 @@ def supervisor_evaluation_to_dict(evaluation: SupervisorEvaluation) -> dict:
         "ratings": ratings,
         "score": score,
         "evaluated_at": evaluation.evaluated_at.isoformat() if evaluation.evaluated_at else "",
+    }
+
+
+def _remaining_time(deadline: datetime) -> str | None:
+    now = datetime.now(timezone.utc)
+    if deadline <= now:
+        return "overdue"
+    delta = deadline - now
+    days = delta.days
+    hours = delta.seconds // 3600
+    if days > 0:
+        return f"{days}d {hours}h remaining"
+    return f"{hours}h remaining"
+
+
+def hackathon_phase_to_dict(
+    phase: HackathonPhase, *, user_submissions: dict[int, HackathonSubmission] | None = None
+) -> dict:
+    result = {
+        "id": phase.id,
+        "hackathon_id": phase.hackathon_id,
+        "name": phase.name,
+        "description": phase.description,
+        "order": phase.order,
+        "submission_deadline": phase.submission_deadline,
+        "max_score": phase.max_score,
+    }
+    return result
+
+
+def hackathon_phase_to_dict_detailed(
+    phase: HackathonPhase,
+    user_id: int,
+    user_submissions: dict[int, HackathonSubmission],
+) -> dict:
+    sub = user_submissions.get(phase.id)
+    submission_status = "none"
+    if sub is not None:
+        submission_status = "scored" if sub.score is not None else "submitted"
+
+    return {
+        "id": phase.id,
+        "hackathon_id": phase.hackathon_id,
+        "name": phase.name,
+        "description": phase.description,
+        "order": phase.order,
+        "submission_deadline": phase.submission_deadline,
+        "max_score": phase.max_score,
+        "remaining_time": _remaining_time(phase.submission_deadline),
+        "submission_status": submission_status,
+    }
+
+
+def hackathon_to_dict(hackathon: Hackathon) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "max_team_size": hackathon.max_team_size,
+        "status": hackathon.status,
+        "created_by": hackathon.created_by,
+        "created_at": hackathon.created_at,
+        "updated_at": hackathon.updated_at,
+        "phases": [hackathon_phase_to_dict(p) for p in hackathon.phases],
+        "participant_count": len(hackathon.registrations),
+    }
+
+
+def hackathon_detail_to_dict(
+    hackathon: Hackathon,
+    user_id: int,
+    user_submissions: dict[int, HackathonSubmission],
+) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "max_team_size": hackathon.max_team_size,
+        "status": hackathon.status,
+        "created_by": hackathon.created_by,
+        "created_at": hackathon.created_at,
+        "updated_at": hackathon.updated_at,
+        "phases": [hackathon_phase_to_dict_detailed(p, user_id, user_submissions) for p in hackathon.phases],
+        "participant_count": len(hackathon.registrations),
+        "is_registered": any(r.user_id == user_id for r in hackathon.registrations),
+    }
+
+
+def hackathon_list_to_dict(hackathon: Hackathon, user_id: int) -> dict:
+    return {
+        "id": hackathon.id,
+        "name": hackathon.name,
+        "description": hackathon.description,
+        "batch_id": hackathon.batch_id,
+        "start_date": hackathon.start_date,
+        "end_date": hackathon.end_date,
+        "status": hackathon.status,
+        "phase_count": len(hackathon.phases),
+        "participant_count": len(hackathon.registrations),
+        "is_registered": any(r.user_id == user_id for r in hackathon.registrations),
+    }
+
+
+def registration_to_dict(reg: HackathonRegistration) -> dict:
+    return {
+        "id": reg.id,
+        "hackathon_id": reg.hackathon_id,
+        "user_id": reg.user_id,
+        "team_id": reg.team_id,
+        "registered_at": reg.registered_at,
+    }
+
+
+def submission_to_dict(sub: HackathonSubmission) -> dict:
+    return {
+        "id": sub.id,
+        "hackathon_id": sub.hackathon_id,
+        "phase_id": sub.phase_id,
+        "user_id": sub.user_id,
+        "team_id": sub.team_id,
+        "submitted_at": sub.submitted_at,
+        "file_urls": [f.file_url for f in (sub.files or [])],
+        "notes": sub.notes,
+        "score": sub.score,
+        "evaluator_id": sub.evaluator_id,
+        "evaluated_at": sub.evaluated_at,
+    }
+
+
+def leaderboard_entry_to_dict(rank: int, user: User, total_score: float, submissions_count: int) -> dict:
+    return {
+        "rank": rank,
+        "user_id": user.id,
+        "user_name": user.name,
+        "username": user.corpus_username,
+        "total_score": total_score,
+        "submissions_count": submissions_count,
+    }
+
+
+def _parse_coordinates(coord) -> tuple[float, float] | tuple[None, None]:
+    if coord is None:
+        return None, None
+    if isinstance(coord, WKBElement):
+        shape = wkb.loads(bytes(coord.data))
+        return float(shape.x), float(shape.y)  # lng, lat
+    return None, None
+
+
+def hackathon_project_to_dict(proj: HackathonProject) -> dict:
+    import json
+
+    members = []
+    if proj.team_members:
+        try:
+            members = json.loads(proj.team_members)
+        except (json.JSONDecodeError, TypeError):
+            members = []
+    return {
+        "id": proj.id,
+        "hackathon_id": proj.hackathon_id,
+        "submission_id": proj.submission_id,
+        "gitlab_project_id": proj.gitlab_project_id,
+        "project_path": proj.project_path,
+        "team_members": members,
+        "created_at": proj.created_at,
+    }
+
+
+def location_to_dict(loc: HackathonLocation) -> dict:
+    lng, lat = _parse_coordinates(loc.coordinates)
+    return {
+        "id": loc.id,
+        "hackathon_id": loc.hackathon_id,
+        "venue_name": loc.venue_name,
+        "address": loc.address,
+        "longitude": lng,
+        "latitude": lat,
     }
