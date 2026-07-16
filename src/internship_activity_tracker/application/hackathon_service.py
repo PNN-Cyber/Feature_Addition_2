@@ -35,6 +35,16 @@ _VALID_TRANSITIONS = {
 }
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _as_utc_naive(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
 def _load_hackathon(session: Session, hackathon_id: int) -> Hackathon:
     hackathon = session.scalar(
         select(Hackathon)
@@ -106,7 +116,7 @@ def list_hackathons(
     page: int = _PAGE_DEFAULT,
     per_page: int = _PER_PAGE_DEFAULT,
 ) -> dict:
-    now = datetime.now(timezone.utc)
+    now = _utc_now()
     query = select(Hackathon).options(selectinload(Hackathon.phases), selectinload(Hackathon.registrations))
     if status:
         mapped = _VIRTUAL_STATUS_MAP.get(status)
@@ -182,6 +192,8 @@ def create_hackathon(
     batch_id: int | None = None,
 ) -> dict:
     require_admin(actor)
+    start_date = _as_utc_naive(start_date)
+    end_date = _as_utc_naive(end_date)
     name = name.strip()
     if not name:
         raise ConflictError("Hackathon name cannot be empty.")
@@ -235,8 +247,8 @@ def update_hackathon(
         _validate_status_transition(hackathon.status, status)
         hackathon.status = status
 
-    new_start = start_date if start_date is not None else hackathon.start_date
-    new_end = end_date if end_date is not None else hackathon.end_date
+    new_start = _as_utc_naive(start_date) if start_date is not None else hackathon.start_date
+    new_end = _as_utc_naive(end_date) if end_date is not None else hackathon.end_date
     if start_date is not None or end_date is not None:
         _validate_window(new_start, new_end)
         for phase in hackathon.phases:
@@ -278,6 +290,7 @@ def add_phase(
     max_score: float = 100.0,
 ) -> dict:
     require_admin(actor)
+    submission_deadline = _as_utc_naive(submission_deadline)
     hackathon = _load_hackathon(session, hackathon_id)
     name = name.strip()
     if not name:
@@ -325,6 +338,7 @@ def update_phase(
     if max_score is not None:
         phase.max_score = max_score
     if submission_deadline is not None:
+        submission_deadline = _as_utc_naive(submission_deadline)
         _validate_deadline_within_window(hackathon, submission_deadline)
         phase.submission_deadline = submission_deadline
 
@@ -355,7 +369,7 @@ def register_for_hackathon(
     if hackathon.status not in ("draft", "active"):
         raise ConflictError("Cannot register for a hackathon that is not draft or active.")
 
-    now = datetime.now(timezone.utc)
+    now = _utc_now()
     if hackathon.start_date <= now:
         raise ConflictError("Cannot register for a hackathon that has already started.")
 
@@ -409,7 +423,7 @@ def submit_work(
 
     if hackathon.status != "active":
         raise ConflictError("Can only submit to an active hackathon.")
-    if datetime.now(phase.submission_deadline.tzinfo) > phase.submission_deadline:
+    if _utc_now() > phase.submission_deadline:
         raise BadRequestError("The submission deadline for this phase has passed.")
 
     _ensure_registered(session, hackathon_id, actor.id)

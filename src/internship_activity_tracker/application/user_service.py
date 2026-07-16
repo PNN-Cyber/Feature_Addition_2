@@ -61,9 +61,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(
-        selectinload(User.batch), selectinload(User.team), selectinload(User.institution)
-    ).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.institution))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(

@@ -9,7 +9,7 @@ automatically when it is unreachable (see conftest.py).
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,10 +23,13 @@ from app.dependencies import get_current_user, get_db
 from app.main import app
 from internship_activity_tracker.application import hackathon_service
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Batch, User
 
-START = "2026-08-01T09:00:00"
-END = "2026-08-10T18:00:00"
+START_DT = datetime.now().replace(microsecond=0) + timedelta(days=30)
+END_DT = START_DT + timedelta(days=10)
+PHASE_DEADLINE = START_DT + timedelta(days=1)
+START = START_DT.isoformat()
+END = END_DT.isoformat()
 
 
 @pytest.fixture()
@@ -43,13 +46,37 @@ def session():
     engine.dispose()
 
 
-def _client(session, role: str) -> TestClient:
+class _RoleClient:
+    def __init__(self, session, user: User):
+        self._session = session
+        self._user = user
+        self._client = TestClient(app)
+
+    def __getattr__(self, name):
+        attribute = getattr(self._client, name)
+        if name not in {"get", "post", "patch", "delete", "put"}:
+            return attribute
+
+        def request(*args, **kwargs):
+            app.dependency_overrides[get_db] = lambda: self._session
+            app.dependency_overrides[get_current_user] = lambda: self._user
+            return attribute(*args, **kwargs)
+
+        return request
+
+
+def _client(session, role: str) -> _RoleClient:
     user = User(name=role.title(), corpus_username=role, role=role)
     session.add(user)
     session.flush()
-    app.dependency_overrides[get_db] = lambda: session
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return _RoleClient(session, user)
+
+
+def _make_batch(session, name: str = "Batch") -> Batch:
+    batch = Batch(name=name)
+    session.add(batch)
+    session.flush()
+    return batch
 
 
 @pytest.fixture()
@@ -143,7 +170,7 @@ def test_add_phase_returns_201(admin_client):
 
     resp = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-02T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     )
 
     assert resp.status_code == 201
@@ -155,7 +182,7 @@ def test_add_phase_outside_window_returns_409(admin_client):
 
     resp = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-09-01T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": (END_DT + timedelta(days=1)).isoformat()},
     )
 
     assert resp.status_code == 409
@@ -165,7 +192,7 @@ def test_patch_phase_updates_order(admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-02T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     ).json()
 
     resp = admin_client.patch(f"/api/hackathons/{created['id']}/phases/{phase['id']}", json={"order": 5})
@@ -178,7 +205,7 @@ def test_delete_phase_returns_204(admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-02T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     ).json()
 
     resp = admin_client.delete(f"/api/hackathons/{created['id']}/phases/{phase['id']}")
@@ -191,7 +218,7 @@ def test_phases_serialize_in_order(admin_client):
     for order, name in ((2, "Demo"), (0, "Ideation"), (1, "Build")):
         admin_client.post(
             f"/api/hackathons/{created['id']}/phases",
-            json={"name": name, "order": order, "submission_deadline": "2026-08-02T12:00:00"},
+            json={"name": name, "order": order, "submission_deadline": PHASE_DEADLINE.isoformat()},
         )
 
     body = admin_client.patch(f"/api/hackathons/{created['id']}", json={"name": "Summer Hackathon"}).json()
@@ -234,7 +261,7 @@ def test_get_hackathon_returns_detail(admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-02T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     )
 
     resp = admin_client.get(f"/api/hackathons/{created['id']}")
@@ -295,7 +322,7 @@ def test_submit_work_returns_201(session, admin_client, intern_client):
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     ).json()
     intern_client.post(f"/api/hackathons/{created['id']}/register")
 
@@ -313,7 +340,7 @@ def test_list_submissions_returns_list(session, admin_client, intern_client):
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat()},
     ).json()
     intern_client.post(f"/api/hackathons/{created['id']}/register")
     intern_client.post(
@@ -332,7 +359,7 @@ def test_score_submission_returns_updated(session, admin_client, intern_client):
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat(), "max_score": 100.0},
     ).json()
     intern_client.post(f"/api/hackathons/{created['id']}/register")
     sub = intern_client.post(
@@ -354,7 +381,7 @@ def test_leaderboard_returns_ranked(session, admin_client, intern_client):
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+        json={"name": "Ideation", "order": 0, "submission_deadline": PHASE_DEADLINE.isoformat(), "max_score": 100.0},
     ).json()
     intern_client.post(f"/api/hackathons/{created['id']}/register")
     sub = intern_client.post(
@@ -392,17 +419,19 @@ def test_list_hackathons_paginated(session, admin_client):
 
 
 def test_list_hackathons_filter_by_batch_id(session, admin_client):
+    batch = _make_batch(session)
     admin_client.post("/api/hackathons", json=_payload())
-    admin_client.post("/api/hackathons", json=_payload(name="Batched", batch_id=1))
+    admin_client.post("/api/hackathons", json=_payload(name="Batched", batch_id=batch.id))
 
-    resp = admin_client.get("/api/hackathons?batch_id=1")
+    resp = admin_client.get(f"/api/hackathons?batch_id={batch.id}")
 
     assert resp.status_code == 200
     assert resp.json()["total"] == 1
 
 
 def test_create_hackathon_with_batch_id(session, admin_client):
-    resp = admin_client.post("/api/hackathons", json=_payload(batch_id=3))
+    batch = _make_batch(session)
+    resp = admin_client.post("/api/hackathons", json=_payload(batch_id=batch.id))
 
     assert resp.status_code == 201
-    assert resp.json()["batch_id"] == 3
+    assert resp.json()["batch_id"] == batch.id

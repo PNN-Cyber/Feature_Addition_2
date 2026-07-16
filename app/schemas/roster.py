@@ -84,7 +84,9 @@ class UserRecord(BaseModel):
     name: str = Field(..., json_schema_extra={"example": "Alice"})
     corpus_username: str = Field(..., json_schema_extra={"example": "alice123"})
     email: str = Field(default="", json_schema_extra={"example": "alice@example.com"})
-    institution_id: UUID | None = Field(default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"})
+    institution_id: UUID | None = Field(
+        default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"}
+    )
     institution_name: str = Field(default="", json_schema_extra={"example": "ICFAI University"})
     gitlab_username: str = Field(default="", json_schema_extra={"example": "alice_gl"})
     global_username: str = Field(default="", json_schema_extra={"example": "alice_gh"})
@@ -114,7 +116,9 @@ class UserCreatePayload(BaseModel):
         default="intern", description="Role: intern, mentor, or admin.", json_schema_extra={"example": "intern"}
     )
     email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@example.com"})
-    institution_id: Optional[UUID] = Field(default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"})
+    institution_id: Optional[UUID] = Field(
+        default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"}
+    )
     gitlab_username: Optional[str] = Field(
         default=None,
         description="GitLab username for activity tracking.",
@@ -136,7 +140,9 @@ class UserCreatePayload(BaseModel):
 class UserUpdatePayload(BaseModel):
     name: Optional[str] = Field(default=None, json_schema_extra={"example": "Alice"})
     email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@example.com"})
-    institution_id: Optional[UUID] = Field(default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"})
+    institution_id: Optional[UUID] = Field(
+        default=None, json_schema_extra={"example": "3b2a1c5e-7d4f-4e8a-9b1c-2d3e4f5a6b7c"}
+    )
     gitlab_username: Optional[str] = Field(default=None, json_schema_extra={"example": "alice_gl"})
     global_username: Optional[str] = Field(default=None, json_schema_extra={"example": "alice_gh"})
     global_email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@gmail.com"})

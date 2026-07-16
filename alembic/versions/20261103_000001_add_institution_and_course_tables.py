@@ -19,13 +19,38 @@ depends_on = None
 
 def upgrade() -> None:
     district_enum = sa.Enum(
-        "adilabad", "bhadradri_kothagudem", "hyderabad", "jagtial", "jangaon",
-        "jayashankar_bhupalpally", "jogulamba_gadwal", "kamareddy", "karimnagar",
-        "khammam", "komaram_bheem_asifabad", "mahabubabad", "mahabubnagar",
-        "mancherial", "medak", "medchal_malkajgiri", "mulugu", "nagarkurnool",
-        "nalgonda", "narayanpet", "nirmal", "nizamabad", "peddapalli",
-        "rajanna_sircilla", "ranga_reddy", "sangareddy", "siddipet", "suryapet",
-        "vikarabad", "wanaparthy", "warangal_rural", "warangal_urban",
+        "adilabad",
+        "bhadradri_kothagudem",
+        "hyderabad",
+        "jagtial",
+        "jangaon",
+        "jayashankar_bhupalpally",
+        "jogulamba_gadwal",
+        "kamareddy",
+        "karimnagar",
+        "khammam",
+        "komaram_bheem_asifabad",
+        "mahabubabad",
+        "mahabubnagar",
+        "mancherial",
+        "medak",
+        "medchal_malkajgiri",
+        "mulugu",
+        "nagarkurnool",
+        "nalgonda",
+        "narayanpet",
+        "nirmal",
+        "nizamabad",
+        "peddapalli",
+        "rajanna_sircilla",
+        "ranga_reddy",
+        "sangareddy",
+        "siddipet",
+        "suryapet",
+        "vikarabad",
+        "wanaparthy",
+        "warangal_rural",
+        "warangal_urban",
         "yadadri_bhuvanagiri",
         name="district",
     )
@@ -33,10 +58,15 @@ def upgrade() -> None:
     collegetype_enum = sa.Enum("co-ed", "women", name="collegetype")
 
     managementtype_enum = sa.Enum(
-        "government", "government (autonomous)", "private aided",
-        "private aided (autonomous)", "private unaided",
-        "private unaided (autonomous)", "railway department",
-        "university (autonomous)", "university college",
+        "government",
+        "government (autonomous)",
+        "private aided",
+        "private aided (autonomous)",
+        "private unaided",
+        "private unaided (autonomous)",
+        "railway department",
+        "university (autonomous)",
+        "university college",
         name="managementtype",
     )
 
@@ -64,8 +94,10 @@ def upgrade() -> None:
         "course",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),
         sa.Column(
-            "institution_id", sa.Uuid(),
-            sa.ForeignKey("institution.id"), nullable=False,
+            "institution_id",
+            sa.Uuid(),
+            sa.ForeignKey("institution.id"),
+            nullable=False,
         ),
         sa.Column("course_name", sa.String(200), nullable=True),
         sa.Column("option_a_bucket", sa.String(200), nullable=True),
@@ -110,8 +142,10 @@ def upgrade() -> None:
     op.create_index(op.f("ix_users_institution_id"), "users", ["institution_id"], unique=False)
     op.create_foreign_key(
         "fk_users_institution_id",
-        "users", "institution",
-        ["institution_id"], ["id"],
+        "users",
+        "institution",
+        ["institution_id"],
+        ["id"],
     )
 
 

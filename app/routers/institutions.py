@@ -3,8 +3,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
+# pyrefly: ignore [missing-import]
 from app.dependencies import get_current_user, get_db, require_admin
+
+# pyrefly: ignore [missing-import]
 from app.schemas.institution import (
     CourseCreate,
     InstitutionCreate,
@@ -59,9 +63,7 @@ def create_institution(
     normalized_college = _normalize_text(institution_in.college_name)
 
     if normalized_university is None or normalized_college is None:
-        raise HTTPException(
-            status_code=400, detail="University and college names are required"
-        )
+        raise HTTPException(status_code=400, detail="University and college names are required")
 
     university_name = normalized_university.upper()
     college_name = normalized_college.lower()
@@ -103,9 +105,7 @@ def create_institution(
         db.commit()
         institution = (
             db.execute(
-                select(Institution)
-                .options(selectinload(Institution.courses))
-                .where(Institution.id == existing.id)
+                select(Institution).options(selectinload(Institution.courses)).where(Institution.id == existing.id)
             )
             .scalars()
             .first()
@@ -116,9 +116,7 @@ def create_institution(
     institution = Institution(
         university_name=university_name,
         college_name=college_name,
-        academic_stream=normalized_academic_stream.lower()
-        if normalized_academic_stream
-        else None,
+        academic_stream=normalized_academic_stream.lower() if normalized_academic_stream else None,
         district=institution_in.district,
         address=_normalize_text(institution_in.address),
         code=institution_in.code,
@@ -141,9 +139,7 @@ def create_institution(
     db.commit()
     institution = (
         db.execute(
-            select(Institution)
-            .options(selectinload(Institution.courses))
-            .where(Institution.id == institution.id)
+            select(Institution).options(selectinload(Institution.courses)).where(Institution.id == institution.id)
         )
         .scalars()
         .first()
@@ -168,7 +164,7 @@ def list_institutions(
 ):
     query = select(Institution).options(selectinload(Institution.courses))
 
-    course_filters = []
+    course_filters: list[ColumnElement[bool]] = []
     if search:
         course_filters.append(Course.course_name.ilike(f"%{search}%"))
     if mode:
@@ -334,11 +330,7 @@ def get_institution(
     current_user: User = Depends(get_current_user),
 ):
     institution = (
-        db.execute(
-            select(Institution)
-            .options(selectinload(Institution.courses))
-            .where(Institution.id == id)
-        )
+        db.execute(select(Institution).options(selectinload(Institution.courses)).where(Institution.id == id))
         .scalars()
         .first()
     )
