@@ -19,14 +19,19 @@ Tables
                        • at least 1 member required; auto-deleted when last member leaves
                        • names are unique per (mentor, batch) pair
   mentor_group_members — many-to-many: which interns are in a mentor group
-                       • unique (group_id, user_id)
-                       • cascade-deleted when the group or user is deleted
+                        • unique (group_id, user_id)
+                        • cascade-deleted when the group or user is deleted
+  attendance           — daily login/logout records scanned via QR code
+                        • one row per user per date
+                        • login_time set when intern arrives
+                        • logout_time set when intern leaves
+                        • only mentor/admin can create/update rows
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -305,3 +310,28 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Attendance ──────────────────────────────────────────────────────────────────
+
+
+class Attendance(Base):
+    """Daily login/logout record for a user, scanned via QR by mentor/admin."""
+
+    __tablename__ = "attendance"
+    __table_args__ = (UniqueConstraint("user_id", "date", name="uq_attendance_per_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    login_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    logout_time: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    scanner: Mapped["User"] = relationship("User", foreign_keys=[created_by])
+
+    def __repr__(self) -> str:
+        return f"<Attendance(user_id={self.user_id}, date={self.date}, login={self.login_time}, logout={self.logout_time})>"
