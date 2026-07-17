@@ -342,6 +342,11 @@ def _standup_accessible_batches(session: Session, actor: User) -> Sequence[Batch
     if actor.role == "mentor":
         allowed_batch_ids = {assignment.batch_id for assignment in actor.mentor_batches}
         return [batch for batch in batches if batch.id in allowed_batch_ids]
+    if actor.role == "faculty":
+        allowed_batch_ids = set(
+            session.scalars(select(User.batch_id).where(User.faculty_id == actor.id, User.batch_id.is_not(None))).all()
+        )
+        return [batch for batch in batches if batch.id in allowed_batch_ids]
     if actor.batch_id:
         return [batch for batch in batches if batch.id == actor.batch_id]
     return []
@@ -387,6 +392,12 @@ def _accessible_users(
             if selected_batch_id is not None and user.batch_id == selected_batch_id:
                 filtered.append(user)
             continue
+        if actor.role == "faculty":
+            if user.faculty_id == actor.id or user.id == actor.id:
+                if selected_batch_id is not None and user.batch_id != selected_batch_id:
+                    continue
+                filtered.append(user)
+            continue
         if user.id == actor.id:
             filtered.append(user)
     return sorted(filtered, key=lambda user: user.name.lower())
@@ -424,6 +435,8 @@ def _can_access_user(actor: User, target: User) -> bool:
     if actor.role == "mentor":
         allowed_batch_ids = {assignment.batch_id for assignment in actor.mentor_batches}
         return bool(target.batch_id and target.batch_id in allowed_batch_ids)
+    if actor.role == "faculty":
+        return target.faculty_id == actor.id
     return target.id == actor.id
 
 

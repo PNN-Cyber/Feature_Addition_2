@@ -178,8 +178,8 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 
 
 def require_mentor_or_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role not in {"mentor", "admin"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mentor or admin access required.")
+    if user.role not in {"mentor", "admin", "faculty"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Mentor, faculty, or admin access required.")
     return user
 
 
@@ -204,6 +204,9 @@ def get_allowed_gitlab_usernames(
     if user.role == "mentor":
         batch_ids = [assignment.batch_id for assignment in user.mentor_batches]
         rows = db.scalars(select(DbUser).where(DbUser.batch_id.in_(batch_ids))).all() if batch_ids else []
+        return [row.gitlab_username for row in rows if row.gitlab_username]
+    if user.role == "faculty":
+        rows = db.scalars(select(DbUser).where(DbUser.faculty_id == user.id)).all()
         return [row.gitlab_username for row in rows if row.gitlab_username]
     if user.gitlab_username:
         return [user.gitlab_username]

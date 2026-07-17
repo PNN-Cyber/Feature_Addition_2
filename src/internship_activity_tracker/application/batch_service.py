@@ -18,6 +18,11 @@ def list_batches(session: Session, actor: User) -> list[dict]:
     if actor.role == "mentor":
         allowed = {assignment.batch_id for assignment in actor.mentor_batches}
         rows = [row for row in rows if row.id in allowed]
+    elif actor.role == "faculty":
+        allowed_batch_ids = set(
+            session.scalars(select(User.batch_id).where(User.faculty_id == actor.id, User.batch_id.is_not(None))).all()
+        )
+        rows = [row for row in rows if row.id in allowed_batch_ids]
     return [batch_to_dict(row) for row in rows]
 
 

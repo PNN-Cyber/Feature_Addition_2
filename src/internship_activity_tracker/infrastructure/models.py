@@ -146,6 +146,7 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
@@ -154,23 +155,44 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
-    education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+    faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        remote_side=[id],
+        foreign_keys=[faculty_id],
+        back_populates="assigned_interns",
     )
-    skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        back_populates="faculty",
+        foreign_keys=[faculty_id],
+    )
+    education_entries: Mapped[List["Education"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    experiences: Mapped[List["Experience"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    certifications: Mapped[List["Certification"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    skills: Mapped[List["Skill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
-
-    def __str__(self) -> str:
-        return f"{self.name} (@{self.corpus_username})"
-
-
-Member = User
 
 
 # ── TeamMembership ────────────────────────────────────────────────────────────
@@ -178,21 +200,11 @@ Member = User
 
 class TeamMembership(Base):
     """
-    Permanent historical record of every team a user has ever been in.
+    Full history of every team a user has belonged to, and when.
 
-    Why this exists
-    ───────────────
-    users.team_id stores ONLY the current team.  When an intern moves from
-    Team A → Team B, team_id is overwritten and the Team A record is lost.
-    This table prevents that — every move creates a new row.
-
-    How it works
-    ────────────
-    • A user joins Team A:
-        INSERT (user_id, team_id=A, joined_at=today, left_at=NULL)
-        UPDATE users SET team_id = A
-
-    • User later moves to Team B:
+    Example usage
+    ─────────────
+    • User X moves from Team A to Team B:
         UPDATE team_memberships SET left_at=today WHERE user_id=X AND left_at IS NULL
         INSERT (user_id, team_id=B, joined_at=today, left_at=NULL)
         UPDATE users SET team_id = B
