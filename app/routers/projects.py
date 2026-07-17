@@ -65,8 +65,7 @@ def list_projects(
     response_model=ProjectRecord,
     summary="Create Project Reference",
     description=(
-        "Create a GitLab project reference. "
-        "Resolves the provided path via GitLab API and links it to a batch."
+        "Create a GitLab project reference. Resolves the provided path via GitLab API and links it to a batch."
     ),
     responses={
         **_401,

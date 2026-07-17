@@ -41,10 +41,7 @@ async def get_project_analytics(
                 issues_authored += 1
 
             assignees = issue.get("assignees", [])
-            if any(
-                assignee.get("username") == username
-                for assignee in assignees
-            ):
+            if any(assignee.get("username") == username for assignee in assignees):
                 issues_assigned += 1
 
         # Fetch merge requests
