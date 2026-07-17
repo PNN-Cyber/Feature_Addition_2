@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -36,30 +37,37 @@ def split_projects(projects: list, user_info: dict) -> tuple[list, list]:
     return personal, contributed
 
 
+_MORN_START_ENV = os.getenv("MORNING_START", "09:00")
+_MORN_END_ENV = os.getenv("MORNING_END", "12:30")
+_AFT_START_ENV = os.getenv("AFTERNOON_START", "14:00")
+_AFT_END_ENV = os.getenv("AFTERNOON_END", "17:00")
+
+try:
+    _MORN_START = datetime.strptime(_MORN_START_ENV, "%H:%M").time()
+    _MORN_END = datetime.strptime(_MORN_END_ENV, "%H:%M").time()
+    _AFT_START = datetime.strptime(_AFT_START_ENV, "%H:%M").time()
+    _AFT_END = datetime.strptime(_AFT_END_ENV, "%H:%M").time()
+except Exception:
+    _MORN_START = datetime.strptime("09:00", "%H:%M").time()
+    _MORN_END = datetime.strptime("12:30", "%H:%M").time()
+    _AFT_START = datetime.strptime("14:00", "%H:%M").time()
+    _AFT_END = datetime.strptime("17:00", "%H:%M").time()
+
+
 def classify_time_slot(timestamp: str):
     """
-    Morning:   09:00 – 12:30
-    Afternoon: 14:00 – 17:00
-    Other:     All other times
+    Classify a timestamp string into Morning, Afternoon, or Other based on configurable windows.
     """
     dt = parse_gitlab_datetime(timestamp)
     if not dt:
         return None
 
-    hour = dt.hour
-    minute = dt.minute
+    t = dt.time()
 
-    # Morning: 9:00 AM to 12:30 PM
-    # 9, 10, 11 are fully in. 12 is in if minute <= 30.
-    if (9 <= hour < 12) or (hour == 12 and minute <= 30):
+    if _MORN_START <= t <= _MORN_END:
         return "Morning"
 
-    # Afternoon: 2:00 PM to 5:00 PM (14:00 - 17:00)
-    # 14, 15, 16 are fully in. 17:00 is exactly on the edge, usually "until 5" includes 5:00 or excludes?
-    # User said "2-5 pm". I'll assume 14:00:00 to 17:00:00 inclusive.
-    if 14 <= hour <= 17:
-        if hour == 17 and minute > 0:
-            return "Other"
+    if _AFT_START <= t <= _AFT_END:
         return "Afternoon"
 
     return "Other"

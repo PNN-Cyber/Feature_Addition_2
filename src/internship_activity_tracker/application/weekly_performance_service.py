@@ -75,6 +75,12 @@ def activity_to_response(activity, *, include_commits: bool = False) -> WeeklyAc
                 "mrs": gitlab.get("mrs", 0) if isinstance(gitlab, dict) else gitlab["mrs"],
                 "issues": gitlab.get("issues", 0) if isinstance(gitlab, dict) else gitlab["issues"],
                 "commits": gitlab.get("commits", 0) if isinstance(gitlab, dict) else gitlab["commits"],
+                "morning_commits": gitlab.get("morning_commits", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("morning_commits", 0),
+                "afternoon_commits": gitlab.get("afternoon_commits", 0)
+                if isinstance(gitlab, dict)
+                else gitlab.get("afternoon_commits", 0),
                 "time_spent_seconds": gitlab.get("time_spent_seconds", 0)
                 if isinstance(gitlab, dict)
                 else gitlab["time_spent_seconds"],

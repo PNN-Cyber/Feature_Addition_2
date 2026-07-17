@@ -16,10 +16,21 @@ from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQ
 _commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
 
 # IST time-slot boundaries (module-level so they're not reconstructed per call).
-_MORN_START = datetime.strptime("09:00", "%H:%M").time()
-_MORN_END = datetime.strptime("12:29", "%H:%M").time()
-_AFT_START = datetime.strptime("12:30", "%H:%M").time()
-_AFT_END = datetime.strptime("17:00", "%H:%M").time()
+_MORN_START_ENV = os.getenv("MORNING_START", "09:00")
+_MORN_END_ENV = os.getenv("MORNING_END", "12:30")
+_AFT_START_ENV = os.getenv("AFTERNOON_START", "14:00")
+_AFT_END_ENV = os.getenv("AFTERNOON_END", "17:00")
+
+try:
+    _MORN_START = datetime.strptime(_MORN_START_ENV, "%H:%M").time()
+    _MORN_END = datetime.strptime(_MORN_END_ENV, "%H:%M").time()
+    _AFT_START = datetime.strptime(_AFT_START_ENV, "%H:%M").time()
+    _AFT_END = datetime.strptime(_AFT_END_ENV, "%H:%M").time()
+except Exception:
+    _MORN_START = datetime.strptime("09:00", "%H:%M").time()
+    _MORN_END = datetime.strptime("12:30", "%H:%M").time()
+    _AFT_START = datetime.strptime("14:00", "%H:%M").time()
+    _AFT_END = datetime.strptime("17:00", "%H:%M").time()
 
 
 def _slot_for_time(t) -> str:

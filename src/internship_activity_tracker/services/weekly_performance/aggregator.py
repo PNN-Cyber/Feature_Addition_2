@@ -167,8 +167,12 @@ def _bucket_commits(
     all_commits: list[dict],
     start_date_str: str,
     end_date_str: str,
-) -> tuple[dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]]]:
+) -> tuple[
+    dict[str, int], dict[str, set[int]], dict[str, dict[int, list[EventDetail]]], dict[str, int], dict[str, int]
+]:
     counts: dict[str, int] = defaultdict(int)
+    morning_counts: dict[str, int] = defaultdict(int)
+    afternoon_counts: dict[str, int] = defaultdict(int)
     active_hours: dict[str, set[int]] = defaultdict(set)
     events: dict[str, dict[int, list[EventDetail]]] = defaultdict(lambda: defaultdict(list))
 
@@ -177,6 +181,13 @@ def _bucket_commits(
         if not (commit_date and commit_date != "N/A" and start_date_str <= commit_date <= end_date_str):
             continue
         counts[commit_date] += 1
+
+        slot = commit.get("slot", "")
+        if slot == "Morning":
+            morning_counts[commit_date] += 1
+        elif slot == "Afternoon":
+            afternoon_counts[commit_date] += 1
+
         time_str = commit.get("time", "")
         if time_str and ":" in time_str:
             try:
@@ -194,7 +205,7 @@ def _bucket_commits(
             except Exception:
                 pass
 
-    return dict(counts), dict(active_hours), dict(events)
+    return dict(counts), dict(active_hours), dict(events), dict(morning_counts), dict(afternoon_counts)
 
 
 # ── Core async aggregator ──────────────────────────────────────────────────────
@@ -304,7 +315,9 @@ async def aggregate_intern_data_async(
 
     mr_counts, mr_hours, mr_events = _bucket_mrs(raw_mrs, start_date_str, end_date_str)
     issue_counts, issue_hours, issue_events = _bucket_issues(raw_issues, start_date_str, end_date_str)
-    commit_counts, commit_hours, commit_events = _bucket_commits(all_commits or [], start_date_str, end_date_str)
+    commit_counts, commit_hours, commit_events, morning_commits, afternoon_commits = _bucket_commits(
+        all_commits or [], start_date_str, end_date_str
+    )
 
     all_dates: set[str] = set()
     all_dates.update(daily_times.keys())
@@ -336,6 +349,8 @@ async def aggregate_intern_data_async(
             "mrs": mr_counts.get(date_str, 0),
             "issues": issue_counts.get(date_str, 0),
             "commits": commit_counts.get(date_str, 0),
+            "morning_commits": morning_commits.get(date_str, 0),
+            "afternoon_commits": afternoon_commits.get(date_str, 0),
             "time_spent_seconds": daily_times.get(date_str, 0),
             "mrs_open_time": cats.get("mrs_open", 0),
             "mrs_merged_time": cats.get("mrs_merged", 0),
