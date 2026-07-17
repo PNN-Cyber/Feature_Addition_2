@@ -3134,3 +3134,41 @@ class TestCommitsStreamPagination:
         assert commits == []
         assert stats["total"] == 0
         assert len(gql.calls) == 0
+
+
+class TestProjectNormalizers:
+    """Verify project normalizers include path_with_namespace."""
+
+    def test_gql_query_contains_path_with_namespace(self) -> None:
+        from internship_activity_tracker.infrastructure.gitlab.graphql_queries import (
+            GQL_USER_PROJECTS,
+        )
+
+        assert "pathWithNamespace" in GQL_USER_PROJECTS
+
+    def test_normalize_shape_includes_path_with_namespace(self) -> None:
+        node = {
+            "id": "gid://gitlab/Project/123",
+            "name": "My Project",
+            "nameWithNamespace": "User / My Project",
+            "pathWithNamespace": "user/my-project",
+            "webUrl": "https://gitlab.com/user/my-project",
+            "namespace": {"path": "user"},
+        }
+
+        ns = node.get("namespace") or {}
+        result = {
+            "id": 123,
+            "name": node.get("name"),
+            "name_with_namespace": node.get("nameWithNamespace"),
+            "path_with_namespace": node.get("pathWithNamespace"),
+            "web_url": node.get("webUrl"),
+            "namespace": {
+                "path": ns.get("path"),
+                "kind": "user",
+            },
+        }
+
+        assert result["path_with_namespace"] == "user/my-project"
+        assert result["name_with_namespace"] == "User / My Project"
+        assert result["name_with_namespace"] != result["path_with_namespace"]

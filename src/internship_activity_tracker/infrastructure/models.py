@@ -23,10 +23,11 @@ Tables
                        • cascade-deleted when the group or user is deleted
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import List, Optional
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from geoalchemy2 import Geography
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -49,6 +50,7 @@ class Batch(Base):
     teams: Mapped[List["Team"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(back_populates="batch")
     mentor_assignments: Mapped[List["MentorBatch"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
+    projects: Mapped[List["Project"]] = relationship(back_populates="batch", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Batch(name='{self.name}')>"
@@ -152,6 +154,14 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
+    education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
@@ -344,3 +354,363 @@ class Attendance(Base):
 
     def __repr__(self) -> str:
         return f"<Attendance(user_id={self.user_id}, date='{self.date}')>"
+# ── Hackathon ──────────────────────────────────────────────────────────────────
+
+
+class Hackathon(Base):
+    """A hackathon event with phases, registrations, and submissions."""
+
+    __tablename__ = "hackathons"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    series_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("hackathon_series.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    end_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[str] = mapped_column(
+        String, nullable=False, default="draft", index=True
+    )  # draft / active / completed / cancelled
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime, onupdate=lambda: datetime.now(timezone.utc))
+
+    phases: Mapped[List["HackathonPhase"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan", order_by="HackathonPhase.order"
+    )
+    registrations: Mapped[List["HackathonRegistration"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
+    submissions: Mapped[List["HackathonSubmission"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
+    location: Mapped[Optional["HackathonLocation"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan", uselist=False
+    )
+    series: Mapped[Optional["HackathonSeries"]] = relationship(back_populates="hackathons")
+    project_links: Mapped[List["HackathonProject"]] = relationship(
+        back_populates="hackathon", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<Hackathon(name='{self.name}', status='{self.status}')>"
+
+
+class HackathonPhase(Base):
+    """A phase within a hackathon (e.g. 'Ideation', 'Development', 'Submission')."""
+
+    __tablename__ = "hackathon_phases"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    submission_deadline: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    max_score: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="phases")
+    submissions: Mapped[List["HackathonSubmission"]] = relationship(
+        back_populates="phase", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<HackathonPhase(name='{self.name}', hackathon_id={self.hackathon_id}, order={self.order})>"
+
+
+class HackathonRegistration(Base):
+    """Intern registration for a hackathon — individual or as part of a team."""
+
+    __tablename__ = "hackathon_registrations"
+    __table_args__ = (UniqueConstraint("hackathon_id", "user_id", name="uq_hackathon_registration"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="registrations")
+    user: Mapped["User"] = relationship("User")
+    team: Mapped[Optional["Team"]] = relationship("Team")
+
+    def __repr__(self) -> str:
+        return f"<HackathonRegistration(hackathon_id={self.hackathon_id}, user_id={self.user_id})>"
+
+
+class HackathonSubmission(Base):
+    """A participant's submission for a specific hackathon phase."""
+
+    __tablename__ = "hackathon_submissions"
+    __table_args__ = (UniqueConstraint("phase_id", "user_id", name="uq_hackathon_phase_submission"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    phase_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathon_phases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"))
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    notes: Mapped[Optional[str]] = mapped_column(Text)
+    score: Mapped[Optional[float]] = mapped_column(Float)
+    evaluator_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    evaluated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="submissions")
+    phase: Mapped["HackathonPhase"] = relationship(back_populates="submissions")
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    evaluator: Mapped[Optional["User"]] = relationship("User", foreign_keys=[evaluator_id])
+    team: Mapped[Optional["Team"]] = relationship("Team")
+    files: Mapped[List["HackathonSubmissionFile"]] = relationship(
+        back_populates="submission", cascade="all, delete-orphan", order_by="HackathonSubmissionFile.order"
+    )
+
+    def __repr__(self) -> str:
+        return f"<HackathonSubmission(phase_id={self.phase_id}, user_id={self.user_id}, score={self.score})>"
+
+
+class HackathonSubmissionFile(Base):
+    """A single file attached to a hackathon submission."""
+
+    __tablename__ = "hackathon_submission_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathon_submissions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    file_url: Mapped[str] = mapped_column(String, nullable=False)
+    order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    submission: Mapped["HackathonSubmission"] = relationship(back_populates="files")
+
+    def __repr__(self) -> str:
+        return f"<HackathonSubmissionFile(submission_id={self.submission_id}, file_url='{self.file_url}')>"
+
+
+class HackathonLocation(Base):
+    """Physical location of a hackathon — venue, address, and coordinates."""
+
+    __tablename__ = "hackathon_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
+    )
+    venue_name: Mapped[str] = mapped_column(String, nullable=False)
+    address: Mapped[Optional[str]] = mapped_column(Text)
+    coordinates: Mapped[Optional[str]] = mapped_column(Geography(geometry_type="POINT", srid=4326))
+
+    hackathon: Mapped["Hackathon"] = relationship(back_populates="location")
+
+    def __repr__(self) -> str:
+        return f"<HackathonLocation(hackathon_id={self.hackathon_id}, venue='{self.venue_name}')>"
+
+
+class HackathonSeries(Base):
+    """A recurring series of hackathons (e.g. weekly sprints, monthly challenges)."""
+
+    __tablename__ = "hackathon_series"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+    batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
+    frequency: Mapped[str] = mapped_column(String, nullable=False)  # daily / weekly / monthly / custom
+    interval: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    custom_dates: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, comment="JSON array of ISO datetime strings for custom frequency."
+    )
+    start_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    end_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    duration_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=24)
+    max_team_size: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    hackathons: Mapped[List["Hackathon"]] = relationship(back_populates="series")
+    batch: Mapped[Optional["Batch"]] = relationship("Batch")
+
+    def __repr__(self) -> str:
+        return f"<HackathonSeries(name='{self.name}', frequency='{self.frequency}')>"
+
+
+class HackathonProject(Base):
+    """A GitLab project linked to a hackathon submission, with validated team members."""
+
+    __tablename__ = "hackathon_projects"
+    __table_args__ = (UniqueConstraint("submission_id", "gitlab_project_id", name="uq_hackathon_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    hackathon_id: Mapped[int] = mapped_column(
+        ForeignKey("hackathons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    submission_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("hackathon_submissions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    project_path: Mapped[str] = mapped_column(String, nullable=False)
+    team_members: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, comment="JSON array of GitLab usernames validated as project members."
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+    hackathon: Mapped["Hackathon"] = relationship("Hackathon")
+    submission: Mapped[Optional["HackathonSubmission"]] = relationship("HackathonSubmission")
+
+    def __repr__(self) -> str:
+        return f"<HackathonProject(hackathon_id={self.hackathon_id}, project='{self.project_path}')>"
+
+
+class Project(Base):
+    """
+    A GitLab project reference linked to a batch.
+    """
+
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("batch_id", "gitlab_project_id", name="uq_batch_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    gitlab_project_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    path: Mapped[str] = mapped_column(String, nullable=False)
+    deployment_url: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    batch: Mapped["Batch"] = relationship(back_populates="projects")
+
+    def __repr__(self) -> str:
+        return f"<Project(id={self.gitlab_project_id}, path='{self.path}', batch_id={self.batch_id})>"
+
+
+# ── Profile Sections (LinkedIn-style) ─────────────────────────────────────────
+
+
+class Education(Base):
+    """Education entry on an intern's profile."""
+
+    __tablename__ = "education"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    institution_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    degree: Mapped[Optional[str]] = mapped_column(String(255))
+    field_of_study: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    grade: Mapped[Optional[str]] = mapped_column(String(50))
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="education_entries")
+
+    def __repr__(self) -> str:
+        return f"<Education(id={self.id}, institution='{self.institution_name}', user_id={self.user_id})>"
+
+
+class Experience(Base):
+    """Experience entry on an intern's profile."""
+
+    __tablename__ = "experience"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    employment_type: Mapped[Optional[str]] = mapped_column(String(50))
+    location: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="experiences")
+
+    def __repr__(self) -> str:
+        return f"<Experience(id={self.id}, title='{self.title}', organization='{self.organization}')>"
+
+
+class Certification(Base):
+    """Certification entry on an intern's profile."""
+
+    __tablename__ = "certifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    issuing_organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    issue_date: Mapped[Optional[date]] = mapped_column(Date)
+    expiration_date: Mapped[Optional[date]] = mapped_column(Date)
+    credential_id: Mapped[Optional[str]] = mapped_column(String(255))
+    credential_url: Mapped[Optional[str]] = mapped_column(String(500))
+
+    user: Mapped["User"] = relationship(back_populates="certifications")
+
+    def __repr__(self) -> str:
+        return f"<Certification(id={self.id}, name='{self.name}', user_id={self.user_id})>"
+
+
+class Volunteering(Base):
+    """Volunteering entry on an intern's profile."""
+
+    __tablename__ = "volunteering"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[Optional[str]] = mapped_column(String(255))
+    cause: Mapped[Optional[str]] = mapped_column(String(255))
+    start_date: Mapped[Optional[date]] = mapped_column(Date)
+    end_date: Mapped[Optional[date]] = mapped_column(Date)
+    description: Mapped[Optional[str]] = mapped_column(Text)
+
+    user: Mapped["User"] = relationship(back_populates="volunteering_entries")
+
+    def __repr__(self) -> str:
+        return f"<Volunteering(id={self.id}, organization='{self.organization}', user_id={self.user_id})>"
+
+
+class Skill(Base):
+    """Skill tag on an intern's profile."""
+
+    __tablename__ = "skills"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_skill_user_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    proficiency: Mapped[Optional[str]] = mapped_column(String(20))
+
+    user: Mapped["User"] = relationship(back_populates="skills")
+
+    def __repr__(self) -> str:
+        return f"<Skill(id={self.id}, name='{self.name}', user_id={self.user_id})>"
+
+
+class PinnedProject(Base):
+    """A project pinned by an intern to display on their profile."""
+
+    __tablename__ = "pinned_projects"
+    __table_args__ = (UniqueConstraint("user_id", "project_id", name="uq_pinned_project"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+
+    user: Mapped["User"] = relationship(back_populates="pinned_projects")
+    project: Mapped["Project"] = relationship()
+
+    def __repr__(self) -> str:
+        return f"<PinnedProject(user_id={self.user_id}, project_id={self.project_id})>"

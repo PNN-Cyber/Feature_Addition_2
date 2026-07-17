@@ -6,6 +6,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.dependencies import (  # pyrefly: ignore [missing-import]
@@ -13,7 +14,7 @@ from app.dependencies import (  # pyrefly: ignore [missing-import]
     get_current_user,
 )
 from app.main import app  # pyrefly: ignore [missing-import]
-from app.routers.corpus import _parse_form_list  # pyrefly: ignore [missing-import]
+from app.routers.corpus import _parse_form_list, _resolve_language_code  # pyrefly: ignore [missing-import]
 from internship_activity_tracker.infrastructure.corpus.client import CorpusClient
 from internship_activity_tracker.infrastructure.models import User
 
@@ -129,6 +130,10 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
     with patch("app.routers.corpus.CorpusClient") as MockClient:
         instance = MockClient.return_value
         instance._resolve_user_to_uuid.return_value = "resolved-uuid"
+        instance.fetch_languages.return_value = [
+            {"name": "English", "code": "en"},
+            {"name": "Telugu", "code": "te"},
+        ]
         instance.resolve_standup_category_ids.return_value = {
             "Internship": "cat-intern",
             "Stand-Up": "cat-standup",
@@ -160,10 +165,11 @@ def test_finalize_upload_endpoint_parses_categories_and_resolves_user(
 
         forwarded = instance.finalize_upload.call_args[0][0]
         assert forwarded["category_ids"] == json.dumps(["cat-intern", "cat-standup"])
-        assert forwarded["tags"] == json.dumps(["alice", "#standup"])
-        assert "tagged_usernames" not in forwarded
+        assert forwarded["tagged_usernames"] == json.dumps(["alice", "#standup"])
+        assert "tags" not in forwarded
         assert "hashtags" not in forwarded
         assert forwarded["user_id"] == "resolved-uuid"
+        assert forwarded["language"] == "en"
 
 
 def _valid_payload() -> dict[str, str]:
@@ -259,6 +265,48 @@ def test_resolve_standup_category_ids_resolves_both(monkeypatch: pytest.MonkeyPa
     assert result == {"Internship": "cat-intern", "Stand-Up": "cat-standup"}
 
 
+def test_resolve_language_code_accepts_language_name() -> None:
+    client = MagicMock()
+    client.fetch_languages.return_value = [
+        {"name": "English", "code": "en"},
+        {"name": "Telugu", "code": "te"},
+    ]
+
+    assert _resolve_language_code(client, "telugu") == "te"
+
+
+def test_resolve_language_code_accepts_existing_code() -> None:
+    client = MagicMock()
+    client.fetch_languages.return_value = [
+        {"name": "English", "code": "en"},
+        {"name": "Telugu", "code": "te"},
+    ]
+
+    assert _resolve_language_code(client, "en") == "en"
+
+
+def test_resolve_language_code_rejects_unknown_language() -> None:
+    client = MagicMock()
+    client.fetch_languages.return_value = [{"name": "English", "code": "en"}]
+
+    with pytest.raises(HTTPException) as exc_info:
+        _resolve_language_code(client, "klingon")
+
+    assert exc_info.value.status_code == 422
+    assert "Unknown language" in str(exc_info.value.detail)
+
+
+def test_get_languages_proxy_returns_corpus_languages(api_client: TestClient) -> None:
+    with patch("app.routers.corpus.CorpusClient") as MockClient:
+        instance = MockClient.return_value
+        instance.fetch_languages.return_value = [{"name": "English", "code": "en"}]
+
+        response = api_client.get("/api/corpus/proxy/api/v1/languages")
+
+    assert response.status_code == 200
+    assert response.json() == [{"name": "English", "code": "en"}]
+
+
 def test_resolve_standup_category_ids_raises_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     from internship_activity_tracker.infrastructure.corpus import client as corpus_client
 
@@ -286,6 +334,7 @@ def test_finalize_upload_auto_injects_standup_categories(api_client: TestClient)
     with patch("app.routers.corpus.CorpusClient") as MockClient:
         instance = MockClient.return_value
         instance._resolve_user_to_uuid.return_value = "resolved-uuid"
+        instance.fetch_languages.return_value = [{"name": "English", "code": "en"}]
         instance.resolve_standup_category_ids.return_value = {
             "Internship": "cat-intern",
             "Stand-Up": "cat-standup",
@@ -315,7 +364,8 @@ def test_finalize_upload_auto_injects_standup_categories(api_client: TestClient)
         assert response.status_code == 200
         forwarded = instance.finalize_upload.call_args[0][0]
         assert forwarded["category_ids"] == json.dumps(["cat-intern", "cat-standup"])
-        assert forwarded["tags"] == json.dumps(["alice"])
+        assert forwarded["tagged_usernames"] == json.dumps(["alice"])
+        assert forwarded["language"] == "en"
         assert forwarded["user_id"] == "resolved-uuid"
 
 
