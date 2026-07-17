@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from geoalchemy2 import WKBElement
 from shapely import wkb
@@ -120,7 +120,7 @@ def mentor_access_to_dict(assignment: MentorBatch) -> dict:
 
 
 def _remaining_time(deadline: datetime) -> str | None:
-    now = datetime.now(timezone.utc)
+    now = datetime.utcnow()
     if deadline <= now:
         return "overdue"
     delta = deadline - now

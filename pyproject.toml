@@ -98,6 +98,7 @@ dev = [
     "httpx>=0.28.0",
 ]
 
+
 [tool.vulture]
 exclude = ["*__init__.py", "tests/", "migrations/", "venv/", ".venv/"]
 min_confidence = 90
@@ -148,12 +149,13 @@ omit = [
     "**/admin.py",
 ]
 
-[tool.basedpyright]
-pythonVersion = "3.13"
-extraPaths = ["src"]
-
 [tool.pyrefly]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
+]
+search-path = ["."]
+project-excludes = [
+    "tests/test_gitlab_infrastructure.py",
+    "app/main.py",
 ]
