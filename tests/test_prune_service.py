@@ -1,3 +1,6 @@
+import os
+
+import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
@@ -6,15 +9,21 @@ from internship_activity_tracker.infrastructure.database import Base
 from internship_activity_tracker.infrastructure.models import Batch, Team, TeamMembership, User
 
 
-def make_session():
-    engine = create_engine("sqlite:///:memory:")
+@pytest.fixture()
+def session():
+    url = os.environ["DATABASE_URL"]
+    engine = create_engine(url)
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    return sessionmaker(bind=engine, expire_on_commit=False)()
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    db = factory()
+    yield db
+    db.close()
+    Base.metadata.drop_all(engine)
+    engine.dispose()
 
 
-def test_prune_to_single_user_keeps_target_history_and_prunes_unrelated_structure():
-    session = make_session()
-
+def test_prune_to_single_user_keeps_target_history_and_prunes_unrelated_structure(session):
     old_batch = Batch(name="Old Batch", date="2026-01-01", start_date="2026-01-01", end_date="2026-02-01")
     current_batch = Batch(name="Current Batch", date="2026-02-02", start_date="2026-02-02", end_date=None)
     unrelated_batch = Batch(name="Unrelated Batch", date="2026-03-03", start_date="2026-03-03", end_date=None)

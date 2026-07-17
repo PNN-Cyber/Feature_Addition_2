@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from internship_activity_tracker.application.exceptions import ForbiddenError
 from internship_activity_tracker.infrastructure.models import MentorBatch, User
 
-VALID_ROLES = {"intern", "mentor", "admin"}
+VALID_ROLES = {"intern", "mentor", "admin", "faculty"}
 
 
 def require_role(user: User, *roles: str) -> None:
@@ -30,4 +30,9 @@ def can_access_batch(session: Session, user: User, batch_id: int) -> bool:
         return True
     if user.role == "mentor":
         return batch_id in set(mentor_batch_ids(session, user))
+    if user.role == "faculty":
+        return (
+            session.scalar(select(User.id).where(User.faculty_id == user.id, User.batch_id == batch_id).limit(1))
+            is not None
+        )
     return user.batch_id == batch_id

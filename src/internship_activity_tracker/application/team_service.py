@@ -81,6 +81,11 @@ def list_teams(
     if actor.role == "mentor":
         allowed = {assignment.batch_id for assignment in actor.mentor_batches}
         teams = [team for team in teams if team.batch_id in allowed]
+    elif actor.role == "faculty":
+        allowed_batch_ids = set(
+            session.scalars(select(User.batch_id).where(User.faculty_id == actor.id, User.batch_id.is_not(None))).all()
+        )
+        teams = [team for team in teams if team.batch_id in allowed_batch_ids]
     elif actor.role == "intern":
         if not actor.batch_id:
             teams = []
