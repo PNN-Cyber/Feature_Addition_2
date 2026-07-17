@@ -210,7 +210,6 @@ app.include_router(projects.router, prefix="/api/projects")
 app.include_router(profile.router, prefix="/api/profile")
 
 
-
 @app.get("/api/health")
 def health_check(
     current_user=Depends(get_current_user),

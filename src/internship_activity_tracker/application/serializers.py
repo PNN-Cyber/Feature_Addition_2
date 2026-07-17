@@ -7,15 +7,14 @@ from shapely import wkb
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
-    Holiday,
-    LeaveRequest,
     Hackathon,
     HackathonLocation,
     HackathonPhase,
     HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
-
+    Holiday,
+    LeaveRequest,
     MentorBatch,
     MentorGroup,
     Project,
@@ -138,7 +137,6 @@ def project_to_dict(project: Project) -> dict:
         "deployment_url": project.deployment_url,
         "created_at": project.created_at,
     }
-
 
 
 def mentor_access_to_dict(assignment: MentorBatch) -> dict:
