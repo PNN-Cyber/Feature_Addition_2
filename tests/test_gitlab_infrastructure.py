@@ -1351,6 +1351,9 @@ class TestGitLabOAuthFlow:
         from app.session_store import _SESSIONS, SESSION_COOKIE_NAME
 
         _SESSIONS.clear()
+        monkeypatch.setenv("GITLAB_CLIENT_ID", "fake-id")
+        monkeypatch.setenv("GITLAB_CLIENT_SECRET", "fake-secret")
+        monkeypatch.setenv("GITLAB_REDIRECT_URI", "https://code.swecha.org/callback")
         monkeypatch.setattr(auth, "build_gitlab_authorize_url", lambda: ("https://code.swecha.org/oauth", "state-123"))
 
         request = Request({"type": "http", "headers": [], "query_string": b"", "path": "/api/gitlab/login"})
@@ -1364,6 +1367,39 @@ class TestGitLabOAuthFlow:
         assert len(_SESSIONS) == 1
         session = next(iter(_SESSIONS.values()))
         assert session.gitlab_oauth_state == "state-123"
+
+    def test_login_redirects_to_frontend_when_oauth_is_unconfigured_in_debug(self, monkeypatch) -> None:
+        from starlette.requests import Request
+        from starlette.responses import Response
+
+        # pyrefly: ignore [missing-import]
+        from app.routers import auth
+
+        # pyrefly: ignore [missing-import]
+        from app.session_store import _SESSIONS
+
+        _SESSIONS.clear()
+        monkeypatch.setenv("DEBUG", "true")
+        monkeypatch.delenv("GITLAB_CLIENT_ID", raising=False)
+        monkeypatch.delenv("GITLAB_CLIENT_SECRET", raising=False)
+        monkeypatch.delenv("GITLAB_REDIRECT_URI", raising=False)
+        monkeypatch.setenv("FRONTEND_URL", "http://localhost:5173")
+
+        class DummyUser:
+            gitlab_username = None
+            corpus_username = "sai"
+
+        request = Request({"type": "http", "headers": [], "query_string": b"", "path": "/api/gitlab/login"})
+        response = Response()
+
+        redirect = auth.gitlab_login(request, response, current_user=DummyUser())
+
+        assert redirect.status_code in (302, 307)
+        assert redirect.headers["location"].endswith("/compliance/profile")
+        assert len(_SESSIONS) == 1
+        session = next(iter(_SESSIONS.values()))
+        assert session.gitlab_token == "dev-gitlab-token"
+        assert session.gitlab_user["username"] == "sai"
 
     def test_callback_succeeds_with_matching_state(self, monkeypatch) -> None:
         from starlette.requests import Request
@@ -1599,7 +1635,7 @@ class TestValidateGitlabAccessToken:
 
         monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
         monkeypatch.setattr(network.glabflow, "Client", FakeClient)
-        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)  # pyrefly: ignore [missing-attribute]
 
         result = network.get_user_from_token(
             "https://code.swecha.org",
@@ -1649,7 +1685,7 @@ class TestValidateGitlabAccessToken:
 
         monkeypatch.setattr(network, "_run_sync", lambda coro: asyncio.run(coro))
         monkeypatch.setattr(network.glabflow, "Client", FakeClient)
-        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)
+        monkeypatch.setattr(network.glabflow.graphql, "GraphQLClient", FakeGraphQLClient)  # pyrefly: ignore [missing-attribute]
 
         result = network.get_user_from_token("https://code.swecha.org", "pat-token")
 

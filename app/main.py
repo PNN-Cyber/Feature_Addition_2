@@ -41,18 +41,22 @@ logger = logging.getLogger(__name__)
 _EXPECTED_GITLAB_CALLBACK_PATH = "/api/auth/gitlab/callback"
 
 
-def _build_cors_origins() -> list[str]:
-    """Return allowed CORS origins from CORS_ORIGINS plus FRONTEND_URL."""
-    origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "").split(",") if item.strip()]
-    frontend_url = os.getenv("FRONTEND_URL", "").strip()
-    if frontend_url and frontend_url not in origins:
-        origins.append(frontend_url)
-    if not origins:
-        origins = ["http://localhost:5173"]
+def build_cors_origins(raw_origins: str | None = None) -> list[str]:
+    configured = [item.strip() for item in (raw_origins or os.getenv("CORS_ORIGINS", "")).split(",") if item.strip()]
+    defaults = [
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:5174",
+    ]
+    origins = configured or defaults
+    for origin in defaults:
+        if origin not in origins:
+            origins.append(origin)
     return origins
 
 
-origins = _build_cors_origins()
+origins = build_cors_origins()
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 
 _TAGS = [
@@ -229,4 +233,12 @@ def root():
         "message": "Internship Activity Tracker API is running.",
         "docs": "/docs",
         "health": "/api/health",
+    }
+
+
+@app.get("/api/config", include_in_schema=False)
+def app_config():
+    gitlab_client_id = os.getenv("GITLAB_CLIENT_ID", "").strip()
+    return {
+        "gitlab_oauth_configured": bool(gitlab_client_id),
     }

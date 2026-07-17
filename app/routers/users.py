@@ -2,10 +2,17 @@ from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 # pyrefly: ignore [missing-import]
-from app.dependencies import get_current_user, get_db
+from app.dependencies import get_current_user, get_db, get_optional_corpus_token
 
 # pyrefly: ignore [missing-import]
-from app.schemas.roster import MembershipRecord, UserCreatePayload, UserListResponse, UserRecord, UserUpdatePayload
+from app.schemas.roster import (
+    IncompleteProfileListResponse,
+    MembershipRecord,
+    UserCreatePayload,
+    UserListResponse,
+    UserRecord,
+    UserUpdatePayload,
+)
 from internship_activity_tracker.application import user_service
 from internship_activity_tracker.infrastructure.models import User
 from internship_activity_tracker.services.weekly_performance.models import parse_intern_csv
@@ -120,6 +127,37 @@ async def import_users(
         except Exception as exc:
             errors.append(f"Row {index}: {exc}")
     return {"imported": imported, "errors": errors}
+
+
+@router.get(
+    "/incomplete-profiles",
+    response_model=IncompleteProfileListResponse,
+    summary="List Users with Incomplete Profiles",
+    description=(
+        "Returns users whose mandatory profile fields are missing or incomplete. "
+        "Admins see all incomplete interns. Mentors see incomplete interns in their assigned batches. "
+        "Each result includes the user profile, list of missing fields, and a completion percentage."
+    ),
+    response_description="List of users with incomplete profiles, sorted by completion percentage (lowest first).",
+    # pyrefly: ignore [bad-argument-type]
+    responses=_401,
+)
+def list_incomplete_profiles(
+    batch_ids: str | None = Query(
+        default=None,
+        description="Comma-separated batch IDs to filter by.",
+        # pyrefly: ignore [bad-argument-type]
+        examples={"default": {"summary": "Example", "value": "1,2"}},
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    corpus_token: str | None = Depends(get_optional_corpus_token),
+):
+    parsed_batch_ids = [int(item) for item in batch_ids.split(",") if item.strip()] if batch_ids else None
+    results = user_service.list_incomplete_profiles(
+        db, current_user, batch_ids=parsed_batch_ids, corpus_token=corpus_token
+    )
+    return IncompleteProfileListResponse(users=results, total=len(results))
 
 
 @router.get(

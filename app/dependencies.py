@@ -17,8 +17,12 @@ from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.application.user_service import get_user_by_corpus_username
 from internship_activity_tracker.domain.auth.corpus_service import fetch_profile
 from internship_activity_tracker.infrastructure.database import get_session as get_db_session
-from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
 from internship_activity_tracker.infrastructure.models import User
+
+try:
+    from internship_activity_tracker.infrastructure.gitlab.client import GitLabClient
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    GitLabClient = None  # type: ignore[assignment]
 
 _IS_DEV = os.getenv("DEBUG", "false").lower() in ("true", "1")
 _ADMIN_CORPUS_USERNAMES: set[str] = {
@@ -131,6 +135,11 @@ def get_gitlab_client(
 ) -> Generator[GitLabClient, None, None]:
     browser_session = get_session(request)
     client: GitLabClient | None = None
+    if GitLabClient is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="GitLab client support is unavailable in this environment.",
+        )
     try:
         if _IS_DEV and x_gitlab_token:
             client = GitLabClient(DEFAULT_GITLAB_URL, x_gitlab_token, is_oauth=False)

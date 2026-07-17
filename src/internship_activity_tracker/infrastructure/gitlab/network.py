@@ -2,9 +2,14 @@ import logging
 import os
 from typing import Any, Dict, List, Union
 
-import glabflow
 import msgspec
-from glabflow.graphql.builder import query as build_query
+
+try:
+    import glabflow
+    from glabflow.graphql.builder import query as build_query
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
+    build_query = None
 
 from .bridge import run_on_loop as _run_sync
 
@@ -51,16 +56,18 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False, pr
     """
     Fetch authenticated user using glabflow-native GraphQL query, then fallback to REST.
     """
+    if glabflow is None or build_query is None:
+        raise RuntimeError("glabflow is not available; GitLab OAuth validation is disabled in this environment.")
 
     async def _fetch_graphql():
-        async with glabflow.Client(
+        async with glabflow.Client(  # pyrefly: ignore [missing-attribute]
             base_url=base_url.rstrip("/"),
             token=token,
             auth_type="bearer" if is_oauth else "token",
             timeout=DEFAULT_TIMEOUT,
             ssl=os.environ.get("GITLAB_SSL_VERIFY", "True").lower() in ("true", "1", "t"),
         ) as gl:
-            gql = glabflow.graphql.GraphQLClient(gl)
+            gql = glabflow.graphql.GraphQLClient(gl)  # pyrefly: ignore [missing-attribute]
             q = _build_current_user_query()
             data = await gql.execute(str(q))
             node = data.get("currentUser") or {}
@@ -80,7 +87,7 @@ def get_user_from_token(base_url: str, token: str, *, is_oauth: bool = False, pr
 
     async def _fetch_rest():
         api_base = base_url.rstrip("/") + "/api/v4"
-        async with glabflow.Client(
+        async with glabflow.Client(  # pyrefly: ignore [missing-attribute]
             base_url=api_base,
             token=token,
             auth_type="bearer" if is_oauth else "token",
@@ -118,7 +125,7 @@ def get_user_groups(base_url: str, token: str):
     async def _fetch():
         api_base = base_url.rstrip("/") + "/api/v4"
         result = []
-        async with glabflow.Client(
+        async with glabflow.Client(  # pyrefly: ignore [missing-attribute]
             base_url=api_base,
             token=token,
             timeout=DEFAULT_TIMEOUT,
@@ -146,7 +153,7 @@ def validate_token(base_url: str, token: str, *, is_oauth: bool = False) -> bool
 
 def _build_current_user_query():
     """Build a conservative CurrentUser query compatible with older GitLab GraphQL schemas."""
-    q = build_query("GetCurrentUser").field("currentUser")
+    q = build_query("GetCurrentUser").field("currentUser")  # pyrefly: ignore [not-callable]
     for field_name in (
         "id",
         "username",

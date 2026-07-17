@@ -2,8 +2,16 @@ import asyncio
 import logging
 
 import msgspec
-from glabflow._retry import default_retry
-from glabflow.graphql.builder import query as build_query
+
+try:
+    from glabflow._retry import default_retry
+    from glabflow.graphql.builder import query as build_query
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+
+    def default_retry(func):
+        return func
+
+    build_query = None
 
 from internship_activity_tracker.infrastructure.gitlab._helpers import parse_gid
 
@@ -13,7 +21,7 @@ logger = logging.getLogger(__name__)
 def _build_users_query(*, include_public_email: bool = False):
     """Build a conservative users query compatible with stricter GitLab GraphQL schemas."""
     q = (
-        build_query("GetUsers")
+        build_query("GetUsers")  # pyrefly: ignore [not-callable]
         .arg("after", "$after", "String")
         .arg("first", "$first", "Int")
         .arg("usernames", "$usernames", "[String!]")
@@ -150,7 +158,7 @@ async def get_user_profile_combined_async(client, username: str) -> tuple[dict |
     """
     try:
         gql = await client._ensure_graphql_client()
-        q = build_query("GetUserProfileCombined").arg("username", "$username", "String!")
+        q = build_query("GetUserProfileCombined").arg("username", "$username", "String!")  # pyrefly: ignore [not-callable]
         user_f = q.field("user", args={"username": "$username"})
         for field in ("id", "username", "name", "avatarUrl", "webUrl", "publicEmail", "createdAt", "state"):
             user_f.field(field)

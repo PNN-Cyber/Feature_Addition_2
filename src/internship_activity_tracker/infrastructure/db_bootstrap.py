@@ -16,12 +16,19 @@ _REQUIRED_TABLES = {"batches", "users", "teams", "team_memberships", "mentor_bat
 
 
 def _alembic_config() -> Config:
-    cfg = Config(str(Path(__file__).resolve().parents[3] / "alembic.ini"))
+    project_root = Path(__file__).resolve().parents[3]
+    cfg = Config(str(project_root / "alembic.ini"))
     cfg.set_main_option("sqlalchemy.url", resolve_database_url())
+    cfg.set_main_option("script_location", str(project_root / "alembic"))
     return cfg
 
 
 def run_schema_migrations() -> None:
+    migration_root = Path(__file__).resolve().parents[3] / "alembic"
+    if not migration_root.exists():
+        logger.warning("Alembic migration directory not found at %s; skipping schema migrations.", migration_root)
+        return
+
     logger.info("Running Alembic migrations against %s", resolve_database_url())
     command.upgrade(_alembic_config(), "head")
 

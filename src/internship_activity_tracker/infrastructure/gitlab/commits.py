@@ -7,13 +7,32 @@ import weakref
 from datetime import datetime, timedelta, timezone
 
 import dateutil.parser
-from glabflow import fanout, on_http_error
-from glabflow._errors import ForbiddenError
-from glabflow._retry import make_retry
+
+try:
+    from glabflow import fanout, on_http_error
+    from glabflow._errors import ForbiddenError
+    from glabflow._retry import make_retry
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    fanout = None
+    on_http_error = None
+    ForbiddenError = Exception
+    make_retry = None
 
 from internship_activity_tracker.infrastructure.gitlab.graphql_queries import GQL_MR_COMMITS
 
-_commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
+if make_retry is not None:
+    _commit_retry = make_retry(attempts=3, wait_initial=1.0, wait_max=10.0, wait_exp_base=2.0)
+else:
+    _commit_retry = None
+
+if on_http_error is None:
+
+    def on_http_error(*_args, **_kwargs):
+        def decorator(func):
+            return func
+
+        return decorator
+
 
 # IST time-slot boundaries (module-level so they're not reconstructed per call).
 _MORN_START = datetime.strptime("09:00", "%H:%M").time()
@@ -35,7 +54,7 @@ def _slot_for_time(t) -> str:
 COMMIT_FETCH_CONCURRENCY = max(1, int(os.getenv("GITLAB_COMMIT_FETCH_CONCURRENCY", "8")))
 
 
-class ProjectAccessError(ForbiddenError):
+class ProjectAccessError(ForbiddenError):  # pyrefly: ignore [invalid-inheritance]
     """Raised when a project returns 403 Forbidden or 404 Not Found."""
 
 
@@ -451,7 +470,7 @@ async def get_user_commits_async(client, user, projects, since=None, until=None)
 
     fanout_start = time.time()
     results = []
-    async for result in fanout(_projects(), _fetch_project_commits, concurrency=COMMIT_FETCH_CONCURRENCY):
+    async for result in fanout(_projects(), _fetch_project_commits, concurrency=COMMIT_FETCH_CONCURRENCY):  # pyrefly: ignore [not-callable]
         results.append(result)
     fanout_elapsed = time.time() - fanout_start
 
@@ -543,7 +562,7 @@ async def _fetch_project_commits_typed(
         async def _collect_for_term(author_term: str) -> list:
             params = {**base_params, "author": author_term}
 
-            @_commit_retry
+            @_commit_retry  # pyrefly: ignore [not-callable]
             async def _collect():
                 results = []
                 async for commit in gl.commits.stream_for_project(pid, **params):
@@ -565,7 +584,7 @@ async def _fetch_project_commits_typed(
         return deduped
     else:
         # Full fetch — no author filter; caller filters locally. Safe to cache per (pid, since, until).
-        @_commit_retry
+        @_commit_retry  # pyrefly: ignore [not-callable]
         async def _collect_all():
             results = []
             async for commit in gl.commits.stream_for_project(pid, **base_params):

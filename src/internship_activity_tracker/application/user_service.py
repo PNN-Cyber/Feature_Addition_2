@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -207,3 +209,141 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
 
 def get_member_by_username(session: Session, username: str) -> dict | None:
     return get_user_by_username(session, username)
+
+
+_PROFILE_FIELDS = [
+    ("email", "Email"),
+    ("institution_id", "Institution ID"),
+    ("institution_name", "Institution Name"),
+    ("gitlab_username", "GitLab Username"),
+    ("global_username", "Global Username"),
+    ("global_email", "Global Email"),
+    ("date_of_joining", "Date of Joining"),
+]
+
+
+def _profile_completion(user: User, corpus_profile: dict[str, Any] | None = None) -> tuple[list[str], int]:
+    """Return (missing_field_names, completion_percentage) for a user."""
+    missing = []
+
+    # 1. Local-only fields
+    for field, label in [
+        ("gitlab_username", "GitLab Username"),
+        ("global_username", "Global Username"),
+        ("global_email", "Global Email"),
+        ("date_of_joining", "Date of Joining"),
+    ]:
+        value = getattr(user, field, None)
+        if not value or (isinstance(value, str) and not value.strip()):
+            missing.append(label)
+
+    # 2. Shared fields (sourcing from Corpus if local is missing)
+    # Email
+    email_val = getattr(user, "email", None)
+    if not email_val and corpus_profile:
+        email_val = corpus_profile.get("email")
+    if not email_val or (isinstance(email_val, str) and not email_val.strip()):
+        missing.append("Email")
+
+    # Institution ID
+    inst_id_val = getattr(user, "institution_id", None)
+    if not inst_id_val and corpus_profile:
+        inst_id_val = corpus_profile.get("institution_id")
+    if not inst_id_val or (isinstance(inst_id_val, str) and not inst_id_val.strip()):
+        missing.append("Institution ID")
+
+    # Institution Name
+    inst_name_val = getattr(user, "institution_name", None)
+    if not inst_name_val and corpus_profile:
+        inst_name_val = corpus_profile.get("institution_name")
+    if not inst_name_val or (isinstance(inst_name_val, str) and not inst_name_val.strip()):
+        missing.append("Institution Name")
+
+    # 3. Corpus-only fields (only checked if corpus_profile is available)
+    if corpus_profile:
+        for key, label in [
+            ("phone", "Phone Number"),
+            ("gender", "Gender"),
+            ("profile_picture_path", "Profile Photo"),
+            ("profession", "Designation"),
+            ("organisation", "Department"),
+        ]:
+            val = corpus_profile.get(key)
+            if not val or (isinstance(val, str) and not val.strip()):
+                missing.append(label)
+
+    total_fields = 12 if corpus_profile else 7
+    filled = total_fields - len(missing)
+    pct = round((filled / total_fields) * 100) if total_fields > 0 else 0
+    return missing, pct
+
+
+def list_incomplete_profiles(
+    session: Session,
+    actor: User,
+    *,
+    batch_ids: list[int] | None = None,
+    corpus_token: str | None = None,
+) -> list[dict]:
+    """Return users with incomplete profiles (missing mandatory fields).
+
+    Only admins and mentors can access this. Interns are excluded.
+    """
+    import logging
+    from concurrent.futures import ThreadPoolExecutor
+
+    from internship_activity_tracker.domain.auth.corpus_service import fetch_user_profile
+
+    logger = logging.getLogger(__name__)
+
+    if actor.role not in ("admin", "mentor"):
+        raise ForbiddenError("Only admins and mentors can view incomplete profiles.")
+
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team))
+        .where(User.role == "intern")
+        .order_by(User.name)
+    )
+    if batch_ids:
+        query = query.where(User.batch_id.in_(batch_ids))
+    users = session.scalars(query).all()
+
+    if actor.role == "mentor":
+        allowed = {assignment.batch_id for assignment in actor.mentor_batches}
+        users = [user for user in users if user.batch_id in allowed]
+
+    # Fetch Corpus profiles concurrently if token is available
+    corpus_profiles: dict[str, dict[str, Any]] = {}
+    if corpus_token and users:
+
+        def fetch_one(u: User) -> tuple[str, dict[str, Any] | None]:
+            if not u.corpus_username:
+                return "", None
+            try:
+                profile = fetch_user_profile(corpus_token, u.corpus_username)
+                return u.corpus_username, profile
+            except Exception as exc:
+                logger.warning(f"Could not fetch Corpus profile for {u.corpus_username}: {exc}")
+                return u.corpus_username, None
+
+        with ThreadPoolExecutor(max_workers=min(10, len(users))) as executor:
+            for username, profile in executor.map(fetch_one, users):
+                if username and profile:
+                    corpus_profiles[username] = profile
+
+    results = []
+    for user in users:
+        corpus_profile = corpus_profiles.get(user.corpus_username) if user.corpus_username else None
+        missing, pct = _profile_completion(user, corpus_profile)
+        if missing:
+            results.append(
+                {
+                    "user": user_to_dict(user),
+                    "missing_fields": missing,
+                    "completion_pct": pct,
+                }
+            )
+
+    results.sort(key=lambda r: int(r["completion_pct"]))
+    return results

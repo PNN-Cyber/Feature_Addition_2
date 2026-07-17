@@ -3,7 +3,10 @@ import logging
 import threading
 from typing import Any, Coroutine, Optional
 
-import glabflow
+try:
+    import glabflow
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +37,11 @@ class GlobalBridge:
         # install() hooks uvloop into asyncio's _enter_task/_leave_task so that
         # asyncio.current_task() works inside uvloop Tasks — required by
         # asyncio.timeout() (used by aiohttp 3.9+ and glabflow on Python 3.11+).
-        try:
-            glabflow.uvloop.install()
-        except Exception:
-            pass
+        if glabflow is not None:
+            try:
+                glabflow.uvloop.install()
+            except Exception:
+                pass
 
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._run_loop, name="GitLab-Global-Bridge", daemon=True)

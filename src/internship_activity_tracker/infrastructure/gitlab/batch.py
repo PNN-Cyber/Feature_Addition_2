@@ -2,7 +2,10 @@ import asyncio
 import atexit
 import concurrent.futures
 
-import glabflow
+try:
+    import glabflow
+except Exception:  # pragma: no cover - optional dependency for local dev paths
+    glabflow = None
 
 from internship_activity_tracker.infrastructure.gitlab import commits, issues, merge_requests, projects, users
 from internship_activity_tracker.infrastructure.gitlab.bridge import run_on_loop
@@ -650,7 +653,7 @@ async def process_batch_users_async(
             yield u
 
     results = []
-    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):
+    async for res in glabflow.fanout(_aiter_usernames(), _safe_process, concurrency=3):  # pyrefly: ignore [missing-attribute]
         if res is not None:
             results.append(res)
     return results
