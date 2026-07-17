@@ -156,6 +156,38 @@ def get_gitlab_client(
         client.close()
 
 
+def get_optional_gitlab_client(
+    request: Request,
+    x_gitlab_token: str | None = Header(default=None, include_in_schema=False),
+) -> Generator[GitLabClient | None, None, None]:
+    browser_session = get_session(request)
+    client: GitLabClient | None = None
+    try:
+        if _IS_DEV and x_gitlab_token:
+            client = GitLabClient(DEFAULT_GITLAB_URL, x_gitlab_token, is_oauth=False)
+        elif browser_session and browser_session.gitlab_token:
+            client = GitLabClient(
+                browser_session.gitlab_url or DEFAULT_GITLAB_URL,
+                browser_session.gitlab_token,
+                is_oauth=browser_session.gitlab_auth_type == "oauth",
+            )
+        else:
+            fallback_token = os.getenv("GITLAB_TOKEN", "").strip()
+            if fallback_token:
+                client = GitLabClient(DEFAULT_GITLAB_URL, fallback_token)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+    if client is None:
+        yield None
+        return
+
+    try:
+        yield client
+    finally:
+        client.close()
+
+
 def get_gitlab_identity(request: Request) -> dict:
     browser_session = get_session(request)
     if not browser_session or not browser_session.gitlab_token:
