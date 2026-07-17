@@ -124,3 +124,9 @@ class LeaderboardAnalyzeResponse(BaseModel):
 
 class TeamsListResponse(BaseModel):
     teams: List[Dict[str, Any]]
+
+
+class BatchMembersResponse(BaseModel):
+    # pyrefly: ignore [no-matching-overload]
+    batch_id: int = Field(..., description="The batch these members belong to.", example=3)
+    members: List[MemberRow] = Field(default=[], description="Interns ranked by score descending.")

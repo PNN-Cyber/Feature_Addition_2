@@ -156,3 +156,44 @@ def analyze_teams(
 
     team_results.sort(key=lambda row: row["totals"]["team_score"], reverse=True)
     return team_results
+
+
+def analyze_batch_members(session, client, batch_id: int, *, since: str | None, until: str | None) -> list[dict]:
+    """Rank all interns in a batch against each other, regardless of team."""
+    from sqlalchemy import select
+
+    from internship_activity_tracker.infrastructure.models import User
+
+    rows = session.scalars(select(User).where(User.batch_id == batch_id, User.gitlab_username.isnot(None))).all()
+    usernames = [row.gitlab_username for row in rows if row.gitlab_username]
+
+    if not usernames:
+        return []
+
+    user_map = user_service.get_users_by_usernames(session, usernames)
+    overrides: dict = {}
+    for username in usernames:
+        user = user_map.get(username)
+        if user:
+            global_email = (user.get("global_email") or "").strip() or None
+            global_username = (user.get("global_username") or "").strip() or None
+            if global_email or global_username:
+                overrides[username] = {
+                    "override_email": global_email,
+                    "override_username": global_username,
+                }
+
+    try:
+        raw_results = batch_engine.process_batch_users(
+            client,
+            usernames,
+            since=since,
+            until=until,
+            overrides=overrides or None,
+        )
+    except Exception as exc:
+        raw_results = [{"username": username, "status": "Error", "error": str(exc)} for username in usernames]
+
+    member_rows = [_build_member_row(result) for result in raw_results if result]
+    member_rows.sort(key=lambda row: row.get("score", 0), reverse=True)
+    return member_rows
