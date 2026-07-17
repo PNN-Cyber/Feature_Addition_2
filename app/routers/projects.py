@@ -20,11 +20,9 @@ from app.schemas.project import (
     ProjectPayload,
     ProjectRecord,
 )
-
 from internship_activity_tracker.application import project_service
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure.models import User
-
 
 router = APIRouter(tags=["Projects"])
 
