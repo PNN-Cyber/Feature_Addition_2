@@ -355,7 +355,7 @@ def register_for_hackathon(
     if hackathon.status not in ("draft", "active"):
         raise ConflictError("Cannot register for a hackathon that is not draft or active.")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(hackathon.start_date.tzinfo)
     if hackathon.start_date <= now:
         raise ConflictError("Cannot register for a hackathon that has already started.")
 

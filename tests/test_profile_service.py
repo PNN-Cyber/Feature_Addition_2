@@ -323,10 +323,14 @@ class TestPinnedProject:
         assert pinned[0]["path"] == "group/repo"
 
     def test_pin_duplicate_raises(self, session):
+        admin = _make_user(session, "Admin", role="admin")
+        from internship_activity_tracker.application.batch_service import create_batch
+
+        batch = create_batch(session, admin, name="Batch B", start_date=None, end_date=None)
         user = _make_user(session, "Alice")
         from internship_activity_tracker.infrastructure.models import Project as ProjectModel
 
-        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        proj = ProjectModel(batch_id=batch["id"], gitlab_project_id=1, path="r", deployment_url="https://e.com")
         session.add(proj)
         session.flush()
         pin_project(session, user, proj.id)
@@ -334,10 +338,14 @@ class TestPinnedProject:
             pin_project(session, user, proj.id)
 
     def test_unpin(self, session):
+        admin = _make_user(session, "Admin", role="admin")
+        from internship_activity_tracker.application.batch_service import create_batch
+
+        batch = create_batch(session, admin, name="Batch C", start_date=None, end_date=None)
         user = _make_user(session, "Alice")
         from internship_activity_tracker.infrastructure.models import Project as ProjectModel
 
-        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        proj = ProjectModel(batch_id=batch["id"], gitlab_project_id=1, path="r", deployment_url="https://e.com")
         session.add(proj)
         session.flush()
         pin_project(session, user, proj.id)
@@ -350,11 +358,15 @@ class TestPinnedProject:
             unpin_project(session, user, 999)
 
     def test_scoped_to_user(self, session):
+        admin = _make_user(session, "Admin", role="admin")
+        from internship_activity_tracker.application.batch_service import create_batch
+
+        batch = create_batch(session, admin, name="Batch D", start_date=None, end_date=None)
         alice = _make_user(session, "Alice")
         bob = _make_user(session, "Bob")
         from internship_activity_tracker.infrastructure.models import Project as ProjectModel
 
-        proj = ProjectModel(batch_id=0, gitlab_project_id=1, path="r", deployment_url="https://e.com")
+        proj = ProjectModel(batch_id=batch["id"], gitlab_project_id=1, path="r", deployment_url="https://e.com")
         session.add(proj)
         session.flush()
         pin_project(session, alice, proj.id)

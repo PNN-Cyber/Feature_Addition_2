@@ -37,7 +37,7 @@ from internship_activity_tracker.application.hackathon_service import (
     update_phase,
 )
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Batch, User
 
 
 @pytest.fixture()
@@ -92,7 +92,7 @@ def _create(session, admin, **kw):
         "name": "Summer Hackathon",
         "description": "A hackathon",
         "start_date": START,
-        "end_date": END,
+        "end_date": END + timedelta(days=10),
         "max_team_size": 4,
     }
     params.update(kw)
@@ -180,7 +180,7 @@ def test_update_missing_hackathon_raises_not_found(session, admin):
 
 
 def test_update_window_cannot_orphan_existing_phase(session, admin):
-    created = _create(session, admin)
+    created = _create(session, admin, end_date=END)
     add_phase(
         session,
         admin,
@@ -239,7 +239,7 @@ def test_add_phase_within_window(session, admin):
 
 @pytest.mark.parametrize("deadline", [START - timedelta(days=1), END + timedelta(days=1)])
 def test_add_phase_rejects_deadline_outside_window(session, admin, deadline):
-    created = _create(session, admin)
+    created = _create(session, admin, end_date=END)
     with pytest.raises(ConflictError):
         add_phase(
             session,
@@ -285,7 +285,7 @@ def test_phases_are_returned_in_order(session, admin):
 
 
 def test_update_phase_rejects_deadline_outside_window(session, admin):
-    created = _create(session, admin)
+    created = _create(session, admin, end_date=END)
     phase = add_phase(
         session,
         admin,
@@ -853,6 +853,9 @@ def test_list_hackathons_page_out_of_range(session, admin):
 
 
 def test_list_hackathons_filter_by_batch_id(session, admin):
+    batch = Batch(id=1, name="Batch 1")
+    session.add(batch)
+    session.flush()
     _create(session, admin, name="No batch")
     _create(session, admin, name="Batched", batch_id=1)
 
@@ -865,7 +868,8 @@ def test_list_hackathons_filter_by_batch_id(session, admin):
 
 def test_list_hackathons_virtual_status_upcoming(session, admin):
     far_future = datetime(2099, 6, 1, 9, 0)
-    _create(session, admin)
+    created = _create(session, admin)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
     _create(session, admin, name="Future Hack", start_date=far_future, end_date=datetime(2099, 6, 10, 18, 0))
 
     result = list_hackathons(session, admin, status="upcoming")
@@ -877,7 +881,9 @@ def test_list_hackathons_virtual_status_upcoming(session, admin):
 def test_list_hackathons_virtual_status_past(session, admin):
     past_start = datetime(2020, 1, 1, 9, 0)
     past_end = datetime(2020, 1, 10, 18, 0)
-    _create(session, admin, name="Past Hack", start_date=past_start, end_date=past_end)
+    created = _create(session, admin, name="Past Hack", start_date=past_start, end_date=past_end)
+    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    update_hackathon(session, admin, hackathon_id=created["id"], status="completed")
 
     result = list_hackathons(session, admin, status="past")
 
@@ -885,12 +891,18 @@ def test_list_hackathons_virtual_status_past(session, admin):
 
 
 def test_create_hackathon_with_batch_id(session, admin):
+    batch = Batch(id=5, name="Batch 5")
+    session.add(batch)
+    session.flush()
     result = _create(session, admin, batch_id=5)
 
     assert result["batch_id"] == 5
 
 
 def test_update_hackathon_batch_id(session, admin):
+    batch = Batch(id=10, name="Batch 10")
+    session.add(batch)
+    session.flush()
     created = _create(session, admin)
 
     result = update_hackathon(session, admin, hackathon_id=created["id"], batch_id=10)
@@ -1104,7 +1116,21 @@ def test_register_with_nonexistent_team(session, admin, intern):
 
 def test_submit_work_after_deadline_returns_400(session, admin, intern):
     created = _create(session, admin)
-    update_hackathon(session, admin, hackathon_id=created["id"], status="active")
+    register_for_hackathon(session, intern, created["id"])
+
+    # Move hackathon window to be in progress so we can set a past deadline within the window
+    now = datetime.now()
+    past_start = now - timedelta(days=2)
+    future_end = now + timedelta(days=2)
+    update_hackathon(
+        session,
+        admin,
+        hackathon_id=created["id"],
+        start_date=past_start,
+        end_date=future_end,
+        status="active",
+    )
+
     phase = add_phase(
         session,
         admin,
@@ -1112,9 +1138,8 @@ def test_submit_work_after_deadline_returns_400(session, admin, intern):
         name="Ideation",
         description=None,
         order=0,
-        submission_deadline=START - timedelta(days=1),
+        submission_deadline=now - timedelta(days=1),
     )
-    register_for_hackathon(session, intern, created["id"])
 
     with pytest.raises(BadRequestError, match="deadline"):
         submit_work(session, intern, hackathon_id=created["id"], phase_id=phase["id"])

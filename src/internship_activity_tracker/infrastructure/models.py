@@ -21,6 +21,11 @@ Tables
   mentor_group_members — many-to-many: which interns are in a mentor group
                        • unique (group_id, user_id)
                        • cascade-deleted when the group or user is deleted
+  holidays         — public holidays, visible to all users
+                       • unique per date; excluded from leave-day consumption
+  leave_requests   — intern leave applications (privileged / sick)
+                       • status: pending / approved / rejected
+                       • balances are computed on the fly, not stored
 """
 
 from datetime import date, datetime, timezone
@@ -146,6 +151,7 @@ class User(Base):
     # ── Assignments ───────────────────────────────────────────────────────────
     batch_id: Mapped[Optional[int]] = mapped_column(ForeignKey("batches.id"))
     team_id: Mapped[Optional[int]] = mapped_column(ForeignKey("teams.id"))  # current team only
+    faculty_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
 
     batch: Mapped[Optional["Batch"]] = relationship(back_populates="users")
     team: Mapped[Optional["Team"]] = relationship(
@@ -154,23 +160,44 @@ class User(Base):
     )
     memberships: Mapped[List["TeamMembership"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     mentor_batches: Mapped[List["MentorBatch"]] = relationship(back_populates="mentor", cascade="all, delete-orphan")
-    education_entries: Mapped[List["Education"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    experiences: Mapped[List["Experience"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    certifications: Mapped[List["Certification"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
+    faculty: Mapped[Optional["User"]] = relationship(
+        "User",
+        remote_side=[id],
+        foreign_keys=[faculty_id],
+        back_populates="assigned_interns",
     )
-    skills: Mapped[List["Skill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
-    pinned_projects: Mapped[List["PinnedProject"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    assigned_interns: Mapped[List["User"]] = relationship(
+        "User",
+        back_populates="faculty",
+        foreign_keys=[faculty_id],
+    )
+    education_entries: Mapped[List["Education"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    experiences: Mapped[List["Experience"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    certifications: Mapped[List["Certification"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    volunteering_entries: Mapped[List["Volunteering"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    skills: Mapped[List["Skill"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    pinned_projects: Mapped[List["PinnedProject"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self) -> str:
         return f"<User(corpus_username='{self.corpus_username}', role='{self.role}')>"
-
-    def __str__(self) -> str:
-        return f"{self.name} (@{self.corpus_username})"
-
-
-Member = User
 
 
 # ── TeamMembership ────────────────────────────────────────────────────────────
@@ -178,21 +205,11 @@ Member = User
 
 class TeamMembership(Base):
     """
-    Permanent historical record of every team a user has ever been in.
+    Full history of every team a user has belonged to, and when.
 
-    Why this exists
-    ───────────────
-    users.team_id stores ONLY the current team.  When an intern moves from
-    Team A → Team B, team_id is overwritten and the Team A record is lost.
-    This table prevents that — every move creates a new row.
-
-    How it works
-    ────────────
-    • A user joins Team A:
-        INSERT (user_id, team_id=A, joined_at=today, left_at=NULL)
-        UPDATE users SET team_id = A
-
-    • User later moves to Team B:
+    Example usage
+    ─────────────
+    • User X moves from Team A to Team B:
         UPDATE team_memberships SET left_at=today WHERE user_id=X AND left_at IS NULL
         INSERT (user_id, team_id=B, joined_at=today, left_at=NULL)
         UPDATE users SET team_id = B
@@ -315,6 +332,60 @@ class MentorGroupMember(Base):
 
     def __repr__(self) -> str:
         return f"<MentorGroupMember(group_id={self.group_id}, user_id={self.user_id})>"
+
+
+# ── Holiday ───────────────────────────────────────────────────────────────────
+
+
+class Holiday(Base):
+    """A public holiday, excluded from leave-day consumption. Visible to all users."""
+
+    __tablename__ = "holidays"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    date: Mapped[str] = mapped_column(String, unique=True, index=True, nullable=False)  # ISO date
+    name: Mapped[str] = mapped_column(String, nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<Holiday(date='{self.date}', name='{self.name}')>"
+
+
+# ── LeaveRequest ──────────────────────────────────────────────────────────────
+
+
+class LeaveRequest(Base):
+    """
+    An intern's leave application.
+
+    Design decisions
+    ────────────────
+    • leave_type is "privileged" or "sick"; status is "pending" / "approved" / "rejected".
+    • Leave balances are NOT stored — they are computed from the allocation
+      policy (see application/leave_service.py) minus approved requests in
+      the current calendar year. This keeps balance always in sync with
+      requests, at the cost of recomputing on read.
+    • half_day consumes 0.5 day instead of a full day (start_date == end_date).
+    """
+
+    __tablename__ = "leave_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    leave_type: Mapped[str] = mapped_column(String, nullable=False)  # "privileged" | "sick"
+    start_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    end_date: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+    half_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    reason: Mapped[Optional[str]] = mapped_column(String)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending", server_default="pending")
+    reviewed_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[Optional[str]] = mapped_column(String)  # ISO date
+    created_at: Mapped[str] = mapped_column(String, nullable=False)  # ISO date
+
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+    reviewer: Mapped[Optional["User"]] = relationship("User", foreign_keys=[reviewed_by])
+
+    def __repr__(self) -> str:
+        return f"<LeaveRequest(user_id={self.user_id}, {self.leave_type}, {self.start_date}..{self.end_date}, {self.status})>"
 
 
 # ── Hackathon ──────────────────────────────────────────────────────────────────

@@ -9,10 +9,23 @@ from internship_activity_tracker.application.serializers import membership_to_di
 from internship_activity_tracker.infrastructure.models import Batch, TeamMembership, User
 
 
+def _validate_faculty_id(session: Session, faculty_id: int | None) -> None:
+    if faculty_id is None:
+        return
+    faculty_user = session.get(User, faculty_id)
+    if faculty_user is None or faculty_user.role != "faculty":
+        raise ConflictError("Referenced faculty user does not exist or does not have the 'faculty' role.")
+
+
 def _get_user(session: Session, user_id: int) -> User:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.memberships))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.memberships),
+            selectinload(User.faculty),
+        )
         .where(User.id == user_id)
     )
     if user is None:
@@ -23,7 +36,12 @@ def _get_user(session: Session, user_id: int) -> User:
 def get_user_by_corpus_username(session: Session, corpus_username: str) -> User | None:
     return session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.mentor_batches))
+        .options(
+            selectinload(User.batch),
+            selectinload(User.team),
+            selectinload(User.mentor_batches),
+            selectinload(User.faculty),
+        )
         .where(User.corpus_username == corpus_username)
     )
 
@@ -36,7 +54,11 @@ def list_users(
     team_ids: list[int] | None = None,
     batch_ids: list[int] | None = None,
 ) -> list[dict]:
-    query = select(User).options(selectinload(User.batch), selectinload(User.team)).order_by(User.name)
+    query = (
+        select(User)
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.faculty))
+        .order_by(User.name)
+    )
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         query = query.where(
@@ -54,6 +76,8 @@ def list_users(
     if actor.role == "mentor":
         allowed = {assignment.batch_id for assignment in actor.mentor_batches}
         users = [user for user in users if user.batch_id in allowed]
+    elif actor.role == "faculty":
+        users = [user for user in users if user.faculty_id == actor.id]
     return [user_to_dict(user) for user in users]
 
 
@@ -66,6 +90,11 @@ def get_user(session: Session, actor: User, user_id: int) -> dict:
     if actor.role == "mentor":
         allowed = {assignment.batch_id for assignment in actor.mentor_batches}
         if user.batch_id not in allowed:
+            from internship_activity_tracker.application.exceptions import ForbiddenError
+
+            raise ForbiddenError("You do not have access to this user.")
+    elif actor.role == "faculty":
+        if user.faculty_id != actor.id and user.id != actor.id:
             from internship_activity_tracker.application.exceptions import ForbiddenError
 
             raise ForbiddenError("You do not have access to this user.")
@@ -115,11 +144,20 @@ def update_user_profile(session: Session, actor: User, user_id: int, payload: di
 
             remove_intern_from_all_groups_in_batch(session, user.id, user.batch_id)
         user.batch_id = new_batch_id
+        session.flush()
+        session.expire(user, ["batch"])
     if "role" in payload:
         role = str(payload.get("role") or "").strip()
-        if role not in {"intern", "mentor", "admin"}:
+        if role not in {"intern", "mentor", "admin", "faculty"}:
             raise ConflictError("Invalid role.")
         user.role = role
+    if "faculty_id" in payload:
+        fid = payload.get("faculty_id")
+        if fid is not None:
+            _validate_faculty_id(session, fid)
+        user.faculty_id = fid
+        session.flush()
+        session.expire(user, ["faculty"])
     if user.gitlab_username:
         existing = session.scalar(select(User).where(User.gitlab_username == user.gitlab_username, User.id != user.id))
         if existing is not None:
@@ -166,6 +204,12 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
     existing = get_user_by_corpus_username(session, username)
     if existing is not None:
         raise ConflictError("A user with that corpus username already exists.")
+    role = str(payload.get("role") or "intern").strip() or "intern"
+    if role not in {"intern", "mentor", "admin", "faculty"}:
+        raise ConflictError("Invalid role.")
+    faculty_id = payload.get("faculty_id")
+    if faculty_id is not None:
+        _validate_faculty_id(session, faculty_id)
     user = User(
         name=str(payload["name"]).strip(),
         corpus_username=username,
@@ -176,8 +220,9 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
         global_username=(str(payload.get("global_username") or "").strip() or None),
         global_email=(str(payload.get("global_email") or "").strip() or None),
         date_of_joining=(str(payload.get("date_of_joining") or "").strip() or None),
-        role=str(payload.get("role") or "intern").strip() or "intern",
+        role=role,
         batch_id=payload.get("batch_id"),
+        faculty_id=faculty_id,
     )
     session.add(user)
     session.flush()
@@ -187,7 +232,7 @@ def create_user(session: Session, actor: User, payload: dict) -> dict:
 def get_user_by_username(session: Session, username: str) -> dict | None:
     user = session.scalar(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.faculty))
         .where(or_(User.gitlab_username == username, User.corpus_username == username))
     )
     return user_to_dict(user) if user else None
@@ -199,7 +244,7 @@ def get_users_by_usernames(session: Session, usernames: list[str]) -> dict[str, 
         return {}
     rows = session.scalars(
         select(User)
-        .options(selectinload(User.batch), selectinload(User.team))
+        .options(selectinload(User.batch), selectinload(User.team), selectinload(User.faculty))
         .where(User.gitlab_username.in_(usernames))
     ).all()
     return {u.gitlab_username: user_to_dict(u) for u in rows if u.gitlab_username}

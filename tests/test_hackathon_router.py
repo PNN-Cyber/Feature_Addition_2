@@ -13,7 +13,7 @@ from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 # pyrefly: ignore [missing-import]
@@ -23,7 +23,7 @@ from app.dependencies import get_current_user, get_db
 from app.main import app
 from internship_activity_tracker.application import hackathon_service
 from internship_activity_tracker.infrastructure.database import Base
-from internship_activity_tracker.infrastructure.models import User
+from internship_activity_tracker.infrastructure.models import Batch, User
 
 START = "2026-08-01T09:00:00"
 END = "2026-08-10T18:00:00"
@@ -252,10 +252,15 @@ def test_get_hackathon_returns_404(admin_client):
 # ── registrations ──
 
 
-def test_register_for_hackathon(session, admin_client, intern_client):
+def test_register_for_hackathon(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
 
-    resp = intern_client.post(f"/api/hackathons/{created['id']}/register")
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    resp = admin_client.post(f"/api/hackathons/{created['id']}/register")
 
     assert resp.status_code == 201
     assert resp.json()["hackathon_id"] == created["id"]
@@ -269,20 +274,30 @@ def test_register_for_hackathon_forbidden_for_admin(session, admin_client):
     assert resp.status_code == 403
 
 
-def test_register_already_registered(session, admin_client, intern_client):
+def test_register_already_registered(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
 
-    resp = intern_client.post(f"/api/hackathons/{created['id']}/register")
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    resp = admin_client.post(f"/api/hackathons/{created['id']}/register")
 
     assert resp.status_code == 409
 
 
-def test_unregister_from_hackathon(session, admin_client, intern_client):
+def test_unregister_from_hackathon(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
 
-    resp = intern_client.delete(f"/api/hackathons/{created['id']}/register")
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    resp = admin_client.delete(f"/api/hackathons/{created['id']}/register")
 
     assert resp.status_code == 204
 
@@ -290,16 +305,21 @@ def test_unregister_from_hackathon(session, admin_client, intern_client):
 # ── submissions ──
 
 
-def test_submit_work_returns_201(session, admin_client, intern_client):
+def test_submit_work_returns_201(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-05T12:00:00"},
     ).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
 
-    resp = intern_client.post(
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    resp = admin_client.post(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
         json={"file_urls": ["https://example.com/submit.pdf"], "notes": "Done!"},
     )
@@ -308,18 +328,29 @@ def test_submit_work_returns_201(session, admin_client, intern_client):
     assert resp.json()["file_urls"] == ["https://example.com/submit.pdf"]
 
 
-def test_list_submissions_returns_list(session, admin_client, intern_client):
+def test_list_submissions_returns_list(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00"},
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-05T12:00:00"},
     ).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
-    intern_client.post(
+
+    # switch to intern to register and submit
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    admin_client.post(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
         json={"notes": "My work"},
     )
+
+    # switch back to admin to view submissions
+    admin_user = session.scalar(select(User).where(User.role == "admin"))
+    app.dependency_overrides[get_current_user] = lambda: admin_user
 
     resp = admin_client.get(f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions")
 
@@ -327,18 +358,29 @@ def test_list_submissions_returns_list(session, admin_client, intern_client):
     assert len(resp.json()) == 1
 
 
-def test_score_submission_returns_updated(session, admin_client, intern_client):
+def test_score_submission_returns_updated(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-05T12:00:00", "max_score": 100.0},
     ).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
-    sub = intern_client.post(
+
+    # switch to intern to register and submit
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    sub = admin_client.post(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
         json={"notes": "My work"},
     ).json()
+
+    # switch back to admin to score
+    admin_user = session.scalar(select(User).where(User.role == "admin"))
+    app.dependency_overrides[get_current_user] = lambda: admin_user
 
     resp = admin_client.patch(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions/{sub['id']}/score",
@@ -349,18 +391,30 @@ def test_score_submission_returns_updated(session, admin_client, intern_client):
     assert resp.json()["score"] == 85.0
 
 
-def test_leaderboard_returns_ranked(session, admin_client, intern_client):
+def test_leaderboard_returns_ranked(session, admin_client):
     created = admin_client.post("/api/hackathons", json=_payload()).json()
     admin_client.patch(f"/api/hackathons/{created['id']}", json={"status": "active"})
     phase = admin_client.post(
         f"/api/hackathons/{created['id']}/phases",
-        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-11T12:00:00", "max_score": 100.0},
+        json={"name": "Ideation", "order": 0, "submission_deadline": "2026-08-05T12:00:00", "max_score": 100.0},
     ).json()
-    intern_client.post(f"/api/hackathons/{created['id']}/register")
-    sub = intern_client.post(
+
+    # switch to intern to register and submit
+    intern_user = User(name="Intern", corpus_username="intern", role="intern")
+    session.add(intern_user)
+    session.flush()
+    app.dependency_overrides[get_current_user] = lambda: intern_user
+
+    admin_client.post(f"/api/hackathons/{created['id']}/register")
+    sub = admin_client.post(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions",
         json={"notes": "My work"},
     ).json()
+
+    # switch back to admin to score and view leaderboard
+    admin_user = session.scalar(select(User).where(User.role == "admin"))
+    app.dependency_overrides[get_current_user] = lambda: admin_user
+
     admin_client.patch(
         f"/api/hackathons/{created['id']}/phases/{phase['id']}/submissions/{sub['id']}/score",
         json={"score": 95.0},
@@ -392,6 +446,9 @@ def test_list_hackathons_paginated(session, admin_client):
 
 
 def test_list_hackathons_filter_by_batch_id(session, admin_client):
+    batch = Batch(id=1, name="Batch 1")
+    session.add(batch)
+    session.flush()
     admin_client.post("/api/hackathons", json=_payload())
     admin_client.post("/api/hackathons", json=_payload(name="Batched", batch_id=1))
 
@@ -402,6 +459,9 @@ def test_list_hackathons_filter_by_batch_id(session, admin_client):
 
 
 def test_create_hackathon_with_batch_id(session, admin_client):
+    batch = Batch(id=3, name="Batch 3")
+    session.add(batch)
+    session.flush()
     resp = admin_client.post("/api/hackathons", json=_payload(batch_id=3))
 
     assert resp.status_code == 201

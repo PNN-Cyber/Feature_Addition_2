@@ -33,6 +33,7 @@ _DB_DEPENDENT_MODULES = {
     "test_application_services.py",
     "test_hackathon_router.py",
     "test_hackathon_service.py",
+    "test_leave_service.py",
     "test_mentor_access_service.py",
     "test_mentor_groups.py",
     "test_profile_service.py",
@@ -51,3 +52,18 @@ def pytest_collection_modifyitems(items: list) -> None:
     for item in items:
         if Path(item.fspath).name in _DB_DEPENDENT_MODULES:
             item.add_marker(skip)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def setup_database_extensions():
+    url = os.environ.get("DATABASE_URL", "")
+    if url:
+        from sqlalchemy import create_engine, text
+
+        try:
+            engine = create_engine(url)
+            with engine.begin() as conn:
+                conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+            engine.dispose()
+        except Exception:
+            pass
