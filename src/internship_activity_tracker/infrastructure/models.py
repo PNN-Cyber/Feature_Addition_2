@@ -354,6 +354,8 @@ class Attendance(Base):
 
     def __repr__(self) -> str:
         return f"<Attendance(user_id={self.user_id}, date='{self.date}')>"
+
+
 # ── Hackathon ──────────────────────────────────────────────────────────────────
 
 
