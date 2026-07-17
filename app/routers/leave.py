@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -135,7 +137,9 @@ def review_leave_request(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return LeaveRequestRecord(**leave_service.review_leave_request(db, current_user, leave_id, approve=payload.approve))
+    return LeaveRequestRecord(
+        **leave_service.review_leave_request(db, current_user, leave_id, approve=payload.approve)
+    )
 
 
 @router.get(

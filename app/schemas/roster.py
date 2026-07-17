@@ -95,6 +95,8 @@ class UserRecord(BaseModel):
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     batch_name: str = Field(default="", json_schema_extra={"example": "Summer 2025"})
     mentor_batch_ids: list[int] = Field(default_factory=list, json_schema_extra={"example": []})
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
+    faculty_name: str = Field(default="", json_schema_extra={"example": "Dr. Smith"})
 
 
 class UserListResponse(BaseModel):
@@ -110,7 +112,9 @@ class UserCreatePayload(BaseModel):
         default=None, description="Batch to assign the user to.", json_schema_extra={"example": 1}
     )
     role: str = Field(
-        default="intern", description="Role: intern, mentor, or admin.", json_schema_extra={"example": "intern"}
+        default="intern",
+        description="Role: intern, mentor, admin, or faculty.",
+        json_schema_extra={"example": "intern"},
     )
     email: Optional[str] = Field(default=None, json_schema_extra={"example": "alice@example.com"})
     institution_id: Optional[str] = Field(default=None, json_schema_extra={"example": "INST001"})
@@ -131,6 +135,7 @@ class UserCreatePayload(BaseModel):
         json_schema_extra={"example": "alice@gmail.com"},
     )
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
 
 
 class UserUpdatePayload(BaseModel):
@@ -144,8 +149,9 @@ class UserUpdatePayload(BaseModel):
     date_of_joining: Optional[str] = Field(default=None, json_schema_extra={"example": "2025-06-01"})
     batch_id: Optional[int] = Field(default=None, json_schema_extra={"example": 1})
     role: Optional[str] = Field(
-        default=None, description="intern, mentor, or admin.", json_schema_extra={"example": "intern"}
+        default=None, description="intern, mentor, admin, or faculty.", json_schema_extra={"example": "intern"}
     )
+    faculty_id: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
 
 
 class SelfProfileUpdatePayload(BaseModel):

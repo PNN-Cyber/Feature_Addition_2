@@ -7,12 +7,15 @@ from shapely import wkb
 
 from internship_activity_tracker.infrastructure.models import (
     Batch,
+    Holiday,
+    LeaveRequest,
     Hackathon,
     HackathonLocation,
     HackathonPhase,
     HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
+
     MentorBatch,
     MentorGroup,
     Project,
@@ -66,6 +69,8 @@ def user_to_dict(user: User) -> dict:
         "batch_id": user.batch_id,
         "batch_name": user.batch.name if user.batch else "",
         "mentor_batch_ids": [assignment.batch_id for assignment in user.mentor_batches],
+        "faculty_id": user.faculty_id,
+        "faculty_name": user.faculty.name if user.faculty else "",
     }
 
 
@@ -97,6 +102,33 @@ def mentor_group_to_dict(group: MentorGroup) -> dict:
     }
 
 
+def holiday_to_dict(holiday: Holiday) -> dict:
+    return {
+        "id": holiday.id,
+        "date": holiday.date,
+        "name": holiday.name,
+    }
+
+
+def leave_request_to_dict(leave: LeaveRequest) -> dict:
+    return {
+        "id": leave.id,
+        "user_id": leave.user_id,
+        "user_name": leave.user.name if leave.user else "",
+        "batch_id": leave.user.batch_id if leave.user else None,
+        "leave_type": leave.leave_type,
+        "start_date": leave.start_date,
+        "end_date": leave.end_date,
+        "half_day": leave.half_day,
+        "reason": leave.reason or "",
+        "status": leave.status,
+        "reviewed_by": leave.reviewed_by,
+        "reviewer_name": leave.reviewer.name if leave.reviewer else "",
+        "reviewed_at": leave.reviewed_at or "",
+        "created_at": leave.created_at,
+    }
+
+
 def project_to_dict(project: Project) -> dict:
     return {
         "id": project.id,
@@ -106,6 +138,7 @@ def project_to_dict(project: Project) -> dict:
         "deployment_url": project.deployment_url,
         "created_at": project.created_at,
     }
+
 
 
 def mentor_access_to_dict(assignment: MentorBatch) -> dict:

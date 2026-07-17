@@ -12,7 +12,6 @@ from internship_activity_tracker.infrastructure.models import Holiday, LeaveRequ
 
 LEAVE_TYPES = {"privileged", "sick"}
 
-
 def calculate_leave_allocation(session: Session, user: User) -> float:
     """
     Calculate leave allocation dynamically based on the duration of the internship:
@@ -173,8 +172,6 @@ def _notify_leave_application(session: Session, intern: User, leave: LeaveReques
                     f"Notification sent to Mentor {mentor.name} (ID: {mentor.id}) "
                     f"for intern {intern.name}'s leave request."
                 )
-
-
 def create_leave_request(
     session: Session,
     actor: User,
@@ -208,9 +205,7 @@ def create_leave_request(
     )
     session.add(leave)
     session.flush()
-
     _notify_leave_application(session, actor, leave)
-
     return leave_request_to_dict(_load_leave(session, leave.id))
 
 
@@ -306,8 +301,6 @@ def delete_holiday(session: Session, actor: User, holiday_id: int) -> None:
     if holiday is None:
         raise NotFoundError("Holiday not found.")
     session.delete(holiday)
-
-
 def is_on_approved_leave(session: Session, user_id: int, date_str: str) -> bool:
     """
     Checks if an intern has an approved leave request for the given date.
