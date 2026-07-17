@@ -41,6 +41,7 @@ dev = [
   "pre-commit",
   "openpyxl",
   "vulture",
+  "bandit",
   "Babel",
   "nest-asyncio"
 ]
@@ -94,6 +95,7 @@ dev = [
     "types-requests>=2.32.0.20241016",
     "vulture>=2.14",
     "interrogate>=1.7.0",
+    "bandit>=1.7.0",
     "Babel>=2.16.0",
     "httpx>=0.28.0",
 ]
@@ -153,7 +155,9 @@ pythonVersion = "3.13"
 extraPaths = ["src"]
 
 [tool.pyrefly]
+preset = "basic"
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",
 ]
+search-path = [".", "src", "app"]
