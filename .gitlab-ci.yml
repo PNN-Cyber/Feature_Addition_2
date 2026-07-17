@@ -17,8 +17,10 @@ before_script:
 
 stages:
   - lint
+  - format
   - typecheck
-  - test
+  - security
+  - testcoverage
 
 ruff-lint:
   stage: lint
@@ -27,7 +29,7 @@ ruff-lint:
   allow_failure: false
 
 ruff-format:
-  stage: lint
+  stage: format
   script:
     - uv run ruff format --check
   allow_failure: false
@@ -35,11 +37,17 @@ ruff-format:
 pyrefly:
   stage: typecheck
   script:
-    - uv run pyrefly check
+    - uv run pyrefly check --preset basic
   allow_failure: false
 
-pytest:
-  stage: test
+bandit-security:
+  stage: security
+  script:
+    - uv run bandit -r app src -x tests
+  allow_failure: false
+
+pytest-coverage:
+  stage: testcoverage
   services:
     - name: postgres:17-alpine
       alias: postgres
@@ -49,9 +57,10 @@ pytest:
     POSTGRES_PASSWORD: postgres
     DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/test_intern_tracker
   script:
-    - uv run pytest
-  coverage: /(?i)total.*? (100(?:\.0+)?%)?>/
+    - uv run pytest --cov=app --cov=src --cov-report=term-missing --cov-report=xml
+  coverage: /(?i)total.*? ([0-9]+(?:\.[0-9]+)?%)/
   artifacts:
     when: always
     reports:
       junit: junit.xml
+      coverage_report: coverage.xml
