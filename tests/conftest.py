@@ -33,10 +33,7 @@ _DB_DEPENDENT_MODULES = {
     "test_application_services.py",
     "test_hackathon_router.py",
     "test_hackathon_service.py",
-<<<<<<< Updated upstream
-=======
     "test_leave_service.py",
->>>>>>> Stashed changes
     "test_mentor_access_service.py",
     "test_mentor_groups.py",
     "test_profile_service.py",

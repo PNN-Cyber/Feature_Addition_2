@@ -13,11 +13,6 @@ from internship_activity_tracker.infrastructure.models import (
     HackathonProject,
     HackathonRegistration,
     HackathonSubmission,
-<<<<<<< Updated upstream
-=======
-    Holiday,
-    LeaveRequest,
->>>>>>> Stashed changes
     MentorBatch,
     MentorGroup,
     Project,
