@@ -6,7 +6,12 @@ from app.dependencies import get_current_user, get_db, get_gitlab_client
 
 # pyrefly: ignore [missing-import]
 from app.schemas.project import ProjectListResponse, ProjectPayload, ProjectRecord
-from internship_activity_tracker.application import project_service
+
+from internship_activity_tracker.application import (
+    project_service,
+    project_analytics_service,
+)
+
 from internship_activity_tracker.application.exceptions import AppError
 from internship_activity_tracker.infrastructure.models import User
 
@@ -29,7 +34,14 @@ def list_projects(
     current_user: User = Depends(get_current_user),
 ):
     return ProjectListResponse(
-        projects=[ProjectRecord(**row) for row in project_service.list_projects(db, current_user, batch_id)]
+        projects=[
+            ProjectRecord(**row)
+            for row in project_service.list_projects(
+                db,
+                current_user,
+                batch_id,
+            )
+        ]
     )
 
 
@@ -37,7 +49,7 @@ def list_projects(
     "/",
     response_model=ProjectRecord,
     summary="Create Project Reference",
-    description="Create a GitLab project reference. Resolves the provided path via GitLab API and links it to a batch.",
+    description="Create a GitLab project reference.",
     responses={**_401, **_403, 409: {"description": "Duplicate or batch access conflict."}},
 )
 def create_project(
@@ -49,11 +61,19 @@ def create_project(
     try:
         return ProjectRecord(
             **project_service.create_project(
-                db, current_user, client, payload.batch_id, payload.path, payload.deployment_url
+                db,
+                current_user,
+                client,
+                payload.batch_id,
+                payload.path,
+                payload.deployment_url,
             )
         )
     except AppError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
 
 
 @router.get(
@@ -69,9 +89,55 @@ def get_project(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        return ProjectRecord(**project_service.get_project(db, current_user, project_id))
+        return ProjectRecord(
+            **project_service.get_project(
+                db,
+                current_user,
+                project_id,
+            )
+        )
     except AppError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
+
+@router.get(
+    "/{project_id}/analytics",
+    summary="Get Project Analytics",
+    description="Fetch GitLab analytics for a project.",
+)
+async def get_project_analytics(
+    project_id: int,
+    since: str | None = Query(default=None),
+    until: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    client=Depends(get_gitlab_client),
+):
+    try:
+        project = project_service.get_project(
+            db,
+            current_user,
+            project_id,
+        )
+
+        return await project_analytics_service.get_project_analytics(
+            client,
+            [],
+            project["gitlab_project_id"],
+            project["path"],
+            project_id,
+            since,
+            until,
+        )
+
+    except AppError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
 
 
 @router.delete(
@@ -86,7 +152,15 @@ def delete_project(
     current_user: User = Depends(get_current_user),
 ):
     try:
-        project_service.delete_project(db, current_user, project_id)
+        project_service.delete_project(
+            db,
+            current_user,
+            project_id,
+        )
     except AppError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
+
     return {"status": "ok"}
